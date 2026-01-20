@@ -18,3 +18,41 @@
   - MySQL 8.0 on this system uses auth_socket for root - need proper DB user credentials before running actual migrations
   - Run `npm test` to validate schema files, `npm run migrate` to apply them to database
 ---
+
+## Iteration 2 - Create database schema for characters table
+- What was implemented:
+  - Created SQL migration file: database/migrations/002_create_characters_table.sql
+  - Table includes: id, user_id, name, race, class, level, exp, health, mana, current_map, x_coord, y_coord
+  - Added foreign key constraint to users table (ON DELETE CASCADE)
+  - Added indexes for user_id, name, current_map, and composite location index
+
+- Files changed:
+  - database/migrations/002_create_characters_table.sql (new)
+  - tests/schema.test.js (updated with characters table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Follow same pattern: numbered migration files (002_, 003_, etc.)
+  - Add foreign key constraints with ON DELETE CASCADE where appropriate
+  - Composite indexes useful for location lookups (current_map, x_coord, y_coord)
+  - Tests check column types via regex patterns
+---
+
+## Iteration 3 - Create database schema for maps table
+- What was implemented:
+  - Created SQL migration file: database/migrations/003_create_maps_table.sql
+  - Table includes: id, name, description, width, height, is_instance
+  - Added indexes for name and is_instance (for filtering instanced maps)
+  - Added UNIQUE constraint on name
+
+- Files changed:
+  - database/migrations/003_create_maps_table.sql (new)
+  - tests/schema.test.js (updated with maps table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Maps table is standalone (no foreign keys) - it's referenced by characters.current_map
+  - is_instance uses BOOLEAN type (MySQL converts to TINYINT(1))
+  - description uses TEXT type for longer content vs VARCHAR
+  - Default width/height of 100 provides reasonable starting size for instances
+---
