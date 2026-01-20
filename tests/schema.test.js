@@ -827,6 +827,90 @@ function testQuestsTableSchema() {
     console.log('  - INDEX on repeatable column: PASSED');
 }
 
+function testCharacterQuestsMigrationFileExists() {
+    console.log('Testing character_quests migration file exists...');
+    const filePath = path.join(migrationsDir, '013_create_character_quests_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('013_create_character_quests_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testCharacterQuestsTableSchema() {
+    console.log('Testing character_quests table schema structure...');
+    const filePath = path.join(migrationsDir, '013_create_character_quests_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('character_quests')) {
+        throw new Error('Table name should be "character_quests"');
+    }
+    console.log('  - CREATE TABLE character_quests statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'character_id', pattern: /character_id\s+(int|bigint)/i },
+        { name: 'quest_id', pattern: /quest_id\s+(int|bigint)/i },
+        { name: 'status', pattern: /status\s+(enum|varchar)/i },
+        { name: 'progress_json', pattern: /progress_json\s+json/i },
+        { name: 'completed_at', pattern: /completed_at\s+timestamp/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to characters table
+    if (!sql.includes('foreign key') || !sql.includes('references characters')) {
+        throw new Error('Missing FOREIGN KEY reference to characters table');
+    }
+    console.log('  - Foreign key to characters table: PASSED');
+
+    // Check foreign key to quests table
+    if (!sql.includes('references quests')) {
+        throw new Error('Missing FOREIGN KEY reference to quests table');
+    }
+    console.log('  - Foreign key to quests table: PASSED');
+
+    // Check unique constraint on character_id + quest_id
+    if (!sql.includes('unique') || !(sql.includes('character_id') && sql.includes('quest_id'))) {
+        throw new Error('Missing UNIQUE constraint on character_id + quest_id');
+    }
+    console.log('  - UNIQUE constraint on character_id + quest_id: PASSED');
+
+    // Check index on character_id
+    if (!sql.includes('idx_character_quests_character_id') && !(sql.includes('index') && sql.includes('character_id'))) {
+        throw new Error('Missing INDEX on character_id column');
+    }
+    console.log('  - INDEX on character_id column: PASSED');
+
+    // Check index on status
+    if (!sql.includes('idx_character_quests_status') && !(sql.includes('index') && sql.includes('status'))) {
+        throw new Error('Missing INDEX on status column');
+    }
+    console.log('  - INDEX on status column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -855,6 +939,8 @@ function runTests() {
         testNpcsTableSchema();
         testQuestsMigrationFileExists();
         testQuestsTableSchema();
+        testCharacterQuestsMigrationFileExists();
+        testCharacterQuestsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {

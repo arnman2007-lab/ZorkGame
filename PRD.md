@@ -24,7 +24,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create database schema for skills table (id, character_id, skill_name, skill_level, experience)
 - [x] Create database schema for npcs table (id, location_id, name, description, dialogue_json, shop_inventory_json, is_hostile)
 - [x] Create database schema for quests table (id, name, description, requirements_json, rewards_json, repeatable)
-- [ ] Create database schema for character_quests table (id, character_id, quest_id, status, progress_json, completed_at)
+- [x] Create database schema for character_quests table (id, character_id, quest_id, status, progress_json, completed_at)
 - [ ] Create database schema for admin_users table (id, user_id, permissions_json, created_at)
 - [ ] Create database schema for chat_log table (id, location_id, character_id, message, message_type, timestamp)
 - [ ] Create database schema for recipes table (id, name, skill_required, materials_json, output_item_id, output_quantity)
