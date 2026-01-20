@@ -71,12 +71,90 @@ function testUsersTableSchema() {
     console.log('  - UNIQUE constraints present: PASSED');
 }
 
+function testCharactersMigrationFileExists() {
+    console.log('Testing characters migration file exists...');
+    const filePath = path.join(migrationsDir, '002_create_characters_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('002_create_characters_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testCharactersTableSchema() {
+    console.log('Testing characters table schema structure...');
+    const filePath = path.join(migrationsDir, '002_create_characters_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('characters')) {
+        throw new Error('Table name should be "characters"');
+    }
+    console.log('  - CREATE TABLE characters statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'user_id', pattern: /user_id\s+(int|bigint)/i },
+        { name: 'name', pattern: /name\s+varchar/i },
+        { name: 'race', pattern: /race\s+varchar/i },
+        { name: 'class', pattern: /class\s+varchar/i },
+        { name: 'level', pattern: /level\s+(int|bigint)/i },
+        { name: 'exp', pattern: /exp\s+(int|bigint)/i },
+        { name: 'health', pattern: /health\s+(int|bigint)/i },
+        { name: 'mana', pattern: /mana\s+(int|bigint)/i },
+        { name: 'current_map', pattern: /current_map\s+(int|bigint)/i },
+        { name: 'x_coord', pattern: /x_coord\s+int/i },
+        { name: 'y_coord', pattern: /y_coord\s+int/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to users table
+    if (!sql.includes('foreign key') || !sql.includes('references users')) {
+        throw new Error('Missing FOREIGN KEY reference to users table');
+    }
+    console.log('  - Foreign key to users table: PASSED');
+
+    // Check unique constraint on name
+    if (!/name[^,]+unique/i.test(fullSql) && !/unique[^)]+name/i.test(fullSql)) {
+        // Check inline UNIQUE
+        const nameLineMatch = fullSql.match(/name\s+VARCHAR[^,\n]+/i);
+        if (!nameLineMatch || !nameLineMatch[0].toLowerCase().includes('unique')) {
+            throw new Error('Missing UNIQUE constraint on character name');
+        }
+    }
+    console.log('  - UNIQUE constraint on name: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
     try {
         testMigrationFileExists();
         testUsersTableSchema();
+        testCharactersMigrationFileExists();
+        testCharactersTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
