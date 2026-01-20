@@ -342,6 +342,76 @@ function testLocationExitsTableSchema() {
     console.log('  - UNIQUE constraint on location_id + direction: PASSED');
 }
 
+function testItemsMigrationFileExists() {
+    console.log('Testing items migration file exists...');
+    const filePath = path.join(migrationsDir, '006_create_items_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('006_create_items_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testItemsTableSchema() {
+    console.log('Testing items table schema structure...');
+    const filePath = path.join(migrationsDir, '006_create_items_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('items')) {
+        throw new Error('Table name should be "items"');
+    }
+    console.log('  - CREATE TABLE items statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'name', pattern: /name\s+varchar/i },
+        { name: 'description', pattern: /description\s+text/i },
+        { name: 'type', pattern: /type\s+varchar/i },
+        { name: 'weight', pattern: /weight\s+(decimal|float|double|int)/i },
+        { name: 'value_copper', pattern: /value_copper\s+(int|bigint)/i },
+        { name: 'stats_json', pattern: /stats_json\s+json/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check unique constraint on name
+    if (!/name[^,]+unique/i.test(fullSql) && !/unique[^)]+name/i.test(fullSql)) {
+        const nameLineMatch = fullSql.match(/name\s+VARCHAR[^,\n]+/i);
+        if (!nameLineMatch || !nameLineMatch[0].toLowerCase().includes('unique')) {
+            throw new Error('Missing UNIQUE constraint on item name');
+        }
+    }
+    console.log('  - UNIQUE constraint on name: PASSED');
+
+    // Check index on type
+    if (!sql.includes('index') || !sql.includes('type')) {
+        throw new Error('Missing INDEX on type column');
+    }
+    console.log('  - INDEX on type column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -356,6 +426,8 @@ function runTests() {
         testLocationsTableSchema();
         testLocationExitsMigrationFileExists();
         testLocationExitsTableSchema();
+        testItemsMigrationFileExists();
+        testItemsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {

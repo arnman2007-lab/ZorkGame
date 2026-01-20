@@ -76,3 +76,46 @@
   - is_safe_zone defaults to FALSE - most locations are combat-enabled
   - title uses VARCHAR(200) for location names, description uses TEXT
 ---
+
+## Iteration 5 - Create database schema for location_exits table
+- What was implemented:
+  - Created SQL migration file: database/migrations/005_create_location_exits_table.sql
+  - Table includes: id, location_id, direction, target_location_id, requires_key
+  - Added two foreign key constraints to locations table (for both location_id and target_location_id)
+  - Added UNIQUE constraint on (location_id, direction) to prevent duplicate exits
+  - Added indexes for location_id and target_location_id
+
+- Files changed:
+  - database/migrations/005_create_location_exits_table.sql (new)
+  - tests/schema.test.js (updated with location_exits table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - location_exits links locations together with directional movement (n/s/e/w/etc.)
+  - direction uses VARCHAR(10) to support compass directions and special exits
+  - requires_key is nullable (DEFAULT NULL) - most exits don't require keys
+  - Both location_id and target_location_id reference the same locations table
+  - UNIQUE on location_id + direction ensures one exit per direction per location
+---
+
+## Iteration 6 - Create database schema for items table
+- What was implemented:
+  - Created SQL migration file: database/migrations/006_create_items_table.sql
+  - Table includes: id, name, description, type, weight, value_copper, stats_json
+  - weight uses DECIMAL(10, 2) for precise item weights
+  - stats_json uses JSON type for flexible item stat storage
+  - Added UNIQUE constraint on name
+  - Added indexes for type and value_copper
+
+- Files changed:
+  - database/migrations/006_create_items_table.sql (new)
+  - tests/schema.test.js (updated with items table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Items table is standalone (no foreign keys) - will be referenced by inventory table
+  - type column uses VARCHAR(50) for item categories (weapon, armor, consumable, etc.)
+  - JSON type is native in MySQL 8.0 for storing arbitrary stats
+  - DECIMAL is better than FLOAT for precise numeric values like weight
+  - value_copper stores item value in lowest denomination for easy calculations
+---
