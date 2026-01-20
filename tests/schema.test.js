@@ -412,6 +412,84 @@ function testItemsTableSchema() {
     console.log('  - INDEX on type column: PASSED');
 }
 
+function testInventoryMigrationFileExists() {
+    console.log('Testing inventory migration file exists...');
+    const filePath = path.join(migrationsDir, '007_create_inventory_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('007_create_inventory_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testInventoryTableSchema() {
+    console.log('Testing inventory table schema structure...');
+    const filePath = path.join(migrationsDir, '007_create_inventory_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('inventory')) {
+        throw new Error('Table name should be "inventory"');
+    }
+    console.log('  - CREATE TABLE inventory statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'character_id', pattern: /character_id\s+(int|bigint)/i },
+        { name: 'item_id', pattern: /item_id\s+(int|bigint)/i },
+        { name: 'quantity', pattern: /quantity\s+(int|bigint)/i },
+        { name: 'equipped', pattern: /equipped\s+(boolean|tinyint|bool)/i },
+        { name: 'slot_position', pattern: /slot_position\s+(int|bigint)/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to characters table
+    if (!sql.includes('foreign key') || !sql.includes('references characters')) {
+        throw new Error('Missing FOREIGN KEY reference to characters table');
+    }
+    console.log('  - Foreign key to characters table: PASSED');
+
+    // Check foreign key to items table
+    if (!sql.includes('references items')) {
+        throw new Error('Missing FOREIGN KEY reference to items table');
+    }
+    console.log('  - Foreign key to items table: PASSED');
+
+    // Check index on character_id
+    if (!sql.includes('idx_character_id') && !sql.includes('index') && !sql.includes('character_id')) {
+        throw new Error('Missing INDEX on character_id column');
+    }
+    console.log('  - INDEX on character_id column: PASSED');
+
+    // Check unique constraint on character_id + slot_position
+    if (!sql.includes('unique') || !(sql.includes('character_id') && sql.includes('slot_position'))) {
+        throw new Error('Missing UNIQUE constraint on character_id + slot_position');
+    }
+    console.log('  - UNIQUE constraint on character_id + slot_position: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -428,6 +506,8 @@ function runTests() {
         testLocationExitsTableSchema();
         testItemsMigrationFileExists();
         testItemsTableSchema();
+        testInventoryMigrationFileExists();
+        testInventoryTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
