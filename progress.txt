@@ -283,3 +283,24 @@
   - UNIQUE constraint on user_id ensures one-to-one relationship with users table
   - Foreign key with ON DELETE CASCADE means admin entry is removed when user is deleted
 ---
+
+## Iteration 15 - Create database schema for chat_log table
+- What was implemented:
+  - Created SQL migration file: database/migrations/015_create_chat_log_table.sql
+  - Table includes: id, location_id, character_id, message, message_type, timestamp
+  - Added foreign key constraint to locations table (ON DELETE SET NULL - preserves chat history if location deleted)
+  - Added foreign key constraint to characters table (ON DELETE CASCADE)
+  - Added indexes for location_id, character_id, timestamp, and message_type
+
+- Files changed:
+  - database/migrations/015_create_chat_log_table.sql (new)
+  - tests/schema.test.js (updated with chat_log table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - chat_log uses ON DELETE SET NULL for location_id - preserves chat history even if location is deleted
+  - location_id is nullable to support global/whisper messages that aren't tied to a location
+  - message_type uses VARCHAR(20) for types like 'say', 'shout', 'whisper', 'global', etc.
+  - timestamp uses DEFAULT CURRENT_TIMESTAMP for automatic message timestamping
+  - INDEX on timestamp is important for retrieving recent chat history efficiently
+---

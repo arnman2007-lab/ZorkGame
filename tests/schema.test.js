@@ -981,6 +981,96 @@ function testAdminUsersTableSchema() {
     console.log('  - INDEX on user_id column: PASSED');
 }
 
+function testChatLogMigrationFileExists() {
+    console.log('Testing chat_log migration file exists...');
+    const filePath = path.join(migrationsDir, '015_create_chat_log_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('015_create_chat_log_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testChatLogTableSchema() {
+    console.log('Testing chat_log table schema structure...');
+    const filePath = path.join(migrationsDir, '015_create_chat_log_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('chat_log')) {
+        throw new Error('Table name should be "chat_log"');
+    }
+    console.log('  - CREATE TABLE chat_log statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'location_id', pattern: /location_id\s+(int|bigint)/i },
+        { name: 'character_id', pattern: /character_id\s+(int|bigint)/i },
+        { name: 'message', pattern: /message\s+text/i },
+        { name: 'message_type', pattern: /message_type\s+varchar/i },
+        { name: 'timestamp', pattern: /timestamp\s+timestamp/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to locations table
+    if (!sql.includes('foreign key') || !sql.includes('references locations')) {
+        throw new Error('Missing FOREIGN KEY reference to locations table');
+    }
+    console.log('  - Foreign key to locations table: PASSED');
+
+    // Check foreign key to characters table
+    if (!sql.includes('references characters')) {
+        throw new Error('Missing FOREIGN KEY reference to characters table');
+    }
+    console.log('  - Foreign key to characters table: PASSED');
+
+    // Check index on location_id
+    if (!sql.includes('idx_chat_log_location') && !(sql.includes('index') && sql.includes('location_id'))) {
+        throw new Error('Missing INDEX on location_id column');
+    }
+    console.log('  - INDEX on location_id column: PASSED');
+
+    // Check index on character_id
+    if (!sql.includes('idx_chat_log_character') && !(sql.includes('index') && sql.includes('character_id'))) {
+        throw new Error('Missing INDEX on character_id column');
+    }
+    console.log('  - INDEX on character_id column: PASSED');
+
+    // Check index on timestamp
+    if (!sql.includes('idx_chat_log_timestamp') && !(sql.includes('index') && sql.includes('timestamp'))) {
+        throw new Error('Missing INDEX on timestamp column');
+    }
+    console.log('  - INDEX on timestamp column: PASSED');
+
+    // Check index on message_type
+    if (!sql.includes('idx_chat_log_message_type') && !(sql.includes('index') && sql.includes('message_type'))) {
+        throw new Error('Missing INDEX on message_type column');
+    }
+    console.log('  - INDEX on message_type column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1013,6 +1103,8 @@ function runTests() {
         testCharacterQuestsTableSchema();
         testAdminUsersMigrationFileExists();
         testAdminUsersTableSchema();
+        testChatLogMigrationFileExists();
+        testChatLogTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
