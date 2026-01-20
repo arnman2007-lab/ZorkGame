@@ -1071,6 +1071,87 @@ function testChatLogTableSchema() {
     console.log('  - INDEX on message_type column: PASSED');
 }
 
+function testRecipesMigrationFileExists() {
+    console.log('Testing recipes migration file exists...');
+    const filePath = path.join(migrationsDir, '016_create_recipes_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('016_create_recipes_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testRecipesTableSchema() {
+    console.log('Testing recipes table schema structure...');
+    const filePath = path.join(migrationsDir, '016_create_recipes_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('recipes')) {
+        throw new Error('Table name should be "recipes"');
+    }
+    console.log('  - CREATE TABLE recipes statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'name', pattern: /name\s+varchar/i },
+        { name: 'skill_required', pattern: /skill_required\s+varchar/i },
+        { name: 'materials_json', pattern: /materials_json\s+json/i },
+        { name: 'output_item_id', pattern: /output_item_id\s+(int|bigint)/i },
+        { name: 'output_quantity', pattern: /output_quantity\s+(int|bigint)/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to items table
+    if (!sql.includes('foreign key') || !sql.includes('references items')) {
+        throw new Error('Missing FOREIGN KEY reference to items table');
+    }
+    console.log('  - Foreign key to items table: PASSED');
+
+    // Check unique constraint on name
+    if (!/name[^,]+unique/i.test(fullSql) && !/unique[^)]+name/i.test(fullSql)) {
+        const nameLineMatch = fullSql.match(/name\s+VARCHAR[^,\n]+/i);
+        if (!nameLineMatch || !nameLineMatch[0].toLowerCase().includes('unique')) {
+            throw new Error('Missing UNIQUE constraint on recipe name');
+        }
+    }
+    console.log('  - UNIQUE constraint on name: PASSED');
+
+    // Check index on skill_required
+    if (!sql.includes('idx_recipes_skill') && !(sql.includes('index') && sql.includes('skill_required'))) {
+        throw new Error('Missing INDEX on skill_required column');
+    }
+    console.log('  - INDEX on skill_required column: PASSED');
+
+    // Check index on output_item_id
+    if (!sql.includes('idx_recipes_output_item') && !(sql.includes('index') && sql.includes('output_item_id'))) {
+        throw new Error('Missing INDEX on output_item_id column');
+    }
+    console.log('  - INDEX on output_item_id column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1105,6 +1186,8 @@ function runTests() {
         testAdminUsersTableSchema();
         testChatLogMigrationFileExists();
         testChatLogTableSchema();
+        testRecipesMigrationFileExists();
+        testRecipesTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
