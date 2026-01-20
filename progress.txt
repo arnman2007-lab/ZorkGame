@@ -221,3 +221,23 @@
   - NPCs can be merchants (shop_inventory_json), quest givers (dialogue_json), or enemies (is_hostile)
   - Multiple NPCs can exist at the same location (no unique constraint on location_id)
 ---
+
+## Iteration 12 - Create database schema for quests table
+- What was implemented:
+  - Created SQL migration file: database/migrations/012_create_quests_table.sql
+  - Table includes: id, name, description, requirements_json, rewards_json, repeatable
+  - Added UNIQUE constraint on name
+  - Added indexes for name and repeatable
+  - Both requirements_json and rewards_json use nullable JSON type for flexible quest configuration
+
+- Files changed:
+  - database/migrations/012_create_quests_table.sql (new)
+  - tests/schema.test.js (updated with quests table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Quests table is standalone config data (no foreign keys) - will be referenced by character_quests
+  - requirements_json stores quest prerequisites (e.g., {"min_level": 5, "required_items": [1, 2]})
+  - rewards_json stores quest rewards (e.g., {"experience": 100, "gold": 50, "items": [{"id": 3, "quantity": 1}]})
+  - repeatable BOOLEAN defaults to FALSE (most quests are one-time)
+---

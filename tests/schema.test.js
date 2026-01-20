@@ -758,6 +758,75 @@ function testNpcsTableSchema() {
     console.log('  - INDEX on is_hostile column: PASSED');
 }
 
+function testQuestsMigrationFileExists() {
+    console.log('Testing quests migration file exists...');
+    const filePath = path.join(migrationsDir, '012_create_quests_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('012_create_quests_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testQuestsTableSchema() {
+    console.log('Testing quests table schema structure...');
+    const filePath = path.join(migrationsDir, '012_create_quests_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('quests')) {
+        throw new Error('Table name should be "quests"');
+    }
+    console.log('  - CREATE TABLE quests statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'name', pattern: /name\s+varchar/i },
+        { name: 'description', pattern: /description\s+text/i },
+        { name: 'requirements_json', pattern: /requirements_json\s+json/i },
+        { name: 'rewards_json', pattern: /rewards_json\s+json/i },
+        { name: 'repeatable', pattern: /repeatable\s+(boolean|tinyint|bool)/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check unique constraint on name
+    if (!/name[^,]+unique/i.test(fullSql) && !/unique[^)]+name/i.test(fullSql)) {
+        const nameLineMatch = fullSql.match(/name\s+VARCHAR[^,\n]+/i);
+        if (!nameLineMatch || !nameLineMatch[0].toLowerCase().includes('unique')) {
+            throw new Error('Missing UNIQUE constraint on quest name');
+        }
+    }
+    console.log('  - UNIQUE constraint on name: PASSED');
+
+    // Check index on repeatable
+    if (!sql.includes('idx_repeatable') && !(sql.includes('index') && sql.includes('repeatable'))) {
+        throw new Error('Missing INDEX on repeatable column');
+    }
+    console.log('  - INDEX on repeatable column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -784,6 +853,8 @@ function runTests() {
         testSkillsTableSchema();
         testNpcsMigrationFileExists();
         testNpcsTableSchema();
+        testQuestsMigrationFileExists();
+        testQuestsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
