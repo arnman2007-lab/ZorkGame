@@ -32,7 +32,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Server Setup
 - [x] Create Express server with basic routes (/, /health)
-- [ ] Set up WebSocket server for real-time connections
+- [x] Set up WebSocket server for real-time connections
 - [ ] Create database connection pool utility with error handling
 - [ ] Create environment configuration loader (.env validation)
 - [ ] Set up error logging middleware

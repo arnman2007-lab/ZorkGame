@@ -4,8 +4,9 @@
  */
 
 const http = require('http');
+const WebSocket = require('ws');
 
-const app = require('../server/index.js');
+const { app, server: mainServer, wss } = require('../server/index.js');
 
 let server;
 const PORT = 3999; // Use non-standard port for testing

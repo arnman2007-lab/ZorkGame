@@ -346,3 +346,58 @@
   - UNIQUE constraint on character_id + recipe_id ensures a character can only learn a recipe once
   - This completes the Database Core section of Phase 1 - next is Server Setup
 ---
+
+## Iteration 18 - Create Express server with basic routes (/, /health)
+- What was implemented:
+  - Created Express server in server/index.js with basic routes
+  - GET / returns app info (name, version, description)
+  - GET /health returns health check (status, timestamp, uptime)
+  - Server exports app for testing, only starts listening when run directly
+  - Created server tests in tests/server.test.js
+  - Added npm scripts: start, dev, test:server, test:schema
+
+- Files changed:
+  - server/index.js (updated from empty to full Express server)
+  - tests/server.test.js (new)
+  - package.json (updated scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Server is in server/index.js and exports the app for testing
+  - Use `require.main === module` to conditionally start server
+  - Server tests use a different port (3999) to avoid conflicts
+  - npm test runs both schema and server tests sequentially
+  - Express 5.x is installed (future-compatible)
+  - nodemon available for development via `npm run dev`
+---
+
+## Iteration 19 - Set up WebSocket server for real-time connections
+- What was implemented:
+  - Created WebSocket server module in server/websocket.js
+  - WebSocket server attaches to existing HTTP server (shared port)
+  - Features: client tracking, connection/disconnect handling, message routing
+  - Message types: ping/pong, echo, error handling for invalid JSON
+  - Utility methods: broadcast (all clients), sendToClient (specific client), getClientCount
+  - Sends welcome message with unique clientId on connect
+  - Updated server/index.js to integrate WebSocket server
+  - Updated /health endpoint to include websocket.clients count
+  - Created comprehensive tests in tests/websocket.test.js
+
+- Files changed:
+  - server/websocket.js (new)
+  - server/index.js (updated to integrate WebSocket)
+  - tests/websocket.test.js (new)
+  - tests/server.test.js (updated import for new exports)
+  - package.json (added test:websocket script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - WebSocket server uses 'ws' package (already installed)
+  - Server now exports { app, server, wss } instead of just app
+  - WebSocket tests use port 3998, HTTP tests use 3999, dev uses 3000
+  - Use { silent: true } option to suppress logging in tests
+  - When testing WebSockets: set up message listeners BEFORE triggering the message
+  - createClientWithWelcome() pattern captures welcome message and ws in one call
+  - Client IDs are generated with pattern: client_{timestamp}_{random}
+  - broadcast() excludes sender with optional excludeClientId parameter
+---

@@ -1,7 +1,15 @@
 const express = require('express');
+const http = require('http');
+const { createWebSocketServer } = require('./websocket');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Create HTTP server for both Express and WebSocket
+const server = http.createServer(app);
+
+// Create WebSocket server attached to HTTP server
+const wss = createWebSocketServer(server);
 
 // Middleware
 app.use(express.json());
@@ -19,15 +27,19 @@ app.get('/health', (req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    uptime: process.uptime()
+    uptime: process.uptime(),
+    websocket: {
+      clients: wss.getClientCount()
+    }
   });
 });
 
 // Start server only if this file is run directly
 if (require.main === module) {
-  app.listen(PORT, () => {
+  server.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
+    console.log(`WebSocket server ready on ws://localhost:${PORT}`);
   });
 }
 
-module.exports = app;
+module.exports = { app, server, wss };
