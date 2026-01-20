@@ -241,3 +241,45 @@
   - rewards_json stores quest rewards (e.g., {"experience": 100, "gold": 50, "items": [{"id": 3, "quantity": 1}]})
   - repeatable BOOLEAN defaults to FALSE (most quests are one-time)
 ---
+
+## Iteration 13 - Create database schema for character_quests table
+- What was implemented:
+  - Created SQL migration file: database/migrations/013_create_character_quests_table.sql
+  - Table includes: id, character_id, quest_id, status, progress_json, completed_at
+  - Added foreign key constraints to both characters and quests tables (ON DELETE CASCADE)
+  - Added UNIQUE constraint on (character_id, quest_id) to prevent duplicate quest entries
+  - Added indexes for character_id, quest_id, and status
+  - Uses ENUM for status field: 'not_started', 'in_progress', 'completed', 'failed', 'abandoned'
+
+- Files changed:
+  - database/migrations/013_create_character_quests_table.sql (new)
+  - tests/schema.test.js (updated with character_quests table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - character_quests is a junction table linking characters to quests with progress tracking
+  - ENUM type works well for finite status values in MySQL
+  - progress_json stores quest objective progress (e.g., {"kills": 5, "items_collected": 3})
+  - completed_at is nullable TIMESTAMP - only set when quest status becomes 'completed'
+  - For repeatable quests, app logic should allow new entries after completion
+---
+
+## Iteration 14 - Create database schema for admin_users table
+- What was implemented:
+  - Created SQL migration file: database/migrations/014_create_admin_users_table.sql
+  - Table includes: id, user_id, permissions_json, created_at
+  - Added foreign key constraint to users table (ON DELETE CASCADE)
+  - Added UNIQUE constraint on user_id to ensure one admin entry per user
+  - Added index on user_id for faster lookups
+
+- Files changed:
+  - database/migrations/014_create_admin_users_table.sql (new)
+  - tests/schema.test.js (updated with admin_users table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - admin_users is a junction/extension table for users table (stores additional admin-specific data)
+  - permissions_json is nullable JSON for flexible permission storage (e.g., {"can_ban": true, "can_spawn": true})
+  - UNIQUE constraint on user_id ensures one-to-one relationship with users table
+  - Foreign key with ON DELETE CASCADE means admin entry is removed when user is deleted
+---

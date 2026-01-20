@@ -911,6 +911,76 @@ function testCharacterQuestsTableSchema() {
     console.log('  - INDEX on status column: PASSED');
 }
 
+function testAdminUsersMigrationFileExists() {
+    console.log('Testing admin_users migration file exists...');
+    const filePath = path.join(migrationsDir, '014_create_admin_users_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('014_create_admin_users_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testAdminUsersTableSchema() {
+    console.log('Testing admin_users table schema structure...');
+    const filePath = path.join(migrationsDir, '014_create_admin_users_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('admin_users')) {
+        throw new Error('Table name should be "admin_users"');
+    }
+    console.log('  - CREATE TABLE admin_users statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'user_id', pattern: /user_id\s+(int|bigint)/i },
+        { name: 'permissions_json', pattern: /permissions_json\s+json/i },
+        { name: 'created_at', pattern: /created_at\s+timestamp/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to users table
+    if (!sql.includes('foreign key') || !sql.includes('references users')) {
+        throw new Error('Missing FOREIGN KEY reference to users table');
+    }
+    console.log('  - Foreign key to users table: PASSED');
+
+    // Check unique constraint on user_id
+    if (!sql.includes('unique') || !sql.includes('user_id')) {
+        throw new Error('Missing UNIQUE constraint on user_id');
+    }
+    console.log('  - UNIQUE constraint on user_id: PASSED');
+
+    // Check index on user_id
+    if (!sql.includes('idx_admin_users_user_id') && !(sql.includes('index') && sql.includes('user_id'))) {
+        throw new Error('Missing INDEX on user_id column');
+    }
+    console.log('  - INDEX on user_id column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -941,6 +1011,8 @@ function runTests() {
         testQuestsTableSchema();
         testCharacterQuestsMigrationFileExists();
         testCharacterQuestsTableSchema();
+        testAdminUsersMigrationFileExists();
+        testAdminUsersTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
