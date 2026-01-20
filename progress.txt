@@ -1,0 +1,20 @@
+## Iteration 1 - Create database schema for users table
+- What was implemented:
+  - Created SQL migration file: database/migrations/001_create_users_table.sql
+  - Created migration runner: database/migrate.js
+  - Created schema validation tests: tests/schema.test.js
+  - Added npm scripts for 'test' and 'migrate'
+
+- Files changed:
+  - database/migrations/001_create_users_table.sql (new)
+  - database/migrate.js (new)
+  - tests/schema.test.js (new)
+  - package.json (updated scripts)
+
+- Learnings for future iterations:
+  - Schema migrations are in database/migrations/ directory with numbered prefixes (001_, 002_, etc.)
+  - Migration runner tracks applied migrations in _migrations table
+  - Tests validate SQL file structure without requiring database connection
+  - MySQL 8.0 on this system uses auth_socket for root - need proper DB user credentials before running actual migrations
+  - Run `npm test` to validate schema files, `npm run migrate` to apply them to database
+---
