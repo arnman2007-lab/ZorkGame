@@ -119,3 +119,44 @@
   - DECIMAL is better than FLOAT for precise numeric values like weight
   - value_copper stores item value in lowest denomination for easy calculations
 ---
+
+## Iteration 7 - Create database schema for inventory table
+- What was implemented:
+  - Created SQL migration file: database/migrations/007_create_inventory_table.sql
+  - Table includes: id, character_id, item_id, quantity, equipped, slot_position
+  - Added foreign key constraints to both characters and items tables (ON DELETE CASCADE)
+  - Added UNIQUE constraint on (character_id, slot_position) to prevent duplicate slots
+  - Added indexes for character_id, item_id, and equipped
+
+- Files changed:
+  - database/migrations/007_create_inventory_table.sql (new)
+  - tests/schema.test.js (updated with inventory table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Inventory table is a junction table linking characters to items
+  - quantity uses INT UNSIGNED with DEFAULT 1 for item stacking
+  - equipped uses BOOLEAN for tracking which items are actively used
+  - slot_position allows for position-based inventory management (nullable for unpositioned items)
+  - UNIQUE constraint allows NULL for slot_position (multiple items can have NULL position)
+---
+
+## Iteration 8 - Create database schema for races table
+- What was implemented:
+  - Created SQL migration file: database/migrations/008_create_races_table.sql
+  - Table includes: id, name, description, stat_bonuses_json, available_classes_json
+  - Added UNIQUE constraint on name
+  - Added index on name for faster lookups
+  - Both stat_bonuses_json and available_classes_json use JSON type for flexible data storage
+
+- Files changed:
+  - database/migrations/008_create_races_table.sql (new)
+  - tests/schema.test.js (updated with races table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Races table is standalone (no foreign keys) - will be referenced by characters table via race name
+  - JSON fields allow flexible storage for stat bonuses (e.g., {"strength": +2, "agility": +1})
+  - available_classes_json stores array of class names available to each race
+  - Races are game configuration data, not player-specific
+---

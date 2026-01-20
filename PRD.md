@@ -19,7 +19,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create database schema for location_exits table (id, location_id, direction, target_location_id, requires_key)
 - [x] Create database schema for items table (id, name, description, type, weight, value_copper, stats_json)
 - [x] Create database schema for inventory table (id, character_id, item_id, quantity, equipped, slot_position)
-- [ ] Create database schema for races table (id, name, description, stat_bonuses_json, available_classes_json)
+- [x] Create database schema for races table (id, name, description, stat_bonuses_json, available_classes_json)
 - [ ] Create database schema for classes table (id, name, description, starting_stats_json, starting_skills_json)
 - [ ] Create database schema for skills table (id, character_id, skill_name, skill_level, experience)
 - [ ] Create database schema for npcs table (id, location_id, name, description, dialogue_json, shop_inventory_json, is_hostile)
