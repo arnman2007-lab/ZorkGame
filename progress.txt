@@ -160,3 +160,44 @@
   - available_classes_json stores array of class names available to each race
   - Races are game configuration data, not player-specific
 ---
+
+## Iteration 9 - Create database schema for classes table
+- What was implemented:
+  - Created SQL migration file: database/migrations/009_create_classes_table.sql
+  - Table includes: id, name, description, starting_stats_json, starting_skills_json
+  - Added UNIQUE constraint on name
+  - Added index on name for faster lookups
+  - Both starting_stats_json and starting_skills_json use JSON type for flexible data storage
+
+- Files changed:
+  - database/migrations/009_create_classes_table.sql (new)
+  - tests/schema.test.js (updated with classes table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Classes table follows same pattern as races table (standalone config data)
+  - starting_stats_json stores initial character stats like {"strength": 10, "agility": 8}
+  - starting_skills_json stores array of skill names or objects for class starting abilities
+  - Classes are referenced by characters table via class name (not foreign key)
+---
+
+## Iteration 10 - Create database schema for skills table
+- What was implemented:
+  - Created SQL migration file: database/migrations/010_create_skills_table.sql
+  - Table includes: id, character_id, skill_name, skill_level, experience
+  - Added foreign key constraint to characters table (ON DELETE CASCADE)
+  - Added UNIQUE constraint on (character_id, skill_name) to prevent duplicate skills per character
+  - Added indexes for character_id, skill_name, and skill_level
+
+- Files changed:
+  - database/migrations/010_create_skills_table.sql (new)
+  - tests/schema.test.js (updated with skills table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Skills table links characters to their individual skill progression
+  - skill_name uses VARCHAR(100) for flexible skill naming
+  - skill_level uses INT UNSIGNED with DEFAULT 1 for starting level
+  - experience uses BIGINT UNSIGNED for large XP values
+  - UNIQUE constraint on character_id + skill_name ensures one entry per skill per character
+---
