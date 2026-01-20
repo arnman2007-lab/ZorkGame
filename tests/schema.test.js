@@ -552,6 +552,68 @@ function testRacesTableSchema() {
     console.log('  - UNIQUE constraint on name: PASSED');
 }
 
+function testClassesMigrationFileExists() {
+    console.log('Testing classes migration file exists...');
+    const filePath = path.join(migrationsDir, '009_create_classes_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('009_create_classes_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testClassesTableSchema() {
+    console.log('Testing classes table schema structure...');
+    const filePath = path.join(migrationsDir, '009_create_classes_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('classes')) {
+        throw new Error('Table name should be "classes"');
+    }
+    console.log('  - CREATE TABLE classes statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'name', pattern: /name\s+varchar/i },
+        { name: 'description', pattern: /description\s+text/i },
+        { name: 'starting_stats_json', pattern: /starting_stats_json\s+json/i },
+        { name: 'starting_skills_json', pattern: /starting_skills_json\s+json/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check unique constraint on name
+    if (!/name[^,]+unique/i.test(fullSql) && !/unique[^)]+name/i.test(fullSql)) {
+        const nameLineMatch = fullSql.match(/name\s+VARCHAR[^,\n]+/i);
+        if (!nameLineMatch || !nameLineMatch[0].toLowerCase().includes('unique')) {
+            throw new Error('Missing UNIQUE constraint on class name');
+        }
+    }
+    console.log('  - UNIQUE constraint on name: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -572,6 +634,8 @@ function runTests() {
         testInventoryTableSchema();
         testRacesMigrationFileExists();
         testRacesTableSchema();
+        testClassesMigrationFileExists();
+        testClassesTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
