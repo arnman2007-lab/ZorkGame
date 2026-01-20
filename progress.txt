@@ -56,3 +56,23 @@
   - description uses TEXT type for longer content vs VARCHAR
   - Default width/height of 100 provides reasonable starting size for instances
 ---
+
+## Iteration 4 - Create database schema for locations table
+- What was implemented:
+  - Created SQL migration file: database/migrations/004_create_locations_table.sql
+  - Table includes: id, map_id, x_coord, y_coord, title, description, is_safe_zone
+  - Added foreign key constraint to maps table (ON DELETE CASCADE)
+  - Added UNIQUE constraint on (map_id, x_coord, y_coord) to prevent duplicate locations
+  - Added indexes for map_id and is_safe_zone
+
+- Files changed:
+  - database/migrations/004_create_locations_table.sql (new)
+  - tests/schema.test.js (updated with locations table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Locations table represents individual grid cells within a map
+  - Composite UNIQUE key ensures only one location per coordinate per map
+  - is_safe_zone defaults to FALSE - most locations are combat-enabled
+  - title uses VARCHAR(200) for location names, description uses TEXT
+---
