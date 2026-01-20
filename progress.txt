@@ -401,3 +401,59 @@
   - Client IDs are generated with pattern: client_{timestamp}_{random}
   - broadcast() excludes sender with optional excludeClientId parameter
 ---
+
+## Iteration 20 - Create database connection pool utility with error handling
+- What was implemented:
+  - Created database connection pool module in server/database.js
+  - Uses mysql2/promise for async/await support
+  - Singleton pool pattern (createPool, getPool, resetPool)
+  - Query helpers: query(), queryOne() with error wrapping
+  - Transaction support: beginTransaction(), commitTransaction(), rollbackTransaction(), transaction()
+  - Utility functions: testConnection(), getPoolStats(), closePool()
+  - Configurable via environment variables (DB_HOST, DB_USER, DB_PASSWORD, DB_NAME)
+  - Created comprehensive tests in tests/database.test.js
+
+- Files changed:
+  - server/database.js (new)
+  - tests/database.test.js (new)
+  - package.json (added test:database script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Database module is at server/database.js and uses mysql2/promise
+  - Import with: const db = require('./database')
+  - Key functions: db.query(sql, params), db.queryOne(sql, params), db.transaction(callback)
+  - Always use db.closePool() and db.resetPool() in tests for cleanup
+  - Pool uses connection limit of 10 by default
+  - Tests validate module structure without requiring actual database connection
+  - Error handling wraps mysql errors with additional context
+---
+
+## Iteration 21 - Create environment configuration loader (.env validation)
+- What was implemented:
+  - Created configuration loader module in server/config.js
+  - Loads .env file using dotenv package
+  - Validates required environment variables (DB_HOST, DB_USER, DB_NAME, JWT_SECRET)
+  - Provides typed accessors: getEnv(), getEnvInt(), getEnvBool()
+  - Exports structured config object with db, server, auth, and features sections
+  - Helper functions: isProduction(), isDevelopment(), isTest()
+  - Created .env.example to document expected environment variables
+  - Created comprehensive tests in tests/config.test.js
+
+- Files changed:
+  - server/config.js (new)
+  - tests/config.test.js (new)
+  - .env.example (new)
+  - package.json (added test:config script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Config module is at server/config.js
+  - Import with: const config = require('./config') or const { getConfig } = require('./config')
+  - Use getConfig() for the full config object with db, server, auth, features sections
+  - Use loadConfig({ exitOnError: true }) in production to fail fast on missing vars
+  - Tests should set process.env values BEFORE requiring config module
+  - Use config.resetConfig() in tests when changing env vars
+  - Required vars: DB_HOST, DB_USER, DB_NAME, JWT_SECRET
+  - Optional vars with defaults: DB_PASSWORD (''), PORT ('3000'), NODE_ENV ('development')
+---
