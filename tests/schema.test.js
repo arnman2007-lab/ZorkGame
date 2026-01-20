@@ -685,6 +685,79 @@ function testSkillsTableSchema() {
     console.log('  - INDEX on character_id column: PASSED');
 }
 
+function testNpcsMigrationFileExists() {
+    console.log('Testing npcs migration file exists...');
+    const filePath = path.join(migrationsDir, '011_create_npcs_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('011_create_npcs_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testNpcsTableSchema() {
+    console.log('Testing npcs table schema structure...');
+    const filePath = path.join(migrationsDir, '011_create_npcs_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('npcs')) {
+        throw new Error('Table name should be "npcs"');
+    }
+    console.log('  - CREATE TABLE npcs statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'location_id', pattern: /location_id\s+(int|bigint)/i },
+        { name: 'name', pattern: /name\s+varchar/i },
+        { name: 'description', pattern: /description\s+text/i },
+        { name: 'dialogue_json', pattern: /dialogue_json\s+json/i },
+        { name: 'shop_inventory_json', pattern: /shop_inventory_json\s+json/i },
+        { name: 'is_hostile', pattern: /is_hostile\s+(boolean|tinyint|bool)/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to locations table
+    if (!sql.includes('foreign key') || !sql.includes('references locations')) {
+        throw new Error('Missing FOREIGN KEY reference to locations table');
+    }
+    console.log('  - Foreign key to locations table: PASSED');
+
+    // Check index on location_id
+    if (!sql.includes('idx_location_id') && !(sql.includes('index') && sql.includes('location_id'))) {
+        throw new Error('Missing INDEX on location_id column');
+    }
+    console.log('  - INDEX on location_id column: PASSED');
+
+    // Check index on is_hostile
+    if (!sql.includes('idx_is_hostile') && !(sql.includes('index') && sql.includes('is_hostile'))) {
+        throw new Error('Missing INDEX on is_hostile column');
+    }
+    console.log('  - INDEX on is_hostile column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -709,6 +782,8 @@ function runTests() {
         testClassesTableSchema();
         testSkillsMigrationFileExists();
         testSkillsTableSchema();
+        testNpcsMigrationFileExists();
+        testNpcsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {

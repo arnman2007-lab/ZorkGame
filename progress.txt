@@ -201,3 +201,23 @@
   - experience uses BIGINT UNSIGNED for large XP values
   - UNIQUE constraint on character_id + skill_name ensures one entry per skill per character
 ---
+
+## Iteration 11 - Create database schema for npcs table
+- What was implemented:
+  - Created SQL migration file: database/migrations/011_create_npcs_table.sql
+  - Table includes: id, location_id, name, description, dialogue_json, shop_inventory_json, is_hostile
+  - Added foreign key constraint to locations table (ON DELETE CASCADE)
+  - Added indexes for location_id, name, and is_hostile
+
+- Files changed:
+  - database/migrations/011_create_npcs_table.sql (new)
+  - tests/schema.test.js (updated with npcs table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - NPCs are placed at specific locations via location_id foreign key
+  - dialogue_json and shop_inventory_json are nullable JSON fields for flexible NPC behavior
+  - is_hostile BOOLEAN defaults to FALSE (most NPCs are friendly)
+  - NPCs can be merchants (shop_inventory_json), quest givers (dialogue_json), or enemies (is_hostile)
+  - Multiple NPCs can exist at the same location (no unique constraint on location_id)
+---
