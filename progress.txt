@@ -304,3 +304,45 @@
   - timestamp uses DEFAULT CURRENT_TIMESTAMP for automatic message timestamping
   - INDEX on timestamp is important for retrieving recent chat history efficiently
 ---
+
+## Iteration 16 - Create database schema for recipes table
+- What was implemented:
+  - Created SQL migration file: database/migrations/016_create_recipes_table.sql
+  - Table includes: id, name, skill_required, materials_json, output_item_id, output_quantity
+  - Added foreign key constraint to items table for output_item_id (ON DELETE CASCADE)
+  - Added UNIQUE constraint on name
+  - Added indexes for skill_required and output_item_id
+
+- Files changed:
+  - database/migrations/016_create_recipes_table.sql (new)
+  - tests/schema.test.js (updated with recipes table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Recipes table links to items table via output_item_id foreign key
+  - skill_required uses VARCHAR(100) to store the skill name needed (e.g., "blacksmithing", "alchemy")
+  - materials_json stores array of required materials (e.g., [{"item_id": 1, "quantity": 2}, {"item_id": 5, "quantity": 1}])
+  - output_quantity defaults to 1 for single-output recipes
+  - Recipe names are unique to prevent duplicate recipe definitions
+---
+
+## Iteration 17 - Create database schema for character_recipes table
+- What was implemented:
+  - Created SQL migration file: database/migrations/017_create_character_recipes_table.sql
+  - Table includes: id, character_id, recipe_id, learned_at
+  - Added foreign key constraints to characters and recipes tables (ON DELETE CASCADE)
+  - Added UNIQUE constraint on (character_id, recipe_id) to prevent duplicate recipe entries
+  - Added indexes for character_id and recipe_id
+
+- Files changed:
+  - database/migrations/017_create_character_recipes_table.sql (new)
+  - tests/schema.test.js (updated with character_recipes table tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - character_recipes is a junction table linking characters to recipes they've learned
+  - Similar pattern to character_quests - tracks many-to-many relationship with timestamps
+  - learned_at uses TIMESTAMP DEFAULT CURRENT_TIMESTAMP for automatic tracking
+  - UNIQUE constraint on character_id + recipe_id ensures a character can only learn a recipe once
+  - This completes the Database Core section of Phase 1 - next is Server Setup
+---

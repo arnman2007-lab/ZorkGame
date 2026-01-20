@@ -1152,6 +1152,88 @@ function testRecipesTableSchema() {
     console.log('  - INDEX on output_item_id column: PASSED');
 }
 
+function testCharacterRecipesMigrationFileExists() {
+    console.log('Testing character_recipes migration file exists...');
+    const filePath = path.join(migrationsDir, '017_create_character_recipes_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('017_create_character_recipes_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testCharacterRecipesTableSchema() {
+    console.log('Testing character_recipes table schema structure...');
+    const filePath = path.join(migrationsDir, '017_create_character_recipes_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('character_recipes')) {
+        throw new Error('Table name should be "character_recipes"');
+    }
+    console.log('  - CREATE TABLE character_recipes statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'character_id', pattern: /character_id\s+(int|bigint)/i },
+        { name: 'recipe_id', pattern: /recipe_id\s+(int|bigint)/i },
+        { name: 'learned_at', pattern: /learned_at\s+timestamp/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to characters table
+    if (!sql.includes('foreign key') || !sql.includes('references characters')) {
+        throw new Error('Missing FOREIGN KEY reference to characters table');
+    }
+    console.log('  - Foreign key to characters table: PASSED');
+
+    // Check foreign key to recipes table
+    if (!sql.includes('references recipes')) {
+        throw new Error('Missing FOREIGN KEY reference to recipes table');
+    }
+    console.log('  - Foreign key to recipes table: PASSED');
+
+    // Check unique constraint on character_id + recipe_id
+    if (!sql.includes('unique') || !(sql.includes('character_id') && sql.includes('recipe_id'))) {
+        throw new Error('Missing UNIQUE constraint on character_id + recipe_id');
+    }
+    console.log('  - UNIQUE constraint on character_id + recipe_id: PASSED');
+
+    // Check index on character_id
+    if (!sql.includes('idx_character_recipes_character_id') && !(sql.includes('index') && sql.includes('character_id'))) {
+        throw new Error('Missing INDEX on character_id column');
+    }
+    console.log('  - INDEX on character_id column: PASSED');
+
+    // Check index on recipe_id
+    if (!sql.includes('idx_character_recipes_recipe_id') && !(sql.includes('index') && sql.includes('recipe_id'))) {
+        throw new Error('Missing INDEX on recipe_id column');
+    }
+    console.log('  - INDEX on recipe_id column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1188,6 +1270,8 @@ function runTests() {
         testChatLogTableSchema();
         testRecipesMigrationFileExists();
         testRecipesTableSchema();
+        testCharacterRecipesMigrationFileExists();
+        testCharacterRecipesTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
