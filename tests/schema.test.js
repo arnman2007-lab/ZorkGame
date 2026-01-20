@@ -277,6 +277,71 @@ function testLocationsTableSchema() {
     console.log('  - UNIQUE constraint on map_id + coordinates: PASSED');
 }
 
+function testLocationExitsMigrationFileExists() {
+    console.log('Testing location_exits migration file exists...');
+    const filePath = path.join(migrationsDir, '005_create_location_exits_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('005_create_location_exits_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testLocationExitsTableSchema() {
+    console.log('Testing location_exits table schema structure...');
+    const filePath = path.join(migrationsDir, '005_create_location_exits_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('location_exits')) {
+        throw new Error('Table name should be "location_exits"');
+    }
+    console.log('  - CREATE TABLE location_exits statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'location_id', pattern: /location_id\s+(int|bigint)/i },
+        { name: 'direction', pattern: /direction\s+varchar/i },
+        { name: 'target_location_id', pattern: /target_location_id\s+(int|bigint)/i },
+        { name: 'requires_key', pattern: /requires_key\s+(int|bigint)/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to locations table (location_id)
+    if (!sql.includes('foreign key') || !sql.includes('references locations')) {
+        throw new Error('Missing FOREIGN KEY reference to locations table');
+    }
+    console.log('  - Foreign key to locations table: PASSED');
+
+    // Check unique constraint on location_id + direction
+    if (!sql.includes('unique') || !(sql.includes('location_id') && sql.includes('direction'))) {
+        throw new Error('Missing UNIQUE constraint on location_id + direction');
+    }
+    console.log('  - UNIQUE constraint on location_id + direction: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -289,6 +354,8 @@ function runTests() {
         testMapsTableSchema();
         testLocationsMigrationFileExists();
         testLocationsTableSchema();
+        testLocationExitsMigrationFileExists();
+        testLocationExitsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
