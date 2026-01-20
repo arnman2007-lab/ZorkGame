@@ -1,0 +1,211 @@
+/**
+ * Database connection pool utility with error handling
+ * Uses mysql2 promise-based connection pool
+ */
+
+const mysql = require('mysql2/promise');
+
+// Default configuration (can be overridden by environment variables)
+const defaultConfig = {
+  host: process.env.DB_HOST || 'localhost',
+  user: process.env.DB_USER || 'root',
+  password: process.env.DB_PASSWORD || '',
+  database: process.env.DB_NAME || 'zork_mmorpg',
+  waitForConnections: true,
+  connectionLimit: 10,
+  queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 0
+};
+
+let pool = null;
+
+/**
+ * Creates and returns the database connection pool
+ * @param {Object} config - Optional configuration to override defaults
+ * @returns {Object} - MySQL connection pool
+ */
+function createPool(config = {}) {
+  if (pool) {
+    return pool;
+  }
+
+  const poolConfig = { ...defaultConfig, ...config };
+
+  pool = mysql.createPool(poolConfig);
+
+  // Add error handler for the pool
+  pool.on('connection', (connection) => {
+    connection.on('error', (err) => {
+      console.error('Database connection error:', err.message);
+    });
+  });
+
+  return pool;
+}
+
+/**
+ * Gets the existing pool or creates a new one
+ * @returns {Object} - MySQL connection pool
+ */
+function getPool() {
+  if (!pool) {
+    return createPool();
+  }
+  return pool;
+}
+
+/**
+ * Executes a query with error handling
+ * @param {string} sql - SQL query string
+ * @param {Array} params - Query parameters
+ * @returns {Promise<Array>} - Query results
+ */
+async function query(sql, params = []) {
+  const db = getPool();
+  try {
+    const [results] = await db.execute(sql, params);
+    return results;
+  } catch (err) {
+    const error = new Error(`Database query failed: ${err.message}`);
+    error.code = err.code;
+    error.sqlState = err.sqlState;
+    error.sqlMessage = err.sqlMessage;
+    throw error;
+  }
+}
+
+/**
+ * Executes a query and returns a single row
+ * @param {string} sql - SQL query string
+ * @param {Array} params - Query parameters
+ * @returns {Promise<Object|null>} - Single row or null
+ */
+async function queryOne(sql, params = []) {
+  const results = await query(sql, params);
+  return results.length > 0 ? results[0] : null;
+}
+
+/**
+ * Begins a transaction and returns a connection
+ * @returns {Promise<Object>} - Connection with active transaction
+ */
+async function beginTransaction() {
+  const db = getPool();
+  const connection = await db.getConnection();
+  await connection.beginTransaction();
+  return connection;
+}
+
+/**
+ * Commits a transaction and releases the connection
+ * @param {Object} connection - Connection with active transaction
+ */
+async function commitTransaction(connection) {
+  try {
+    await connection.commit();
+  } finally {
+    connection.release();
+  }
+}
+
+/**
+ * Rolls back a transaction and releases the connection
+ * @param {Object} connection - Connection with active transaction
+ */
+async function rollbackTransaction(connection) {
+  try {
+    await connection.rollback();
+  } finally {
+    connection.release();
+  }
+}
+
+/**
+ * Executes multiple queries within a transaction
+ * @param {Function} callback - Function that receives the connection and executes queries
+ * @returns {Promise<*>} - Result of the callback
+ */
+async function transaction(callback) {
+  const connection = await beginTransaction();
+  try {
+    const result = await callback(connection);
+    await commitTransaction(connection);
+    return result;
+  } catch (err) {
+    await rollbackTransaction(connection);
+    throw err;
+  }
+}
+
+/**
+ * Tests the database connection
+ * @returns {Promise<boolean>} - True if connection successful
+ */
+async function testConnection() {
+  try {
+    const db = getPool();
+    const connection = await db.getConnection();
+    await connection.ping();
+    connection.release();
+    return true;
+  } catch (err) {
+    throw new Error(`Database connection test failed: ${err.message}`);
+  }
+}
+
+/**
+ * Gets database connection statistics
+ * @returns {Object} - Pool statistics
+ */
+function getPoolStats() {
+  if (!pool) {
+    return {
+      initialized: false,
+      totalConnections: 0,
+      freeConnections: 0,
+      pendingRequests: 0
+    };
+  }
+
+  const poolInstance = pool.pool;
+  return {
+    initialized: true,
+    totalConnections: poolInstance._allConnections?.length || 0,
+    freeConnections: poolInstance._freeConnections?.length || 0,
+    pendingRequests: poolInstance._connectionQueue?.length || 0
+  };
+}
+
+/**
+ * Closes all connections in the pool
+ * @returns {Promise<void>}
+ */
+async function closePool() {
+  if (pool) {
+    await pool.end();
+    pool = null;
+  }
+}
+
+/**
+ * Resets the pool (useful for testing)
+ */
+function resetPool() {
+  pool = null;
+}
+
+module.exports = {
+  createPool,
+  getPool,
+  query,
+  queryOne,
+  beginTransaction,
+  commitTransaction,
+  rollbackTransaction,
+  transaction,
+  testConnection,
+  getPoolStats,
+  closePool,
+  resetPool
+};
