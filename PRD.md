@@ -31,7 +31,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create database schema for character_recipes table (id, character_id, recipe_id, learned_at)
 
 ### Server Setup
-- [ ] Create Express server with basic routes (/, /health)
+- [x] Create Express server with basic routes (/, /health)
 - [ ] Set up WebSocket server for real-time connections
 - [ ] Create database connection pool utility with error handling
 - [ ] Create environment configuration loader (.env validation)

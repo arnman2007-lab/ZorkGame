@@ -3,8 +3,12 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node tests/schema.test.js",
-    "migrate": "node database/migrate.js"
+    "test": "node tests/schema.test.js && node tests/server.test.js",
+    "test:schema": "node tests/schema.test.js",
+    "test:server": "node tests/server.test.js",
+    "migrate": "node database/migrate.js",
+    "start": "node server/index.js",
+    "dev": "nodemon server/index.js"
   },
   "keywords": [],
   "author": "",
