@@ -7,6 +7,9 @@ const express = require('express');
 const db = require('../database');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const { hashPassword, verifyPassword, validatePassword: validatePasswordStrength } = require('../utils/passwordHasher');
+const { addToBlacklist } = require('../utils/tokenBlacklist');
+const { authenticate } = require('../middleware/authMiddleware');
+const { extractTokenFromHeader } = require('../utils/jwtHelper');
 
 const router = express.Router();
 
@@ -238,6 +241,43 @@ router.post('/login', async (req, res, next) => {
       email: user.email,
       created_at: user.created_at
     }, { message: 'Login successful' });
+
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/auth/logout
+ * Invalidate the current user's JWT token
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Logout successful
+ * - 401: Not authenticated or invalid token
+ * - 500: Server error
+ */
+router.post('/logout', authenticate, async (req, res, next) => {
+  try {
+    // Get the token from the request
+    const authHeader = req.headers.authorization;
+    const token = extractTokenFromHeader(authHeader);
+
+    if (!token) {
+      return res.error('No token to invalidate', {
+        code: ErrorCodes.UNAUTHORIZED
+      }, 401);
+    }
+
+    // Get token expiration from decoded token
+    const tokenExp = req.token && req.token.exp ? req.token.exp : null;
+
+    // Add token to blacklist (using the token itself as ID since we don't have JTI)
+    addToBlacklist(token, tokenExp);
+
+    return res.success(null, { message: 'Logout successful' });
 
   } catch (err) {
     next(err);

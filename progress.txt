@@ -670,3 +670,33 @@
   - requireOwnership('userId') checks req.user.id === req.params.userId
   - Tests run on port 3995 to avoid conflicts
 ---
+
+## Iteration 29 - Create logout endpoint (POST /api/auth/logout)
+- What was implemented:
+  - Created token blacklist utility: server/utils/tokenBlacklist.js
+  - Added POST /api/auth/logout endpoint to server/routes/auth.js
+  - Updated auth middleware to check token blacklist before verifying tokens
+  - Logout uses authenticate middleware, blacklists the current token, returns 200 success
+  - Token blacklist is in-memory (can be extended to Redis/database later)
+  - Blacklist auto-expires tokens based on JWT expiration time
+
+- Files changed:
+  - server/utils/tokenBlacklist.js (new)
+  - server/routes/auth.js (added logout endpoint, imported blacklist and middleware)
+  - server/middleware/authMiddleware.js (added blacklist check)
+  - tests/tokenBlacklist.test.js (new - 15 tests)
+  - tests/auth.test.js (added 8 logout tests)
+  - package.json (added test:tokenBlacklist script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Token blacklist is at server/utils/tokenBlacklist.js
+  - Import: const { addToBlacklist, isBlacklisted, clearBlacklist, reset } = require('./utils/tokenBlacklist')
+  - Logout endpoint is POST /api/auth/logout, requires Authorization: Bearer <token>
+  - Uses the token itself as blacklist key (since we don't have JTI)
+  - Blacklist stores token expiration for auto-cleanup
+  - Auth middleware checks blacklist BEFORE verifying token to reject logged-out tokens
+  - For authenticateOptional, blacklisted tokens result in req.user = null (not error)
+  - Tests need to configure JWT helper before testing 401 responses (otherwise get 503)
+  - Use startCleanupInterval(ms) to auto-remove expired tokens from blacklist
+---

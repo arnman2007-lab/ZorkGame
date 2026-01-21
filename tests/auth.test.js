@@ -11,7 +11,7 @@ let server;
 let app;
 
 // Helper to make HTTP requests
-function request(method, path, body = null) {
+function request(method, path, body = null, headers = {}) {
   return new Promise((resolve, reject) => {
     const options = {
       hostname: 'localhost',
@@ -19,7 +19,8 @@ function request(method, path, body = null) {
       path,
       method,
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        ...headers
       }
     };
 
@@ -460,6 +461,146 @@ const tests = [
     });
     // Should pass validation - trimmed login is valid
     assert.notStrictEqual(res.status, 400);
+  }),
+
+  // ============================================
+  // Logout Endpoint Tests
+  // ============================================
+
+  test('POST /api/auth/logout - returns 401 for missing token', async () => {
+    // Configure JWT helper first so we get proper 401 instead of 503
+    const jwtHelper = require('../server/utils/jwtHelper');
+    jwtHelper.configure({ secret: 'test-secret-for-missing-token' });
+
+    const res = await request('POST', '/api/auth/logout');
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error.message.includes('authorization') || res.body.error.message.includes('token'));
+
+    jwtHelper.reset();
+  }),
+
+  test('POST /api/auth/logout - returns 401 for empty Authorization header', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    jwtHelper.configure({ secret: 'test-secret-for-empty-header' });
+
+    const res = await request('POST', '/api/auth/logout', null, {
+      'Authorization': ''
+    });
+    assert.strictEqual(res.status, 401);
+
+    jwtHelper.reset();
+  }),
+
+  test('POST /api/auth/logout - returns 401 for invalid token format', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    jwtHelper.configure({ secret: 'test-secret-for-invalid-token' });
+
+    const res = await request('POST', '/api/auth/logout', null, {
+      'Authorization': 'Bearer invalid-token'
+    });
+    assert.strictEqual(res.status, 401);
+
+    jwtHelper.reset();
+  }),
+
+  test('POST /api/auth/logout - returns 401 for malformed Bearer token', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    jwtHelper.configure({ secret: 'test-secret-for-malformed' });
+
+    const res = await request('POST', '/api/auth/logout', null, {
+      'Authorization': 'NotBearer token123'
+    });
+    // Should fail - not proper format
+    assert.strictEqual(res.status, 401);
+
+    jwtHelper.reset();
+  }),
+
+  test('POST /api/auth/logout - accepts valid token and returns success', async () => {
+    // Configure JWT helper for this test
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    jwtHelper.configure({ secret: 'test-secret-for-logout' });
+    tokenBlacklist.reset();
+
+    const token = jwtHelper.generateUserToken({
+      id: 1,
+      username: 'testuser',
+      email: 'test@example.com'
+    });
+
+    const res = await request('POST', '/api/auth/logout', null, {
+      'Authorization': `Bearer ${token}`
+    });
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.body.status, 'success');
+    assert.ok(res.body.message.includes('Logout successful'));
+
+    // Clean up
+    jwtHelper.reset();
+    tokenBlacklist.reset();
+  }),
+
+  test('POST /api/auth/logout - blacklists token after logout', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    jwtHelper.configure({ secret: 'test-secret-for-blacklist' });
+    tokenBlacklist.reset();
+
+    const token = jwtHelper.generateUserToken({
+      id: 2,
+      username: 'anotheruser',
+      email: 'another@example.com'
+    });
+
+    // First logout should succeed
+    const logoutRes = await request('POST', '/api/auth/logout', null, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(logoutRes.status, 200);
+
+    // Token should now be blacklisted
+    assert.strictEqual(tokenBlacklist.isBlacklisted(token), true);
+
+    // Second request with same token should fail (token invalidated)
+    const secondRes = await request('POST', '/api/auth/logout', null, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(secondRes.status, 401);
+    assert.ok(secondRes.body.error.message.includes('invalidated') || secondRes.body.error.message.includes('Token'));
+
+    // Clean up
+    jwtHelper.reset();
+    tokenBlacklist.reset();
+  }),
+
+  test('POST /api/auth/logout - endpoint exists at /api/auth/logout', async () => {
+    const res = await request('POST', '/api/auth/logout');
+    // Should not be 404 - endpoint exists (will be 401 without token)
+    assert.notStrictEqual(res.status, 404);
+  }),
+
+  test('POST /api/auth/logout - returns 503 if JWT not configured', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    // Reset JWT helper (no secret configured)
+    jwtHelper.reset();
+    tokenBlacklist.reset();
+
+    const res = await request('POST', '/api/auth/logout', null, {
+      'Authorization': 'Bearer some.valid.token'
+    });
+
+    // Should return 503 because JWT helper is not configured
+    assert.strictEqual(res.status, 503);
+
+    // Clean up
+    tokenBlacklist.reset();
   })
 ];
 

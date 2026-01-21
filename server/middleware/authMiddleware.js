@@ -5,6 +5,7 @@
 
 const { verifyToken, extractTokenFromHeader, isConfigured } = require('../utils/jwtHelper');
 const { ErrorCodes } = require('../utils/responseFormatter');
+const { isBlacklisted } = require('../utils/tokenBlacklist');
 
 /**
  * Authentication middleware to verify JWT tokens
@@ -37,6 +38,11 @@ function authenticate(req, res, next) {
   }
 
   try {
+    // Check if token is blacklisted (logged out)
+    if (isBlacklisted(token)) {
+      return res.error('Token has been invalidated', { code: ErrorCodes.UNAUTHORIZED }, 401);
+    }
+
     // Verify the token
     const decoded = verifyToken(token);
 
@@ -110,6 +116,13 @@ function authenticateOptional(req, res, next) {
   }
 
   try {
+    // Check if token is blacklisted (logged out) - for optional auth, treat as no user
+    if (isBlacklisted(token)) {
+      req.user = null;
+      req.token = null;
+      return next();
+    }
+
     // Verify the token
     const decoded = verifyToken(token);
 
