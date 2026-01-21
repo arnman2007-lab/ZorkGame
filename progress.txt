@@ -489,3 +489,35 @@
   - configure({ logger: customLogger }) to use Winston or other loggers
   - Tests use port 3997 to avoid conflicts with other test servers
 ---
+
+## Iteration 23 - Create API response formatter utility (success/error responses)
+- What was implemented:
+  - Created API response formatter utility in server/utils/responseFormatter.js
+  - ResponseStatus constants: SUCCESS, ERROR, FAIL (for 4xx client errors)
+  - ErrorCodes constants for common errors: authentication, validation, resource, server, game-specific
+  - success(data, options) - formats success responses with optional message and meta
+  - error(message, options) - formats error responses with code, details, requestId
+  - validationError(errors, message) - formats field-specific validation errors
+  - paginated(data, pagination) - formats paginated responses with totalPages, hasNext, hasPrev
+  - responseFormatterMiddleware - Express middleware that adds helper methods to res object
+  - Created comprehensive tests in tests/responseFormatter.test.js (48 tests)
+
+- Files changed:
+  - server/utils/responseFormatter.js (new)
+  - tests/responseFormatter.test.js (new)
+  - package.json (added test:responseFormatter script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Response formatter is at server/utils/responseFormatter.js
+  - Import: const { success, error, validationError, paginated, responseFormatterMiddleware, ErrorCodes } = require('./utils/responseFormatter')
+  - Use responseFormatterMiddleware in Express app to enable res.success(), res.error(), res.notFound(), etc.
+  - res.success(data) - sends 200 with { status: 'success', data }
+  - res.created(data) - sends 201 with { status: 'success', data }
+  - res.error(message, { code }, statusCode) - sends error response
+  - res.validationError({ field: 'error' }) - sends 400 with validation details
+  - res.notFound(), res.unauthorized(), res.forbidden() - convenience methods
+  - res.paginated(data, { page, limit, total }) - sends paginated response with meta
+  - Error responses use status 'fail' for 4xx, 'error' for 5xx
+  - This completes Phase 1: Foundation & Database Setup!
+---
