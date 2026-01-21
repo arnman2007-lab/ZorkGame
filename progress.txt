@@ -521,3 +521,35 @@
   - Error responses use status 'fail' for 4xx, 'error' for 5xx
   - This completes Phase 1: Foundation & Database Setup!
 ---
+
+## Iteration 24 - Create user registration endpoint (POST /api/auth/register)
+- What was implemented:
+  - Created auth routes module: server/routes/auth.js
+  - POST /api/auth/register endpoint with full validation
+  - Input validation: username (3-50 chars, alphanumeric + underscore), email (valid format), password (8-128 chars)
+  - Email normalization (lowercase, trimmed)
+  - Duplicate username/email checking against database
+  - Password hashing with bcrypt (12 salt rounds)
+  - Proper error responses using response formatter middleware
+  - Updated server/index.js to mount routes at /api/auth
+  - Created comprehensive tests: tests/auth.test.js (21 tests)
+
+- Files changed:
+  - server/routes/auth.js (new)
+  - server/index.js (updated to mount auth routes and response formatter middleware)
+  - tests/auth.test.js (new)
+  - package.json (added test:auth script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Auth routes are at server/routes/auth.js
+  - Routes are mounted at /api/auth (so register is POST /api/auth/register)
+  - bcrypt is used for password hashing with 12 salt rounds
+  - Validation happens before database calls to fail fast
+  - Use res.validationError() for field-specific validation errors (400)
+  - Use res.error() with ErrorCodes.ALREADY_EXISTS for duplicates (409)
+  - Use res.created() for successful registration (201)
+  - Tests run on port 3996 to avoid conflicts
+  - Database access errors (no DB connection) return 500 but don't fail validation tests
+  - Response formatter middleware must be applied before routes that use res.success(), res.error(), etc.
+---

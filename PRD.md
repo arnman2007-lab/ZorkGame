@@ -43,7 +43,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 2: Authentication & User Management
 
 ### User Authentication
-- [ ] Create user registration endpoint (POST /api/auth/register)
+- [x] Create user registration endpoint (POST /api/auth/register)
 - [ ] Add password hashing utility using bcrypt
 - [ ] Create user login endpoint (POST /api/auth/login)
 - [ ] Add JWT token generation utility

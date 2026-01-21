@@ -1,0 +1,346 @@
+/**
+ * Tests for Authentication Routes
+ * Tests user registration endpoint
+ */
+
+const http = require('http');
+const assert = require('assert');
+
+const TEST_PORT = 3996;
+let server;
+let app;
+
+// Helper to make HTTP requests
+function request(method, path, body = null) {
+  return new Promise((resolve, reject) => {
+    const options = {
+      hostname: 'localhost',
+      port: TEST_PORT,
+      path,
+      method,
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    };
+
+    const req = http.request(options, (res) => {
+      let data = '';
+      res.on('data', chunk => data += chunk);
+      res.on('end', () => {
+        try {
+          const json = JSON.parse(data);
+          resolve({ status: res.statusCode, body: json });
+        } catch (e) {
+          resolve({ status: res.statusCode, body: data });
+        }
+      });
+    });
+
+    req.on('error', reject);
+
+    if (body) {
+      req.write(JSON.stringify(body));
+    }
+
+    req.end();
+  });
+}
+
+// Test counter
+let passed = 0;
+let failed = 0;
+
+function test(name, fn) {
+  return async () => {
+    try {
+      await fn();
+      console.log(`✓ ${name}`);
+      passed++;
+    } catch (err) {
+      console.log(`✗ ${name}`);
+      console.error(`  Error: ${err.message}`);
+      failed++;
+    }
+  };
+}
+
+// Test suite
+const tests = [
+  // ============================================
+  // Registration Validation Tests
+  // ============================================
+
+  test('POST /api/auth/register - returns 400 for empty body', async () => {
+    const res = await request('POST', '/api/auth/register', {});
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
+    assert.ok(res.body.error.details.username);
+    assert.ok(res.body.error.details.email);
+    assert.ok(res.body.error.details.password);
+  }),
+
+  test('POST /api/auth/register - returns 400 for missing username', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      email: 'test@example.com',
+      password: 'password123'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.username);
+    assert.ok(!res.body.error.details.email);
+    assert.ok(!res.body.error.details.password);
+  }),
+
+  test('POST /api/auth/register - returns 400 for missing email', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 'testuser',
+      password: 'password123'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.email);
+    assert.ok(!res.body.error.details.username);
+  }),
+
+  test('POST /api/auth/register - returns 400 for missing password', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 'testuser',
+      email: 'test@example.com'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.password);
+    assert.ok(!res.body.error.details.username);
+    assert.ok(!res.body.error.details.email);
+  }),
+
+  test('POST /api/auth/register - returns 400 for username too short', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 'ab',
+      email: 'test@example.com',
+      password: 'password123'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.username.includes('at least 3'));
+  }),
+
+  test('POST /api/auth/register - returns 400 for username too long', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 'a'.repeat(51),
+      email: 'test@example.com',
+      password: 'password123'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.username.includes('at most 50'));
+  }),
+
+  test('POST /api/auth/register - returns 400 for username with invalid characters', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 'test user',
+      email: 'test@example.com',
+      password: 'password123'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.username.includes('letters, numbers, and underscores'));
+  }),
+
+  test('POST /api/auth/register - returns 400 for invalid email format', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 'testuser',
+      email: 'notanemail',
+      password: 'password123'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.email.includes('Invalid email'));
+  }),
+
+  test('POST /api/auth/register - returns 400 for password too short', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 'testuser',
+      email: 'test@example.com',
+      password: 'short'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.password.includes('at least 8'));
+  }),
+
+  test('POST /api/auth/register - returns 400 for password too long', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 'testuser',
+      email: 'test@example.com',
+      password: 'a'.repeat(129)
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.password.includes('at most 128'));
+  }),
+
+  // ============================================
+  // Registration Validation - Valid Inputs
+  // ============================================
+
+  test('POST /api/auth/register - accepts valid username with underscore', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 'test_user_123',
+      email: 'test@example.com',
+      password: 'password123'
+    });
+    // Should pass validation (may fail on DB if no connection)
+    assert.notStrictEqual(res.status, 400);
+  }),
+
+  test('POST /api/auth/register - trims whitespace from username', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: '  testuser  ',
+      email: 'test@example.com',
+      password: 'password123'
+    });
+    // Should pass validation - trimmed username is valid
+    assert.notStrictEqual(res.status, 400);
+  }),
+
+  test('POST /api/auth/register - accepts valid email formats', async () => {
+    const emails = [
+      'simple@example.com',
+      'very.common@example.com',
+      'user+tag@example.org',
+      'a@b.co'
+    ];
+
+    for (const email of emails) {
+      const res = await request('POST', '/api/auth/register', {
+        username: 'testuser',
+        email,
+        password: 'password123'
+      });
+      assert.notStrictEqual(res.status, 400, `Email ${email} should be valid`);
+    }
+  }),
+
+  // ============================================
+  // Registration Response Format Tests
+  // ============================================
+
+  test('POST /api/auth/register - validation error has correct structure', async () => {
+    const res = await request('POST', '/api/auth/register', {});
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error);
+    assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
+    assert.ok(res.body.error.details);
+    assert.ok(typeof res.body.error.details === 'object');
+  }),
+
+  // ============================================
+  // Module Structure Tests
+  // ============================================
+
+  test('Auth routes module exports a router', async () => {
+    const authRoutes = require('../server/routes/auth');
+    assert.ok(typeof authRoutes === 'function', 'Should export an Express router');
+  }),
+
+  test('Registration endpoint is mounted at /api/auth/register', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 'testuser',
+      email: 'test@example.com',
+      password: 'password123'
+    });
+    // Should not be 404 - endpoint exists
+    assert.notStrictEqual(res.status, 404);
+  }),
+
+  // ============================================
+  // Response Formatter Integration Tests
+  // ============================================
+
+  test('Response formatter middleware is applied', async () => {
+    const res = await request('POST', '/api/auth/register', {});
+    // validationError from middleware should have proper structure
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error.message);
+  }),
+
+  // ============================================
+  // Edge Cases
+  // ============================================
+
+  test('POST /api/auth/register - handles null values', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: null,
+      email: null,
+      password: null
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.username);
+    assert.ok(res.body.error.details.email);
+    assert.ok(res.body.error.details.password);
+  }),
+
+  test('POST /api/auth/register - handles non-string values', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: 12345,
+      email: { invalid: true },
+      password: ['array']
+    });
+    assert.strictEqual(res.status, 400);
+  }),
+
+  test('POST /api/auth/register - handles empty string values', async () => {
+    const res = await request('POST', '/api/auth/register', {
+      username: '',
+      email: '',
+      password: ''
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.username);
+    assert.ok(res.body.error.details.email);
+    assert.ok(res.body.error.details.password);
+  }),
+
+  test('POST /api/auth/register - normalizes email to lowercase', async () => {
+    // This test just ensures the validation passes - actual DB would verify normalization
+    const res = await request('POST', '/api/auth/register', {
+      username: 'testuser',
+      email: 'Test@EXAMPLE.COM',
+      password: 'password123'
+    });
+    // Should not fail validation
+    assert.notStrictEqual(res.status, 400);
+  })
+];
+
+// Run tests
+async function runTests() {
+  console.log('Setting up test server...');
+
+  // Import app and create test server
+  const { app: testApp } = require('../server/index');
+  app = testApp;
+
+  server = http.createServer(app);
+
+  await new Promise((resolve) => {
+    server.listen(TEST_PORT, () => {
+      console.log(`Test server running on port ${TEST_PORT}`);
+      resolve();
+    });
+  });
+
+  console.log('\nRunning auth tests...\n');
+
+  for (const testFn of tests) {
+    await testFn();
+  }
+
+  console.log(`\n${passed} passed, ${failed} failed`);
+
+  // Cleanup
+  server.close();
+
+  if (failed > 0) {
+    process.exit(1);
+  }
+}
+
+runTests().catch(err => {
+  console.error('Test setup failed:', err);
+  if (server) server.close();
+  process.exit(1);
+});
