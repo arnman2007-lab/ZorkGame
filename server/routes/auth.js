@@ -4,14 +4,11 @@
  */
 
 const express = require('express');
-const bcrypt = require('bcrypt');
 const db = require('../database');
 const { ErrorCodes } = require('../utils/responseFormatter');
+const { hashPassword, validatePassword: validatePasswordStrength } = require('../utils/passwordHasher');
 
 const router = express.Router();
-
-// bcrypt salt rounds for password hashing
-const SALT_ROUNDS = 12;
 
 /**
  * Validate email format
@@ -53,24 +50,20 @@ function validateUsername(username) {
 }
 
 /**
- * Validate password strength
+ * Validate password strength using the password hasher utility
  * @param {string} password - Password to validate
  * @returns {Object} - { valid: boolean, error: string|null }
  */
 function validatePassword(password) {
-  if (!password || typeof password !== 'string') {
-    return { valid: false, error: 'Password is required' };
-  }
+  const result = validatePasswordStrength(password, {
+    minLength: 8,
+    maxLength: 128
+  });
 
-  if (password.length < 8) {
-    return { valid: false, error: 'Password must be at least 8 characters' };
-  }
-
-  if (password.length > 128) {
-    return { valid: false, error: 'Password must be at most 128 characters' };
-  }
-
-  return { valid: true, error: null };
+  return {
+    valid: result.valid,
+    error: result.errors.length > 0 ? result.errors[0] : null
+  };
 }
 
 /**
@@ -148,8 +141,8 @@ router.post('/register', async (req, res, next) => {
       }, 409);
     }
 
-    // Hash password
-    const passwordHash = await bcrypt.hash(password, SALT_ROUNDS);
+    // Hash password using the password hasher utility
+    const passwordHash = await hashPassword(password);
 
     // Insert new user
     const result = await db.query(

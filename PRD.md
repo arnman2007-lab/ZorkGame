@@ -44,7 +44,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### User Authentication
 - [x] Create user registration endpoint (POST /api/auth/register)
-- [ ] Add password hashing utility using bcrypt
+- [x] Add password hashing utility using bcrypt
 - [ ] Create user login endpoint (POST /api/auth/login)
 - [ ] Add JWT token generation utility
 - [ ] Create authentication middleware to verify JWT tokens
