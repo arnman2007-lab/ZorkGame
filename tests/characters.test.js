@@ -1,6 +1,7 @@
 /**
  * Tests for Character Routes
  * Tests character retrieval endpoint (GET /api/characters)
+ * Tests character creation endpoint (POST /api/characters)
  */
 
 const http = require('http');
@@ -217,13 +218,199 @@ const tests = [
   // Method Tests
   // ============================================
 
-  test('POST /api/characters - should return 404 or different response than GET', async () => {
-    // POST to /api/characters without auth should still return 401 (auth checked first)
-    // or 404 if route not defined yet
-    const res = await request('POST', '/api/characters', { name: 'TestChar' });
+// ============================================
+  // POST /api/characters - Authentication Tests
+  // ============================================
 
-    // Either 401 (needs auth) or 404 (route not defined yet)
-    assert.ok(res.status === 401 || res.status === 404);
+  test('POST /api/characters - returns 401 when no token provided', async () => {
+    const res = await request('POST', '/api/characters', { name: 'TestChar', race: 'Human', class: 'Warrior' });
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.strictEqual(res.body.error.code, 'UNAUTHORIZED');
+  }),
+
+  test('POST /api/characters - returns 401 for invalid token', async () => {
+    const res = await request('POST', '/api/characters',
+      { name: 'TestChar', race: 'Human', class: 'Warrior' },
+      { 'Authorization': 'Bearer invalidtoken123' }
+    );
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.strictEqual(res.body.error.code, 'INVALID_TOKEN');
+  }),
+
+  // ============================================
+  // POST /api/characters - Validation Tests
+  // ============================================
+
+  test('POST /api/characters - returns 400 when name is missing', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { race: 'Human', class: 'Warrior' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error.details.name);
+    assert.ok(res.body.error.details.name.includes('required'));
+  }),
+
+  test('POST /api/characters - returns 400 when name is too short', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { name: 'A', race: 'Human', class: 'Warrior' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error.details.name);
+    assert.ok(res.body.error.details.name.includes('2 characters'));
+  }),
+
+  test('POST /api/characters - returns 400 when name is too long', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { name: 'A'.repeat(51), race: 'Human', class: 'Warrior' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error.details.name);
+    assert.ok(res.body.error.details.name.includes('50 characters'));
+  }),
+
+  test('POST /api/characters - returns 400 when name has invalid characters', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { name: 'Test@Char!', race: 'Human', class: 'Warrior' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error.details.name);
+    assert.ok(res.body.error.details.name.includes('letters'));
+  }),
+
+  test('POST /api/characters - returns 400 when name starts with number', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { name: '1TestChar', race: 'Human', class: 'Warrior' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error.details.name);
+    assert.ok(res.body.error.details.name.includes('start with a letter'));
+  }),
+
+  test('POST /api/characters - returns 400 when race is missing', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { name: 'TestChar', class: 'Warrior' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error.details.race);
+    assert.ok(res.body.error.details.race.includes('required'));
+  }),
+
+  test('POST /api/characters - returns 400 when class is missing', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { name: 'TestChar', race: 'Human' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error.details.class);
+    assert.ok(res.body.error.details.class.includes('required'));
+  }),
+
+  test('POST /api/characters - returns 400 for all missing fields at once', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      {},
+      { 'Authorization': `Bearer ${token}` }
+    );
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error.details.name);
+    assert.ok(res.body.error.details.race);
+    assert.ok(res.body.error.details.class);
+  }),
+
+  // ============================================
+  // POST /api/characters - Valid Name Patterns
+  // ============================================
+
+  test('POST /api/characters - accepts valid fantasy names with spaces', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { name: 'Lord Eddard', race: 'Human', class: 'Warrior' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+    // Should pass name validation (may fail on race/class DB lookup - that's OK)
+    // Status will be 400 (invalid race - no DB), 500 (DB error), or 201 (success)
+    if (res.status === 400) {
+      // Name should NOT be in the error details
+      assert.ok(!res.body.error.details.name, 'Name should pass validation');
+    }
+    // Other statuses are acceptable (DB-related)
+  }),
+
+  test('POST /api/characters - accepts valid fantasy names with apostrophe', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { name: "T'Challa", race: 'Human', class: 'Warrior' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+    // Should pass name validation
+    if (res.status === 400) {
+      assert.ok(!res.body.error.details.name, 'Name should pass validation');
+    }
+  }),
+
+  test('POST /api/characters - accepts valid fantasy names with hyphen', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { name: 'Jon-Snow', race: 'Human', class: 'Warrior' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+    // Should pass name validation
+    if (res.status === 400) {
+      assert.ok(!res.body.error.details.name, 'Name should pass validation');
+    }
+  }),
+
+  // ============================================
+  // POST /api/characters - DB-Dependent Tests
+  // (May return 500 if DB not available)
+  // ============================================
+
+  test('POST /api/characters - handles valid request (DB-dependent)', async () => {
+    const token = jwtHelper.generateUserToken({ id: 1, username: 'testuser', email: 'test@example.com' });
+    const res = await request('POST', '/api/characters',
+      { name: 'ValidTestChar', race: 'Human', class: 'Warrior' },
+      { 'Authorization': `Bearer ${token}` }
+    );
+
+    // Depending on DB state:
+    // 201 - Success (DB available, race/class exist)
+    // 400 - Invalid race or class (DB available, but data doesn't exist)
+    // 409 - Character name already exists
+    // 500 - DB not available
+    assert.ok([201, 400, 409, 500].includes(res.status),
+      `Expected 201, 400, 409, or 500, got ${res.status}`);
+
+    if (res.status === 201) {
+      assert.strictEqual(res.body.status, 'success');
+      assert.ok(res.body.data.id);
+      assert.strictEqual(res.body.data.name, 'ValidTestChar');
+      assert.strictEqual(res.body.data.level, 1);
+      assert.strictEqual(res.body.data.exp, 0);
+      assert.ok(res.body.message.includes('created'));
+    }
   }),
 ];
 
