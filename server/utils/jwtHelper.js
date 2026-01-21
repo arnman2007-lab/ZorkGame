@@ -293,14 +293,28 @@ function generateUserToken(user, options = {}) {
 }
 
 /**
+ * Generate a unique JWT ID (jti)
+ * @returns {string} Unique identifier
+ */
+function generateJti() {
+  return `${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
+}
+
+/**
  * Generate a refresh token (longer expiration)
  * @param {Object} payload - Token payload data
  * @param {Object} options - Token options
  * @returns {string} Signed refresh token
  */
 function generateRefreshToken(payload, options = {}) {
+  // Add unique JWT ID to prevent token collision
+  const payloadWithJti = {
+    ...payload,
+    jti: generateJti()
+  };
+
   // Refresh tokens typically have longer expiration (7 days default)
-  return generateToken(payload, {
+  return generateToken(payloadWithJti, {
     ...options,
     expiresIn: options.expiresIn || '7d'
   });

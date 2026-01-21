@@ -7,9 +7,9 @@ const express = require('express');
 const db = require('../database');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const { hashPassword, verifyPassword, validatePassword: validatePasswordStrength } = require('../utils/passwordHasher');
-const { addToBlacklist } = require('../utils/tokenBlacklist');
 const { authenticate } = require('../middleware/authMiddleware');
-const { extractTokenFromHeader } = require('../utils/jwtHelper');
+const { extractTokenFromHeader, verifyToken, generateUserToken, generateRefreshToken, isConfigured, decodeToken } = require('../utils/jwtHelper');
+const { isBlacklisted, addToBlacklist } = require('../utils/tokenBlacklist');
 
 const router = express.Router();
 
@@ -278,6 +278,100 @@ router.post('/logout', authenticate, async (req, res, next) => {
     addToBlacklist(token, tokenExp);
 
     return res.success(null, { message: 'Logout successful' });
+
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/auth/refresh
+ * Refresh the user's access token using a refresh token
+ *
+ * Request body:
+ * - refreshToken: string (valid JWT refresh token)
+ *
+ * Response:
+ * - 200: Token refreshed successfully
+ * - 400: Validation error (missing refresh token)
+ * - 401: Invalid or expired refresh token
+ * - 503: JWT service not configured
+ */
+router.post('/refresh', async (req, res, next) => {
+  try {
+    const { refreshToken } = req.body;
+
+    // Validate refresh token is provided
+    if (!refreshToken || typeof refreshToken !== 'string' || refreshToken.trim().length === 0) {
+      return res.validationError({ refreshToken: 'Refresh token is required' });
+    }
+
+    // Check if JWT helper is configured
+    if (!isConfigured()) {
+      return res.error('Authentication service unavailable', {
+        code: ErrorCodes.SERVICE_UNAVAILABLE
+      }, 503);
+    }
+
+    // Check if token is blacklisted
+    if (isBlacklisted(refreshToken)) {
+      return res.error('Refresh token has been invalidated', {
+        code: ErrorCodes.INVALID_TOKEN
+      }, 401);
+    }
+
+    // Verify the refresh token
+    let decoded;
+    try {
+      decoded = verifyToken(refreshToken);
+    } catch (err) {
+      if (err.code === 'TOKEN_EXPIRED') {
+        return res.error('Refresh token has expired', {
+          code: ErrorCodes.TOKEN_EXPIRED
+        }, 401);
+      }
+      return res.error('Invalid refresh token', {
+        code: ErrorCodes.INVALID_TOKEN
+      }, 401);
+    }
+
+    // Extract user info from the decoded token
+    const user = {
+      id: decoded.userId || decoded.sub,
+      username: decoded.username,
+      email: decoded.email
+    };
+
+    // Validate we have required user info
+    if (!user.id || !user.username) {
+      return res.error('Invalid refresh token payload', {
+        code: ErrorCodes.INVALID_TOKEN
+      }, 401);
+    }
+
+    // Generate new access token (short-lived, default 24h)
+    const accessToken = generateUserToken(user, { expiresIn: '24h' });
+
+    // Generate new refresh token (long-lived, default 7d)
+    const newRefreshToken = generateRefreshToken({
+      userId: user.id,
+      username: user.username,
+      email: user.email
+    }, { subject: String(user.id) });
+
+    // Blacklist the old refresh token to prevent reuse
+    const oldTokenExp = decoded.exp || null;
+    addToBlacklist(refreshToken, oldTokenExp);
+
+    return res.success({
+      accessToken,
+      refreshToken: newRefreshToken,
+      user: {
+        id: user.id,
+        username: user.username,
+        email: user.email
+      }
+    }, { message: 'Token refreshed successfully' });
 
   } catch (err) {
     next(err);

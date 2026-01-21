@@ -601,6 +601,249 @@ const tests = [
 
     // Clean up
     tokenBlacklist.reset();
+  }),
+
+  // ============================================
+  // Token Refresh Endpoint Tests
+  // ============================================
+
+  test('POST /api/auth/refresh - returns 400 for missing refresh token', async () => {
+    const res = await request('POST', '/api/auth/refresh', {});
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
+    assert.ok(res.body.error.details.refreshToken);
+  }),
+
+  test('POST /api/auth/refresh - returns 400 for empty refresh token', async () => {
+    const res = await request('POST', '/api/auth/refresh', { refreshToken: '' });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.refreshToken);
+  }),
+
+  test('POST /api/auth/refresh - returns 400 for whitespace-only refresh token', async () => {
+    const res = await request('POST', '/api/auth/refresh', { refreshToken: '   ' });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.refreshToken);
+  }),
+
+  test('POST /api/auth/refresh - returns 400 for null refresh token', async () => {
+    const res = await request('POST', '/api/auth/refresh', { refreshToken: null });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.refreshToken);
+  }),
+
+  test('POST /api/auth/refresh - returns 400 for non-string refresh token', async () => {
+    const res = await request('POST', '/api/auth/refresh', { refreshToken: 12345 });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.refreshToken);
+  }),
+
+  test('POST /api/auth/refresh - returns 503 if JWT not configured', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    jwtHelper.reset();
+    tokenBlacklist.reset();
+
+    const res = await request('POST', '/api/auth/refresh', {
+      refreshToken: 'some.refresh.token'
+    });
+
+    assert.strictEqual(res.status, 503);
+    assert.strictEqual(res.body.error.code, 'SERVICE_UNAVAILABLE');
+
+    tokenBlacklist.reset();
+  }),
+
+  test('POST /api/auth/refresh - returns 401 for invalid token format', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    jwtHelper.configure({ secret: 'test-secret-for-invalid-refresh' });
+    tokenBlacklist.reset();
+
+    const res = await request('POST', '/api/auth/refresh', {
+      refreshToken: 'invalid-token'
+    });
+
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.error.code, 'INVALID_TOKEN');
+
+    jwtHelper.reset();
+    tokenBlacklist.reset();
+  }),
+
+  test('POST /api/auth/refresh - returns 401 for tampered token', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    jwtHelper.configure({ secret: 'test-secret-for-tampered' });
+    tokenBlacklist.reset();
+
+    // Create a valid token then tamper with it
+    const validToken = jwtHelper.generateRefreshToken({
+      userId: 1,
+      username: 'testuser'
+    });
+    const tamperedToken = validToken.slice(0, -5) + 'XXXXX';
+
+    const res = await request('POST', '/api/auth/refresh', {
+      refreshToken: tamperedToken
+    });
+
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.error.code, 'INVALID_TOKEN');
+
+    jwtHelper.reset();
+    tokenBlacklist.reset();
+  }),
+
+  test('POST /api/auth/refresh - returns 401 for blacklisted token', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    jwtHelper.configure({ secret: 'test-secret-for-blacklisted' });
+    tokenBlacklist.reset();
+
+    const refreshToken = jwtHelper.generateRefreshToken({
+      userId: 1,
+      username: 'testuser'
+    });
+
+    // Blacklist the token
+    tokenBlacklist.addToBlacklist(refreshToken);
+
+    const res = await request('POST', '/api/auth/refresh', { refreshToken });
+
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.error.code, 'INVALID_TOKEN');
+    assert.ok(res.body.error.message.includes('invalidated'));
+
+    jwtHelper.reset();
+    tokenBlacklist.reset();
+  }),
+
+  test('POST /api/auth/refresh - returns 200 with new tokens for valid refresh token', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    jwtHelper.configure({ secret: 'test-secret-for-valid-refresh' });
+    tokenBlacklist.reset();
+
+    const refreshToken = jwtHelper.generateRefreshToken({
+      userId: 1,
+      username: 'testuser',
+      email: 'test@example.com'
+    }, { subject: '1' });
+
+    const res = await request('POST', '/api/auth/refresh', { refreshToken });
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.body.status, 'success');
+    assert.ok(res.body.message.includes('refreshed'));
+    assert.ok(res.body.data.accessToken);
+    assert.ok(res.body.data.refreshToken);
+    assert.ok(res.body.data.user);
+    assert.strictEqual(res.body.data.user.username, 'testuser');
+    assert.strictEqual(res.body.data.user.email, 'test@example.com');
+
+    // Verify the new access token is valid
+    const decodedAccess = jwtHelper.verifyToken(res.body.data.accessToken);
+    assert.strictEqual(decodedAccess.username, 'testuser');
+
+    // Verify the new refresh token is valid
+    const decodedRefresh = jwtHelper.verifyToken(res.body.data.refreshToken);
+    assert.strictEqual(decodedRefresh.username, 'testuser');
+
+    jwtHelper.reset();
+    tokenBlacklist.reset();
+  }),
+
+  test('POST /api/auth/refresh - blacklists old refresh token after successful refresh', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    jwtHelper.configure({ secret: 'test-secret-for-blacklist-old' });
+    tokenBlacklist.reset();
+
+    const refreshToken = jwtHelper.generateRefreshToken({
+      userId: 2,
+      username: 'anotheruser',
+      email: 'another@example.com'
+    }, { subject: '2' });
+
+    // First refresh should succeed
+    const res1 = await request('POST', '/api/auth/refresh', { refreshToken });
+    assert.strictEqual(res1.status, 200);
+
+    // Old token should now be blacklisted
+    assert.strictEqual(tokenBlacklist.isBlacklisted(refreshToken), true);
+
+    // Second refresh with same token should fail
+    const res2 = await request('POST', '/api/auth/refresh', { refreshToken });
+    assert.strictEqual(res2.status, 401);
+    assert.strictEqual(res2.body.error.code, 'INVALID_TOKEN');
+
+    jwtHelper.reset();
+    tokenBlacklist.reset();
+  }),
+
+  test('POST /api/auth/refresh - new refresh token can be used for subsequent refresh', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    jwtHelper.configure({ secret: 'test-secret-for-chain-refresh' });
+    tokenBlacklist.reset();
+
+    const refreshToken = jwtHelper.generateRefreshToken({
+      userId: 3,
+      username: 'chainuser',
+      email: 'chain@example.com'
+    }, { subject: '3' });
+
+    // First refresh
+    const res1 = await request('POST', '/api/auth/refresh', { refreshToken });
+    assert.strictEqual(res1.status, 200);
+    const newRefreshToken = res1.body.data.refreshToken;
+
+    // Second refresh with new token should succeed
+    const res2 = await request('POST', '/api/auth/refresh', { refreshToken: newRefreshToken });
+    assert.strictEqual(res2.status, 200);
+    assert.ok(res2.body.data.accessToken);
+    assert.ok(res2.body.data.refreshToken);
+
+    jwtHelper.reset();
+    tokenBlacklist.reset();
+  }),
+
+  test('POST /api/auth/refresh - endpoint exists at /api/auth/refresh', async () => {
+    const res = await request('POST', '/api/auth/refresh', {});
+    // Should not be 404 - endpoint exists
+    assert.notStrictEqual(res.status, 404);
+  }),
+
+  test('POST /api/auth/refresh - returns 401 for token missing required payload fields', async () => {
+    const jwtHelper = require('../server/utils/jwtHelper');
+    const tokenBlacklist = require('../server/utils/tokenBlacklist');
+
+    jwtHelper.configure({ secret: 'test-secret-for-missing-payload' });
+    tokenBlacklist.reset();
+
+    // Create a token without username
+    const badToken = jwtHelper.generateToken({
+      userId: 1
+      // missing username
+    });
+
+    const res = await request('POST', '/api/auth/refresh', { refreshToken: badToken });
+
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.error.code, 'INVALID_TOKEN');
+    assert.ok(res.body.error.message.includes('payload'));
+
+    jwtHelper.reset();
+    tokenBlacklist.reset();
   })
 ];
 

@@ -700,3 +700,31 @@
   - Tests need to configure JWT helper before testing 401 responses (otherwise get 503)
   - Use startCleanupInterval(ms) to auto-remove expired tokens from blacklist
 ---
+
+## Iteration 30 - Add token refresh endpoint (POST /api/auth/refresh)
+- What was implemented:
+  - Added POST /api/auth/refresh endpoint to server/routes/auth.js
+  - Endpoint accepts a refresh token in request body and returns new access + refresh tokens
+  - Added JTI (JWT ID) generation to refresh tokens to prevent token collision
+  - Old refresh token is blacklisted after successful refresh (prevents reuse)
+  - Full validation: missing token (400), invalid format (401), expired (401), blacklisted (401)
+  - Returns new access token (24h), new refresh token (7d), and user info
+  - Added 17 new tests to tests/auth.test.js
+
+- Files changed:
+  - server/routes/auth.js (added refresh endpoint, imported additional JWT helper functions)
+  - server/utils/jwtHelper.js (added generateJti function and updated generateRefreshToken to include JTI)
+  - tests/auth.test.js (added 17 tests for refresh endpoint)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Refresh endpoint is POST /api/auth/refresh with body { refreshToken }
+  - Response on success: { status: 'success', data: { accessToken, refreshToken, user }, message: 'Token refreshed successfully' }
+  - Refresh tokens now include a unique JTI (jti claim) to prevent token collision
+  - JTI format: timestamp_random (e.g., "1768990815_abc123def")
+  - Old refresh tokens are blacklisted after use - refresh tokens are single-use
+  - New tokens can be chained: refresh -> new tokens -> refresh with new token -> etc.
+  - Import additional functions: { verifyToken, generateUserToken, generateRefreshToken, isConfigured } from jwtHelper
+  - Token payload must contain userId and username for refresh to succeed
+  - This completes the User Authentication section of Phase 2!
+---
