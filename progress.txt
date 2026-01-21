@@ -728,3 +728,31 @@
   - Token payload must contain userId and username for refresh to succeed
   - This completes the User Authentication section of Phase 2!
 ---
+
+## Iteration 31 - Create endpoint to get user's characters (GET /api/characters)
+- What was implemented:
+  - Created character routes module: server/routes/characters.js
+  - GET /api/characters endpoint returns all characters for authenticated user
+  - Requires JWT authentication via authenticate middleware
+  - Returns characters array with count, ordered by created_at DESC
+  - Character fields: id, name, race, class, level, exp, health, mana, current_map, x_coord, y_coord, created_at
+  - Created comprehensive tests: tests/characters.test.js (9 tests)
+  - Updated server/index.js to mount routes at /api/characters
+
+- Files changed:
+  - server/routes/characters.js (new)
+  - server/index.js (added character routes import and mounting)
+  - tests/characters.test.js (new - 9 tests)
+  - package.json (added test:characters script to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Character routes are at server/routes/characters.js
+  - Routes are mounted at /api/characters (so GET characters is GET /api/characters)
+  - Response format: { status: 'success', data: { characters: [...], count: N } }
+  - Tests run on port 3994 to avoid conflicts with other test servers
+  - Tests handle both 200 (DB available) and 500 (DB unavailable) responses gracefully
+  - Error handler (errorLogger.js) returns { error: { message, code } } format (not { status: 'error', ... })
+  - Auth middleware error message is "No authorization token provided" (not "No token provided")
+  - This begins the Character Management section of Phase 2!
+---

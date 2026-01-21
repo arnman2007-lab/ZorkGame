@@ -52,7 +52,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add token refresh endpoint (POST /api/auth/refresh)
 
 ### Character Management
-- [ ] Create endpoint to get user's characters (GET /api/characters)
+- [x] Create endpoint to get user's characters (GET /api/characters)
 - [ ] Create character creation endpoint (POST /api/characters)
 - [ ] Add character name validation (uniqueness, profanity filter)
 - [ ] Create race selection logic with stat bonuses

@@ -4,6 +4,7 @@ const { createWebSocketServer } = require('./websocket');
 const { requestLogger, notFoundHandler, errorHandler } = require('./middleware/errorLogger');
 const { responseFormatterMiddleware } = require('./utils/responseFormatter');
 const authRoutes = require('./routes/auth');
+const characterRoutes = require('./routes/characters');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -21,6 +22,7 @@ app.use(responseFormatterMiddleware);
 
 // API routes
 app.use('/api/auth', authRoutes);
+app.use('/api/characters', characterRoutes);
 
 // Basic routes
 app.get('/', (req, res) => {
