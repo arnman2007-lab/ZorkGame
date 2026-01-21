@@ -610,3 +610,63 @@
   - This endpoint does NOT return a JWT token - that will be added in the next task
   - Tests designed to pass without live database (500 errors acceptable for DB-dependent tests)
 ---
+
+## Iteration 27 - Add JWT token generation utility
+- What was implemented:
+  - Created JWT token helper module: server/utils/jwtHelper.js
+  - Configuration system: configure({ secret, expiresIn, algorithm, issuer }), reset(), getConfig(), isConfigured()
+  - Token generation: generateToken(payload, options), generateUserToken(user, options), generateRefreshToken(payload, options)
+  - Token verification: verifyToken(token, options), decodeToken(token, options)
+  - Utility functions: isTokenExpired(token), extractTokenFromHeader(authHeader)
+  - Error codes: TOKEN_EXPIRED, INVALID_TOKEN, TOKEN_NOT_ACTIVE
+  - Created comprehensive tests: tests/jwtHelper.test.js (53 tests)
+
+- Files changed:
+  - server/utils/jwtHelper.js (new)
+  - tests/jwtHelper.test.js (new)
+  - package.json (added test:jwtHelper script, updated main test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - JWT helper is at server/utils/jwtHelper.js
+  - Import: const { generateToken, verifyToken, generateUserToken } = require('./utils/jwtHelper')
+  - Must call configure({ secret: 'your-secret' }) before using token functions
+  - Config gets JWT_SECRET from environment via server/config.js (config.auth.jwtSecret)
+  - generateUserToken(user) creates token with userId, username, email in payload and user.id as subject
+  - verifyToken() throws errors with codes: TOKEN_EXPIRED (with expiredAt), INVALID_TOKEN, TOKEN_NOT_ACTIVE
+  - decodeToken() decodes without verification - use for non-sensitive reads only
+  - extractTokenFromHeader() handles both "Bearer <token>" and raw token formats
+  - generateRefreshToken() defaults to 7-day expiration vs 24h for regular tokens
+  - Tests use asyncTest() for tests involving Promises/setTimeout, test() for sync tests
+---
+
+## Iteration 28 - Create authentication middleware to verify JWT tokens
+- What was implemented:
+  - Authentication middleware already existed at server/middleware/authMiddleware.js
+  - Tests already existed at tests/authMiddleware.test.js (35 tests)
+  - Fixed a bug where req.user.role was not being populated from decoded token
+  - Added role field to req.user object construction in both authenticate and authenticateOptional
+
+- Files changed:
+  - server/middleware/authMiddleware.js (fixed to include role in req.user)
+  - PRD.md (marked task complete)
+
+- Features of auth middleware:
+  - authenticate: Requires valid JWT token, returns 401 on failure
+  - authenticateOptional: Allows requests without tokens, sets req.user = null
+  - requireAuthorization(checkFn): Creates middleware that checks custom authorization
+  - requireOwnership(paramName): Checks if req.user.id matches req.params[paramName]
+  - Returns 503 if JWT helper not configured
+  - Token errors return appropriate codes: TOKEN_EXPIRED, INVALID_TOKEN
+
+- Learnings for future iterations:
+  - Auth middleware is at server/middleware/authMiddleware.js
+  - Import: const { authenticate, authenticateOptional, requireAuthorization, requireOwnership } = require('./middleware/authMiddleware')
+  - req.user contains: id, userId, username, email, role (all from decoded token)
+  - req.token contains the full decoded token payload
+  - JWT helper must be configured before middleware works (503 error otherwise)
+  - Use authenticate for protected routes, authenticateOptional for mixed routes
+  - requireAuthorization takes a check function that receives req and returns boolean
+  - requireOwnership('userId') checks req.user.id === req.params.userId
+  - Tests run on port 3995 to avoid conflicts
+---
