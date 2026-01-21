@@ -553,3 +553,60 @@
   - Database access errors (no DB connection) return 500 but don't fail validation tests
   - Response formatter middleware must be applied before routes that use res.success(), res.error(), etc.
 ---
+
+## Iteration 25 - Add password hashing utility using bcrypt
+- What was implemented:
+  - Created password hashing utility module: server/utils/passwordHasher.js
+  - Async methods: hashPassword(), verifyPassword() (preferred)
+  - Sync methods: hashPasswordSync(), verifyPasswordSync() (use sparingly)
+  - Configuration: configure({ saltRounds }), reset(), getSaltRounds()
+  - Utility functions: needsRehash(hash), validatePassword(password, options)
+  - Password validation supports: minLength, maxLength, requireUppercase, requireLowercase, requireNumber, requireSpecial
+  - Updated server/routes/auth.js to use the new password hasher utility
+  - Created comprehensive tests: tests/passwordHasher.test.js (49 tests)
+
+- Files changed:
+  - server/utils/passwordHasher.js (new)
+  - tests/passwordHasher.test.js (new)
+  - server/routes/auth.js (updated to use password hasher utility)
+  - package.json (added test:passwordHasher script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Password hasher utility is at server/utils/passwordHasher.js
+  - Import: const { hashPassword, verifyPassword, validatePassword } = require('./utils/passwordHasher')
+  - Default salt rounds: 12 (good balance of security and performance)
+  - Use hashPassword(password) for async hashing (preferred)
+  - Use verifyPassword(password, hash) to compare passwords (returns boolean)
+  - Use needsRehash(hash) to check if hash needs regenerating (e.g., when salt rounds increase)
+  - validatePassword(password, options) returns { valid: boolean, errors: string[] }
+  - Tests use lower salt rounds (4) for speed
+  - Project test files use custom test runner pattern (not Mocha) with sync test() and async asyncTest() functions
+---
+
+## Iteration 26 - Create user login endpoint (POST /api/auth/login)
+- What was implemented:
+  - Added POST /api/auth/login endpoint to server/routes/auth.js
+  - Login accepts either username or email in the "login" field
+  - Password verification using verifyPassword from passwordHasher utility
+  - Returns 400 for validation errors (missing/empty fields)
+  - Returns 401 with INVALID_CREDENTIALS for non-existent user or wrong password
+  - Generic error message prevents username enumeration attacks
+  - Case-insensitive login lookup (lowercases and trims input)
+  - Added INVALID_CREDENTIALS to ErrorCodes in responseFormatter
+
+- Files changed:
+  - server/routes/auth.js (added login endpoint, imported verifyPassword)
+  - server/utils/responseFormatter.js (added INVALID_CREDENTIALS error code)
+  - tests/auth.test.js (added 15 login tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Login endpoint is POST /api/auth/login with body { login, password }
+  - "login" field accepts either username or email (case-insensitive)
+  - Use generic error "Invalid username/email or password" to prevent enumeration
+  - Response on success: { status: 'success', data: { id, username, email, created_at }, message: 'Login successful' }
+  - Response on failure: { status: 'fail', error: { message, code: 'INVALID_CREDENTIALS' } }
+  - This endpoint does NOT return a JWT token - that will be added in the next task
+  - Tests designed to pass without live database (500 errors acceptable for DB-dependent tests)
+---

@@ -6,7 +6,7 @@
 const express = require('express');
 const db = require('../database');
 const { ErrorCodes } = require('../utils/responseFormatter');
-const { hashPassword, validatePassword: validatePasswordStrength } = require('../utils/passwordHasher');
+const { hashPassword, verifyPassword, validatePassword: validatePasswordStrength } = require('../utils/passwordHasher');
 
 const router = express.Router();
 
@@ -167,6 +167,79 @@ router.post('/register', async (req, res, next) => {
       }, 409);
     }
 
+    next(err);
+  }
+});
+
+/**
+ * POST /api/auth/login
+ * Authenticate a user and return their information
+ *
+ * Request body:
+ * - login: string (username or email)
+ * - password: string
+ *
+ * Response:
+ * - 200: Login successful
+ * - 400: Validation error (missing fields)
+ * - 401: Invalid credentials
+ * - 500: Server error
+ */
+router.post('/login', async (req, res, next) => {
+  try {
+    const { login, password } = req.body;
+
+    // Collect validation errors
+    const errors = {};
+
+    // Validate login field (username or email)
+    if (!login || typeof login !== 'string' || login.trim().length === 0) {
+      errors.login = 'Username or email is required';
+    }
+
+    // Validate password field
+    if (!password || typeof password !== 'string' || password.length === 0) {
+      errors.password = 'Password is required';
+    }
+
+    // Return validation errors if any
+    if (Object.keys(errors).length > 0) {
+      return res.validationError(errors);
+    }
+
+    const trimmedLogin = login.trim().toLowerCase();
+
+    // Find user by username or email
+    const user = await db.queryOne(
+      'SELECT id, username, email, password_hash, created_at FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?',
+      [trimmedLogin, trimmedLogin]
+    );
+
+    // User not found - return generic error to prevent username enumeration
+    if (!user) {
+      return res.error('Invalid username/email or password', {
+        code: ErrorCodes.INVALID_CREDENTIALS
+      }, 401);
+    }
+
+    // Verify password
+    const passwordValid = await verifyPassword(password, user.password_hash);
+
+    if (!passwordValid) {
+      return res.error('Invalid username/email or password', {
+        code: ErrorCodes.INVALID_CREDENTIALS
+      }, 401);
+    }
+
+    // Return success response (don't include password_hash)
+    return res.success({
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      created_at: user.created_at
+    }, { message: 'Login successful' });
+
+  } catch (err) {
     next(err);
   }
 });

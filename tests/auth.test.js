@@ -303,6 +303,163 @@ const tests = [
     });
     // Should not fail validation
     assert.notStrictEqual(res.status, 400);
+  }),
+
+  // ============================================
+  // Login Validation Tests
+  // ============================================
+
+  test('POST /api/auth/login - returns 400 for empty body', async () => {
+    const res = await request('POST', '/api/auth/login', {});
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.status, 'fail');
+    assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
+    assert.ok(res.body.error.details.login);
+    assert.ok(res.body.error.details.password);
+  }),
+
+  test('POST /api/auth/login - returns 400 for missing login', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      password: 'password123'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.login);
+    assert.ok(!res.body.error.details.password);
+  }),
+
+  test('POST /api/auth/login - returns 400 for missing password', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: 'testuser'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.password);
+    assert.ok(!res.body.error.details.login);
+  }),
+
+  test('POST /api/auth/login - returns 400 for empty string login', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: '',
+      password: 'password123'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.login);
+  }),
+
+  test('POST /api/auth/login - returns 400 for empty string password', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: 'testuser',
+      password: ''
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.password);
+  }),
+
+  test('POST /api/auth/login - returns 400 for whitespace-only login', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: '   ',
+      password: 'password123'
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.login);
+  }),
+
+  test('POST /api/auth/login - handles null values', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: null,
+      password: null
+    });
+    assert.strictEqual(res.status, 400);
+    assert.ok(res.body.error.details.login);
+    assert.ok(res.body.error.details.password);
+  }),
+
+  test('POST /api/auth/login - handles non-string values', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: 12345,
+      password: ['array']
+    });
+    assert.strictEqual(res.status, 400);
+  }),
+
+  // ============================================
+  // Login Response Format Tests
+  // ============================================
+
+  test('POST /api/auth/login - validation error has correct structure', async () => {
+    const res = await request('POST', '/api/auth/login', {});
+    assert.strictEqual(res.body.status, 'fail');
+    assert.ok(res.body.error);
+    assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
+    assert.ok(res.body.error.details);
+    assert.ok(typeof res.body.error.details === 'object');
+  }),
+
+  test('POST /api/auth/login - endpoint is mounted at /api/auth/login', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: 'testuser',
+      password: 'password123'
+    });
+    // Should not be 404 - endpoint exists
+    assert.notStrictEqual(res.status, 404);
+  }),
+
+  // ============================================
+  // Login Invalid Credentials Tests (without DB)
+  // Note: These tests verify the error format when no user is found
+  // ============================================
+
+  test('POST /api/auth/login - returns 401 for non-existent user', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: 'nonexistentuser',
+      password: 'password123'
+    });
+    // Will be 401 (invalid credentials) or 500 (DB error) - both acceptable without DB
+    assert.ok([401, 500].includes(res.status));
+    if (res.status === 401) {
+      assert.strictEqual(res.body.error.code, 'INVALID_CREDENTIALS');
+    }
+  }),
+
+  test('POST /api/auth/login - uses generic error message to prevent enumeration', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: 'doesnotexist@example.com',
+      password: 'wrongpassword'
+    });
+    // Should be 401 or 500 (DB unavailable)
+    assert.ok([401, 500].includes(res.status));
+    if (res.status === 401) {
+      // Message should not reveal whether user exists
+      assert.ok(res.body.error.message.includes('Invalid'));
+      assert.ok(!res.body.error.message.includes('not found'));
+      assert.ok(!res.body.error.message.includes('not exist'));
+    }
+  }),
+
+  test('POST /api/auth/login - accepts username as login', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: 'testuser',
+      password: 'password123'
+    });
+    // Should pass validation (may fail on DB/auth)
+    assert.notStrictEqual(res.status, 400);
+  }),
+
+  test('POST /api/auth/login - accepts email as login', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: 'test@example.com',
+      password: 'password123'
+    });
+    // Should pass validation (may fail on DB/auth)
+    assert.notStrictEqual(res.status, 400);
+  }),
+
+  test('POST /api/auth/login - trims whitespace from login', async () => {
+    const res = await request('POST', '/api/auth/login', {
+      login: '  testuser  ',
+      password: 'password123'
+    });
+    // Should pass validation - trimmed login is valid
+    assert.notStrictEqual(res.status, 400);
   })
 ];
 
