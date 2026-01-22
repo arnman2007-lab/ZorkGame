@@ -971,3 +971,76 @@
   - config.resetConfig() needed when testing different env var values
   - This completes Phase 2: Authentication & User Management - next is Phase 3: Core Game Engine!
 ---
+
+## Iteration 39 - Create map generator utility for grid-based maps
+- What was implemented:
+  - Created map generator utility: server/utils/mapGenerator.js
+  - TERRAIN_TYPES constant with 6 terrain types (plains, forest, mountain, water, town, road)
+  - Each terrain has name, titlePrefix, and descriptions array for procedural generation
+  - Utility functions: randomElement, generateLocationTitle, generateLocationDescription
+  - Map CRUD operations: createMap, getMapById, getMapByName, getAllMaps, deleteMap
+  - Location operations: createLocation, createLocationsBatch, generateGridLocations
+  - High-level generators: generateMap, generateInstance
+  - Validation: isWithinMapBounds
+  - Batch insert with batches of 500 for large grids
+  - Support for custom terrain generators via callback function
+  - Created comprehensive tests: tests/mapGenerator.test.js (51 tests)
+
+- Files changed:
+  - server/utils/mapGenerator.js (new)
+  - tests/mapGenerator.test.js (new)
+  - package.json (added test:mapGenerator script to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Map generator is at server/utils/mapGenerator.js
+  - Import: const mapGenerator = require('./utils/mapGenerator')
+  - Key functions:
+    - createMap({ name, description, width, height, isInstance }) - creates map entry
+    - generateMap({ name, width, height, ... }) - creates map with all locations
+    - generateInstance({ name, ... }) - creates instanced map (default 10x10, safe zone)
+    - generateGridLocations(mapId, { width, height, terrainGenerator }) - generates location grid
+    - createLocationsBatch(mapId, locations) - bulk insert locations
+    - isWithinMapBounds(mapId, x, y) - checks coordinates
+  - Map dimensions: minimum 1x1, maximum 10000x10000
+  - Locations use batch insert of 500 for efficiency on large maps
+  - terrainGenerator callback receives (x, y) and returns terrain type string
+  - Default terrain is 'plains' if not specified or unknown
+  - Tests validate module structure and validation logic without requiring database
+  - This begins Phase 3: Core Game Engine!
+---
+
+## Iteration 40 - Create location lookup service (by map_id + coordinates)
+- What was implemented:
+  - Created location service module: server/services/locationService.js
+  - Primary function: getLocationByCoords(mapId, x, y) - lookup location by map and coordinates
+  - Additional functions: getLocationById, getLocationsByMapId, getLocationsInArea
+  - Utility functions: locationExists, isSafeZone, getLocationCount, findNearestSafeZone
+  - Update function: updateLocation(locationId, updates)
+  - parseLocationData converts DB format (map_id, x_coord, y_coord) to app format (mapId, x, y)
+  - Created comprehensive tests: tests/locationService.test.js (41 tests)
+
+- Files changed:
+  - server/services/locationService.js (new)
+  - tests/locationService.test.js (new - 41 tests)
+  - package.json (added test:locationService script to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Location service is at server/services/locationService.js
+  - Import: const locationService = require('./services/locationService')
+  - Key functions:
+    - getLocationByCoords(mapId, x, y) - primary lookup by map + coordinates
+    - getLocationById(locationId) - lookup by location ID
+    - getLocationsByMapId(mapId, options) - get all locations for a map (with optional filters)
+    - getLocationsInArea(mapId, { minX, maxX, minY, maxY }) - get locations within bounding box
+    - locationExists(mapId, x, y) - check if location exists (returns boolean)
+    - isSafeZone(mapId, x, y) - check if location is safe zone (returns boolean or null)
+    - getLocationCount(mapId) - get count of locations for a map
+    - findNearestSafeZone(mapId, x, y) - find nearest safe zone using Manhattan distance
+    - updateLocation(locationId, { title, description, isSafeZone }) - update location properties
+  - parseLocationData() converts DB snake_case (map_id, x_coord, y_coord, is_safe_zone) to camelCase (mapId, x, y, isSafeZone)
+  - All functions validate input types before DB queries (return null/false/[] for invalid inputs)
+  - Tests validate module structure and input validation without requiring database
+  - Service follows same pattern as raceService.js and classService.js
+---

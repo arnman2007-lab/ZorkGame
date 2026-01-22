@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node tests/schema.test.js && node tests/server.test.js && node tests/websocket.test.js && node tests/database.test.js && node tests/config.test.js && node tests/errorLogger.test.js && node tests/responseFormatter.test.js && node tests/auth.test.js && node tests/passwordHasher.test.js && node tests/jwtHelper.test.js && node tests/tokenBlacklist.test.js && node tests/profanityFilter.test.js && node tests/characters.test.js && node tests/raceService.test.js && node tests/classService.test.js && node tests/statRerollService.test.js && node tests/mapGenerator.test.js",
+    "test": "node tests/schema.test.js && node tests/server.test.js && node tests/websocket.test.js && node tests/database.test.js && node tests/config.test.js && node tests/errorLogger.test.js && node tests/responseFormatter.test.js && node tests/auth.test.js && node tests/passwordHasher.test.js && node tests/jwtHelper.test.js && node tests/tokenBlacklist.test.js && node tests/profanityFilter.test.js && node tests/characters.test.js && node tests/raceService.test.js && node tests/classService.test.js && node tests/statRerollService.test.js && node tests/mapGenerator.test.js && node tests/locationService.test.js",
     "test:auth": "node tests/auth.test.js",
     "test:characters": "node tests/characters.test.js",
     "test:passwordHasher": "node tests/passwordHasher.test.js",
@@ -14,6 +14,7 @@
     "test:classService": "node tests/classService.test.js",
     "test:statRerollService": "node tests/statRerollService.test.js",
     "test:mapGenerator": "node tests/mapGenerator.test.js",
+    "test:locationService": "node tests/locationService.test.js",
     "test:schema": "node tests/schema.test.js",
     "test:server": "node tests/server.test.js",
     "test:websocket": "node tests/websocket.test.js",
