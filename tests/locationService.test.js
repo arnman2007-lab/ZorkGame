@@ -760,6 +760,424 @@ async function runTests() {
     assertDeepEqual(result, [], 'should return empty array for string targetLocationId');
   });
 
+  // ==========================================
+  // Portal Function Tests
+  // ==========================================
+
+  console.log('\nTesting portal module exports...');
+
+  test('locationService exports createPortal function', () => {
+    assertEqual(typeof locationService.createPortal, 'function', 'createPortal should be a function');
+  });
+
+  test('locationService exports getPortalById function', () => {
+    assertEqual(typeof locationService.getPortalById, 'function', 'getPortalById should be a function');
+  });
+
+  test('locationService exports getPortalsAtLocation function', () => {
+    assertEqual(typeof locationService.getPortalsAtLocation, 'function', 'getPortalsAtLocation should be a function');
+  });
+
+  test('locationService exports getPortalDestination function', () => {
+    assertEqual(typeof locationService.getPortalDestination, 'function', 'getPortalDestination should be a function');
+  });
+
+  test('locationService exports portalExistsBetween function', () => {
+    assertEqual(typeof locationService.portalExistsBetween, 'function', 'portalExistsBetween should be a function');
+  });
+
+  test('locationService exports getAllPortals function', () => {
+    assertEqual(typeof locationService.getAllPortals, 'function', 'getAllPortals should be a function');
+  });
+
+  test('locationService exports updatePortal function', () => {
+    assertEqual(typeof locationService.updatePortal, 'function', 'updatePortal should be a function');
+  });
+
+  test('locationService exports deletePortal function', () => {
+    assertEqual(typeof locationService.deletePortal, 'function', 'deletePortal should be a function');
+  });
+
+  test('locationService exports activatePortal function', () => {
+    assertEqual(typeof locationService.activatePortal, 'function', 'activatePortal should be a function');
+  });
+
+  test('locationService exports deactivatePortal function', () => {
+    assertEqual(typeof locationService.deactivatePortal, 'function', 'deactivatePortal should be a function');
+  });
+
+  test('locationService exports canUsePortal function', () => {
+    assertEqual(typeof locationService.canUsePortal, 'function', 'canUsePortal should be a function');
+  });
+
+  test('locationService exports parsePortalData function', () => {
+    assertEqual(typeof locationService.parsePortalData, 'function', 'parsePortalData should be a function');
+  });
+
+  // Test parsePortalData
+  console.log('\nTesting parsePortalData...');
+
+  test('parsePortalData converts database format to app format', () => {
+    const dbPortal = {
+      id: 1,
+      name: 'Test Portal',
+      description: 'A test portal',
+      location1_id: 100,
+      location2_id: 200,
+      is_active: 1,
+      requires_item_id: 5,
+      requires_level: 10,
+      requires_quest_id: 3,
+      created_at: '2024-01-01 12:00:00'
+    };
+    const parsed = locationService.parsePortalData(dbPortal);
+    assertEqual(parsed.id, 1, 'id should be preserved');
+    assertEqual(parsed.name, 'Test Portal', 'name should be preserved');
+    assertEqual(parsed.description, 'A test portal', 'description should be preserved');
+    assertEqual(parsed.location1Id, 100, 'location1_id should be converted to location1Id');
+    assertEqual(parsed.location2Id, 200, 'location2_id should be converted to location2Id');
+    assertEqual(parsed.isActive, true, 'is_active should be converted to boolean isActive');
+    assertEqual(parsed.requiresItemId, 5, 'requires_item_id should be converted to requiresItemId');
+    assertEqual(parsed.requiresLevel, 10, 'requires_level should be converted to requiresLevel');
+    assertEqual(parsed.requiresQuestId, 3, 'requires_quest_id should be converted to requiresQuestId');
+  });
+
+  test('parsePortalData handles null values', () => {
+    const dbPortal = {
+      id: 1,
+      name: 'Simple Portal',
+      description: null,
+      location1_id: 100,
+      location2_id: 200,
+      is_active: 0,
+      requires_item_id: null,
+      requires_level: null,
+      requires_quest_id: null,
+      created_at: null
+    };
+    const parsed = locationService.parsePortalData(dbPortal);
+    assertEqual(parsed.description, null, 'null description should remain null');
+    assertEqual(parsed.isActive, false, 'is_active 0 should be false');
+    assertEqual(parsed.requiresItemId, null, 'null requiresItemId should remain null');
+    assertEqual(parsed.requiresLevel, null, 'null requiresLevel should remain null');
+    assertEqual(parsed.requiresQuestId, null, 'null requiresQuestId should remain null');
+  });
+
+  // Test createPortal validation
+  console.log('\nTesting createPortal validation...');
+
+  await asyncTest('createPortal returns null for null portalData', async () => {
+    const result = await locationService.createPortal(null);
+    assertEqual(result, null, 'should return null for null portalData');
+  });
+
+  await asyncTest('createPortal returns null for non-object portalData', async () => {
+    const result = await locationService.createPortal('invalid');
+    assertEqual(result, null, 'should return null for string portalData');
+  });
+
+  await asyncTest('createPortal returns null for missing name', async () => {
+    const result = await locationService.createPortal({ location1Id: 1, location2Id: 2 });
+    assertEqual(result, null, 'should return null for missing name');
+  });
+
+  await asyncTest('createPortal returns null for empty name', async () => {
+    const result = await locationService.createPortal({ name: '', location1Id: 1, location2Id: 2 });
+    assertEqual(result, null, 'should return null for empty name');
+  });
+
+  await asyncTest('createPortal returns null for whitespace-only name', async () => {
+    const result = await locationService.createPortal({ name: '   ', location1Id: 1, location2Id: 2 });
+    assertEqual(result, null, 'should return null for whitespace-only name');
+  });
+
+  await asyncTest('createPortal returns null for missing location1Id', async () => {
+    const result = await locationService.createPortal({ name: 'Test', location2Id: 2 });
+    assertEqual(result, null, 'should return null for missing location1Id');
+  });
+
+  await asyncTest('createPortal returns null for non-number location1Id', async () => {
+    const result = await locationService.createPortal({ name: 'Test', location1Id: 'abc', location2Id: 2 });
+    assertEqual(result, null, 'should return null for non-number location1Id');
+  });
+
+  await asyncTest('createPortal returns null for missing location2Id', async () => {
+    const result = await locationService.createPortal({ name: 'Test', location1Id: 1 });
+    assertEqual(result, null, 'should return null for missing location2Id');
+  });
+
+  await asyncTest('createPortal returns null for non-number location2Id', async () => {
+    const result = await locationService.createPortal({ name: 'Test', location1Id: 1, location2Id: 'abc' });
+    assertEqual(result, null, 'should return null for non-number location2Id');
+  });
+
+  await asyncTest('createPortal returns null for same location IDs', async () => {
+    const result = await locationService.createPortal({ name: 'Test', location1Id: 1, location2Id: 1 });
+    assertEqual(result, null, 'should return null when location1Id equals location2Id');
+  });
+
+  // Test getPortalById validation
+  console.log('\nTesting getPortalById validation...');
+
+  await asyncTest('getPortalById returns null for null portalId', async () => {
+    const result = await locationService.getPortalById(null);
+    assertEqual(result, null, 'should return null for null portalId');
+  });
+
+  await asyncTest('getPortalById returns null for non-number portalId', async () => {
+    const result = await locationService.getPortalById('abc');
+    assertEqual(result, null, 'should return null for string portalId');
+  });
+
+  await asyncTest('getPortalById returns null for zero portalId', async () => {
+    const result = await locationService.getPortalById(0);
+    assertEqual(result, null, 'should return null for zero portalId');
+  });
+
+  // Test getPortalsAtLocation validation
+  console.log('\nTesting getPortalsAtLocation validation...');
+
+  await asyncTest('getPortalsAtLocation returns empty array for null locationId', async () => {
+    const result = await locationService.getPortalsAtLocation(null);
+    assertDeepEqual(result, [], 'should return empty array for null locationId');
+  });
+
+  await asyncTest('getPortalsAtLocation returns empty array for non-number locationId', async () => {
+    const result = await locationService.getPortalsAtLocation('abc');
+    assertDeepEqual(result, [], 'should return empty array for string locationId');
+  });
+
+  await asyncTest('getPortalsAtLocation returns empty array for zero locationId', async () => {
+    const result = await locationService.getPortalsAtLocation(0);
+    assertDeepEqual(result, [], 'should return empty array for zero locationId');
+  });
+
+  // Test getPortalDestination validation
+  console.log('\nTesting getPortalDestination validation...');
+
+  await asyncTest('getPortalDestination returns null for null portalId', async () => {
+    const result = await locationService.getPortalDestination(null, 1);
+    assertEqual(result, null, 'should return null for null portalId');
+  });
+
+  await asyncTest('getPortalDestination returns null for non-number portalId', async () => {
+    const result = await locationService.getPortalDestination('abc', 1);
+    assertEqual(result, null, 'should return null for string portalId');
+  });
+
+  await asyncTest('getPortalDestination returns null for null currentLocationId', async () => {
+    const result = await locationService.getPortalDestination(1, null);
+    assertEqual(result, null, 'should return null for null currentLocationId');
+  });
+
+  await asyncTest('getPortalDestination returns null for non-number currentLocationId', async () => {
+    const result = await locationService.getPortalDestination(1, 'abc');
+    assertEqual(result, null, 'should return null for string currentLocationId');
+  });
+
+  // Test portalExistsBetween validation
+  console.log('\nTesting portalExistsBetween validation...');
+
+  await asyncTest('portalExistsBetween returns false for null location1Id', async () => {
+    const result = await locationService.portalExistsBetween(null, 1);
+    assertFalse(result, 'should return false for null location1Id');
+  });
+
+  await asyncTest('portalExistsBetween returns false for non-number location1Id', async () => {
+    const result = await locationService.portalExistsBetween('abc', 1);
+    assertFalse(result, 'should return false for string location1Id');
+  });
+
+  await asyncTest('portalExistsBetween returns false for null location2Id', async () => {
+    const result = await locationService.portalExistsBetween(1, null);
+    assertFalse(result, 'should return false for null location2Id');
+  });
+
+  await asyncTest('portalExistsBetween returns false for non-number location2Id', async () => {
+    const result = await locationService.portalExistsBetween(1, 'abc');
+    assertFalse(result, 'should return false for string location2Id');
+  });
+
+  // Test updatePortal validation
+  console.log('\nTesting updatePortal validation...');
+
+  await asyncTest('updatePortal returns null for null portalId', async () => {
+    const result = await locationService.updatePortal(null, { name: 'Test' });
+    assertEqual(result, null, 'should return null for null portalId');
+  });
+
+  await asyncTest('updatePortal returns null for non-number portalId', async () => {
+    const result = await locationService.updatePortal('abc', { name: 'Test' });
+    assertEqual(result, null, 'should return null for string portalId');
+  });
+
+  await asyncTest('updatePortal returns null for null updates', async () => {
+    const result = await locationService.updatePortal(1, null);
+    assertEqual(result, null, 'should return null for null updates');
+  });
+
+  await asyncTest('updatePortal returns null for non-object updates', async () => {
+    const result = await locationService.updatePortal(1, 'invalid');
+    assertEqual(result, null, 'should return null for string updates');
+  });
+
+  // Test deletePortal validation
+  console.log('\nTesting deletePortal validation...');
+
+  await asyncTest('deletePortal returns false for null portalId', async () => {
+    const result = await locationService.deletePortal(null);
+    assertFalse(result, 'should return false for null portalId');
+  });
+
+  await asyncTest('deletePortal returns false for non-number portalId', async () => {
+    const result = await locationService.deletePortal('abc');
+    assertFalse(result, 'should return false for string portalId');
+  });
+
+  await asyncTest('deletePortal returns false for zero portalId', async () => {
+    const result = await locationService.deletePortal(0);
+    assertFalse(result, 'should return false for zero portalId');
+  });
+
+  // Test canUsePortal
+  console.log('\nTesting canUsePortal...');
+
+  test('canUsePortal returns cannot use for null portal', () => {
+    const result = locationService.canUsePortal(null, { level: 10 });
+    assertFalse(result.canUse, 'should return canUse false for null portal');
+    assertTrue(result.reasons.length > 0, 'should have reasons');
+  });
+
+  test('canUsePortal returns cannot use for null character', () => {
+    const result = locationService.canUsePortal({ isActive: true }, null);
+    assertFalse(result.canUse, 'should return canUse false for null character');
+    assertTrue(result.reasons.length > 0, 'should have reasons');
+  });
+
+  test('canUsePortal returns cannot use for inactive portal', () => {
+    const result = locationService.canUsePortal({ isActive: false }, { level: 10 });
+    assertFalse(result.canUse, 'should return canUse false for inactive portal');
+    assertTrue(result.reasons.includes('Portal is not active'), 'should include inactive reason');
+  });
+
+  test('canUsePortal returns can use for active portal with no requirements', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: null,
+      requiresItemId: null,
+      requiresQuestId: null
+    }, { level: 1 });
+    assertTrue(result.canUse, 'should return canUse true for simple active portal');
+    assertEqual(result.reasons.length, 0, 'should have no reasons');
+  });
+
+  test('canUsePortal checks level requirement - fails', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: 10,
+      requiresItemId: null,
+      requiresQuestId: null
+    }, { level: 5 });
+    assertFalse(result.canUse, 'should fail level check');
+    assertTrue(result.reasons.some(r => r.includes('Requires level')), 'should include level reason');
+  });
+
+  test('canUsePortal checks level requirement - passes', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: 10,
+      requiresItemId: null,
+      requiresQuestId: null
+    }, { level: 15 });
+    assertTrue(result.canUse, 'should pass level check');
+  });
+
+  test('canUsePortal checks item requirement - fails without inventory', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: null,
+      requiresItemId: 5,
+      requiresQuestId: null
+    }, { level: 10 });
+    assertFalse(result.canUse, 'should fail item check');
+    assertTrue(result.reasons.some(r => r.includes('Missing required item')), 'should include item reason');
+  });
+
+  test('canUsePortal checks item requirement - fails with wrong item', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: null,
+      requiresItemId: 5,
+      requiresQuestId: null
+    }, { level: 10, inventory: [{ itemId: 3 }, { itemId: 7 }] });
+    assertFalse(result.canUse, 'should fail item check with wrong items');
+    assertTrue(result.reasons.some(r => r.includes('Missing required item')), 'should include item reason');
+  });
+
+  test('canUsePortal checks item requirement - passes', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: null,
+      requiresItemId: 5,
+      requiresQuestId: null
+    }, { level: 10, inventory: [{ itemId: 3 }, { itemId: 5 }] });
+    assertTrue(result.canUse, 'should pass item check');
+  });
+
+  test('canUsePortal checks quest requirement - fails without completedQuests', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: null,
+      requiresItemId: null,
+      requiresQuestId: 3
+    }, { level: 10 });
+    assertFalse(result.canUse, 'should fail quest check');
+    assertTrue(result.reasons.some(r => r.includes('Required quest not completed')), 'should include quest reason');
+  });
+
+  test('canUsePortal checks quest requirement - fails with wrong quest', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: null,
+      requiresItemId: null,
+      requiresQuestId: 3
+    }, { level: 10, completedQuests: [1, 2, 5] });
+    assertFalse(result.canUse, 'should fail quest check with wrong quests');
+    assertTrue(result.reasons.some(r => r.includes('Required quest not completed')), 'should include quest reason');
+  });
+
+  test('canUsePortal checks quest requirement - passes', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: null,
+      requiresItemId: null,
+      requiresQuestId: 3
+    }, { level: 10, completedQuests: [1, 3, 5] });
+    assertTrue(result.canUse, 'should pass quest check');
+  });
+
+  test('canUsePortal checks multiple requirements - all fail', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: 20,
+      requiresItemId: 5,
+      requiresQuestId: 3
+    }, { level: 10, inventory: [], completedQuests: [] });
+    assertFalse(result.canUse, 'should fail all checks');
+    assertEqual(result.reasons.length, 3, 'should have 3 reasons');
+  });
+
+  test('canUsePortal checks multiple requirements - all pass', () => {
+    const result = locationService.canUsePortal({
+      isActive: true,
+      requiresLevel: 10,
+      requiresItemId: 5,
+      requiresQuestId: 3
+    }, { level: 15, inventory: [{ itemId: 5 }], completedQuests: [3] });
+    assertTrue(result.canUse, 'should pass all checks');
+    assertEqual(result.reasons.length, 0, 'should have no reasons');
+  });
+
   // Print summary
   console.log('\n=== Test Summary ===');
   console.log(`Passed: ${testsPassed}`);

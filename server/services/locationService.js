@@ -725,6 +725,466 @@ async function updateLocation(locationId, updates) {
   return getLocationById(locationId);
 }
 
+// ==========================================
+// Portal Functions
+// ==========================================
+
+/**
+ * Parse portal data from database format to application format
+ * @param {Object} portal - Raw portal data from database
+ * @returns {Object} Parsed portal object
+ */
+function parsePortalData(portal) {
+  return {
+    id: portal.id,
+    name: portal.name,
+    description: portal.description,
+    location1Id: portal.location1_id,
+    location2Id: portal.location2_id,
+    isActive: Boolean(portal.is_active),
+    requiresItemId: portal.requires_item_id,
+    requiresLevel: portal.requires_level,
+    requiresQuestId: portal.requires_quest_id,
+    createdAt: portal.created_at
+  };
+}
+
+/**
+ * Create a portal linking two locations
+ * @param {Object} portalData - Portal creation data
+ * @param {string} portalData.name - Portal name
+ * @param {string} [portalData.description] - Portal description
+ * @param {number} portalData.location1Id - First location ID
+ * @param {number} portalData.location2Id - Second location ID
+ * @param {Object} [options] - Additional options
+ * @param {boolean} [options.isActive=true] - Whether portal is active
+ * @param {number} [options.requiresItemId] - Item required to use portal
+ * @param {number} [options.requiresLevel] - Level required to use portal
+ * @param {number} [options.requiresQuestId] - Quest required to use portal
+ * @returns {Promise<Object|null>} Created portal or null on failure
+ */
+async function createPortal(portalData, options = {}) {
+  if (!portalData || typeof portalData !== 'object') {
+    return null;
+  }
+
+  const { name, description, location1Id, location2Id } = portalData;
+
+  if (!name || typeof name !== 'string' || name.trim().length === 0) {
+    return null;
+  }
+
+  if (!location1Id || typeof location1Id !== 'number') {
+    return null;
+  }
+
+  if (!location2Id || typeof location2Id !== 'number') {
+    return null;
+  }
+
+  if (location1Id === location2Id) {
+    return null; // Cannot create portal to same location
+  }
+
+  const isActive = options.isActive !== undefined ? options.isActive : true;
+
+  const result = await db.query(
+    `INSERT INTO portals (name, description, location1_id, location2_id, is_active, requires_item_id, requires_level, requires_quest_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      name.trim(),
+      description || null,
+      location1Id,
+      location2Id,
+      isActive,
+      options.requiresItemId || null,
+      options.requiresLevel || null,
+      options.requiresQuestId || null
+    ]
+  );
+
+  if (!result.insertId) {
+    return null;
+  }
+
+  return getPortalById(result.insertId);
+}
+
+/**
+ * Get a portal by its ID
+ * @param {number} portalId - ID of the portal
+ * @returns {Promise<Object|null>} Portal object with location info or null if not found
+ */
+async function getPortalById(portalId) {
+  if (!portalId || typeof portalId !== 'number') {
+    return null;
+  }
+
+  const portal = await db.queryOne(
+    `SELECT p.id, p.name, p.description, p.location1_id, p.location2_id,
+            p.is_active, p.requires_item_id, p.requires_level, p.requires_quest_id, p.created_at,
+            l1.title as location1_title, l1.map_id as location1_map_id, l1.x_coord as location1_x, l1.y_coord as location1_y,
+            l2.title as location2_title, l2.map_id as location2_map_id, l2.x_coord as location2_x, l2.y_coord as location2_y
+     FROM portals p
+     JOIN locations l1 ON p.location1_id = l1.id
+     JOIN locations l2 ON p.location2_id = l2.id
+     WHERE p.id = ?`,
+    [portalId]
+  );
+
+  if (!portal) {
+    return null;
+  }
+
+  return {
+    ...parsePortalData(portal),
+    location1: {
+      id: portal.location1_id,
+      title: portal.location1_title,
+      mapId: portal.location1_map_id,
+      x: portal.location1_x,
+      y: portal.location1_y
+    },
+    location2: {
+      id: portal.location2_id,
+      title: portal.location2_title,
+      mapId: portal.location2_map_id,
+      x: portal.location2_x,
+      y: portal.location2_y
+    }
+  };
+}
+
+/**
+ * Get all portals at a specific location
+ * @param {number} locationId - ID of the location
+ * @param {Object} [options] - Filter options
+ * @param {boolean} [options.activeOnly=true] - Only return active portals
+ * @returns {Promise<Array>} Array of portal objects
+ */
+async function getPortalsAtLocation(locationId, options = {}) {
+  if (!locationId || typeof locationId !== 'number') {
+    return [];
+  }
+
+  const activeOnly = options.activeOnly !== undefined ? options.activeOnly : true;
+
+  let whereClause = '(p.location1_id = ? OR p.location2_id = ?)';
+  const params = [locationId, locationId];
+
+  if (activeOnly) {
+    whereClause += ' AND p.is_active = TRUE';
+  }
+
+  const portals = await db.query(
+    `SELECT p.id, p.name, p.description, p.location1_id, p.location2_id,
+            p.is_active, p.requires_item_id, p.requires_level, p.requires_quest_id, p.created_at,
+            l1.title as location1_title, l1.map_id as location1_map_id, l1.x_coord as location1_x, l1.y_coord as location1_y,
+            l2.title as location2_title, l2.map_id as location2_map_id, l2.x_coord as location2_x, l2.y_coord as location2_y
+     FROM portals p
+     JOIN locations l1 ON p.location1_id = l1.id
+     JOIN locations l2 ON p.location2_id = l2.id
+     WHERE ${whereClause}
+     ORDER BY p.name`,
+    params
+  );
+
+  return portals.map(portal => {
+    const parsed = parsePortalData(portal);
+    // Determine the destination based on current location
+    const isAtLocation1 = portal.location1_id === locationId;
+    return {
+      ...parsed,
+      location1: {
+        id: portal.location1_id,
+        title: portal.location1_title,
+        mapId: portal.location1_map_id,
+        x: portal.location1_x,
+        y: portal.location1_y
+      },
+      location2: {
+        id: portal.location2_id,
+        title: portal.location2_title,
+        mapId: portal.location2_map_id,
+        x: portal.location2_x,
+        y: portal.location2_y
+      },
+      destination: isAtLocation1 ? {
+        id: portal.location2_id,
+        title: portal.location2_title,
+        mapId: portal.location2_map_id,
+        x: portal.location2_x,
+        y: portal.location2_y
+      } : {
+        id: portal.location1_id,
+        title: portal.location1_title,
+        mapId: portal.location1_map_id,
+        x: portal.location1_x,
+        y: portal.location1_y
+      }
+    };
+  });
+}
+
+/**
+ * Get portal destination from a location
+ * @param {number} portalId - ID of the portal
+ * @param {number} currentLocationId - Current location ID
+ * @returns {Promise<Object|null>} Destination location or null
+ */
+async function getPortalDestination(portalId, currentLocationId) {
+  if (!portalId || typeof portalId !== 'number') {
+    return null;
+  }
+
+  if (!currentLocationId || typeof currentLocationId !== 'number') {
+    return null;
+  }
+
+  const portal = await getPortalById(portalId);
+
+  if (!portal) {
+    return null;
+  }
+
+  if (!portal.isActive) {
+    return null;
+  }
+
+  // Determine destination based on current location
+  if (portal.location1Id === currentLocationId) {
+    return portal.location2;
+  } else if (portal.location2Id === currentLocationId) {
+    return portal.location1;
+  }
+
+  // Portal is not connected to current location
+  return null;
+}
+
+/**
+ * Check if a portal exists between two locations
+ * @param {number} location1Id - First location ID
+ * @param {number} location2Id - Second location ID
+ * @returns {Promise<boolean>} True if portal exists
+ */
+async function portalExistsBetween(location1Id, location2Id) {
+  if (!location1Id || typeof location1Id !== 'number') {
+    return false;
+  }
+
+  if (!location2Id || typeof location2Id !== 'number') {
+    return false;
+  }
+
+  const result = await db.queryOne(
+    `SELECT 1 FROM portals
+     WHERE (location1_id = ? AND location2_id = ?) OR (location1_id = ? AND location2_id = ?)`,
+    [location1Id, location2Id, location2Id, location1Id]
+  );
+
+  return result !== null;
+}
+
+/**
+ * Get all portals (optionally filtered)
+ * @param {Object} [options] - Filter options
+ * @param {boolean} [options.activeOnly=false] - Only return active portals
+ * @param {number} [options.mapId] - Only return portals connected to locations on this map
+ * @returns {Promise<Array>} Array of portal objects
+ */
+async function getAllPortals(options = {}) {
+  let whereClause = '1=1';
+  const params = [];
+
+  if (options.activeOnly) {
+    whereClause += ' AND p.is_active = TRUE';
+  }
+
+  if (options.mapId && typeof options.mapId === 'number') {
+    whereClause += ' AND (l1.map_id = ? OR l2.map_id = ?)';
+    params.push(options.mapId, options.mapId);
+  }
+
+  const portals = await db.query(
+    `SELECT p.id, p.name, p.description, p.location1_id, p.location2_id,
+            p.is_active, p.requires_item_id, p.requires_level, p.requires_quest_id, p.created_at,
+            l1.title as location1_title, l1.map_id as location1_map_id, l1.x_coord as location1_x, l1.y_coord as location1_y,
+            l2.title as location2_title, l2.map_id as location2_map_id, l2.x_coord as location2_x, l2.y_coord as location2_y
+     FROM portals p
+     JOIN locations l1 ON p.location1_id = l1.id
+     JOIN locations l2 ON p.location2_id = l2.id
+     WHERE ${whereClause}
+     ORDER BY p.name`,
+    params
+  );
+
+  return portals.map(portal => ({
+    ...parsePortalData(portal),
+    location1: {
+      id: portal.location1_id,
+      title: portal.location1_title,
+      mapId: portal.location1_map_id,
+      x: portal.location1_x,
+      y: portal.location1_y
+    },
+    location2: {
+      id: portal.location2_id,
+      title: portal.location2_title,
+      mapId: portal.location2_map_id,
+      x: portal.location2_x,
+      y: portal.location2_y
+    }
+  }));
+}
+
+/**
+ * Update a portal
+ * @param {number} portalId - ID of the portal
+ * @param {Object} updates - Fields to update
+ * @param {string} [updates.name] - New name
+ * @param {string} [updates.description] - New description
+ * @param {boolean} [updates.isActive] - New active status
+ * @param {number|null} [updates.requiresItemId] - New item requirement
+ * @param {number|null} [updates.requiresLevel] - New level requirement
+ * @param {number|null} [updates.requiresQuestId] - New quest requirement
+ * @returns {Promise<Object|null>} Updated portal or null
+ */
+async function updatePortal(portalId, updates) {
+  if (!portalId || typeof portalId !== 'number') {
+    return null;
+  }
+
+  if (!updates || typeof updates !== 'object') {
+    return null;
+  }
+
+  const fields = [];
+  const values = [];
+
+  if (updates.name !== undefined) {
+    fields.push('name = ?');
+    values.push(updates.name);
+  }
+
+  if (updates.description !== undefined) {
+    fields.push('description = ?');
+    values.push(updates.description);
+  }
+
+  if (updates.isActive !== undefined) {
+    fields.push('is_active = ?');
+    values.push(updates.isActive);
+  }
+
+  if (updates.requiresItemId !== undefined) {
+    fields.push('requires_item_id = ?');
+    values.push(updates.requiresItemId);
+  }
+
+  if (updates.requiresLevel !== undefined) {
+    fields.push('requires_level = ?');
+    values.push(updates.requiresLevel);
+  }
+
+  if (updates.requiresQuestId !== undefined) {
+    fields.push('requires_quest_id = ?');
+    values.push(updates.requiresQuestId);
+  }
+
+  if (fields.length === 0) {
+    return getPortalById(portalId);
+  }
+
+  values.push(portalId);
+
+  await db.query(
+    `UPDATE portals SET ${fields.join(', ')} WHERE id = ?`,
+    values
+  );
+
+  return getPortalById(portalId);
+}
+
+/**
+ * Delete a portal
+ * @param {number} portalId - ID of the portal to delete
+ * @returns {Promise<boolean>} True if portal was deleted
+ */
+async function deletePortal(portalId) {
+  if (!portalId || typeof portalId !== 'number') {
+    return false;
+  }
+
+  const result = await db.query(
+    `DELETE FROM portals WHERE id = ?`,
+    [portalId]
+  );
+
+  return result.affectedRows > 0;
+}
+
+/**
+ * Activate a portal
+ * @param {number} portalId - ID of the portal
+ * @returns {Promise<Object|null>} Updated portal or null
+ */
+async function activatePortal(portalId) {
+  return updatePortal(portalId, { isActive: true });
+}
+
+/**
+ * Deactivate a portal
+ * @param {number} portalId - ID of the portal
+ * @returns {Promise<Object|null>} Updated portal or null
+ */
+async function deactivatePortal(portalId) {
+  return updatePortal(portalId, { isActive: false });
+}
+
+/**
+ * Check if a character can use a portal
+ * @param {Object} portal - Portal object
+ * @param {Object} character - Character object with level, inventory, completedQuests
+ * @returns {Object} Result with canUse boolean and reasons array
+ */
+function canUsePortal(portal, character) {
+  if (!portal || !character) {
+    return { canUse: false, reasons: ['Invalid portal or character'] };
+  }
+
+  if (!portal.isActive) {
+    return { canUse: false, reasons: ['Portal is not active'] };
+  }
+
+  const reasons = [];
+
+  if (portal.requiresLevel && character.level < portal.requiresLevel) {
+    reasons.push(`Requires level ${portal.requiresLevel}`);
+  }
+
+  if (portal.requiresItemId) {
+    const hasItem = character.inventory &&
+      character.inventory.some(item => item.itemId === portal.requiresItemId);
+    if (!hasItem) {
+      reasons.push('Missing required item');
+    }
+  }
+
+  if (portal.requiresQuestId) {
+    const hasCompletedQuest = character.completedQuests &&
+      character.completedQuests.includes(portal.requiresQuestId);
+    if (!hasCompletedQuest) {
+      reasons.push('Required quest not completed');
+    }
+  }
+
+  return {
+    canUse: reasons.length === 0,
+    reasons
+  };
+}
+
 module.exports = {
   // Location functions
   getLocationByCoords,
@@ -755,6 +1215,20 @@ module.exports = {
   getOppositeDirection,
   getDirectionName,
   parseExitData,
+
+  // Portal functions
+  createPortal,
+  getPortalById,
+  getPortalsAtLocation,
+  getPortalDestination,
+  portalExistsBetween,
+  getAllPortals,
+  updatePortal,
+  deletePortal,
+  activatePortal,
+  deactivatePortal,
+  canUsePortal,
+  parsePortalData,
 
   // Constants
   VALID_DIRECTIONS,

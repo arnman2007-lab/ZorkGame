@@ -1271,6 +1271,105 @@ function testCharacterRerollsMigrationSchema() {
     console.log('  - All primary stat columns present: PASSED');
 }
 
+function testPortalsMigrationFileExists() {
+    console.log('Testing portals migration file exists...');
+    const filePath = path.join(migrationsDir, '019_create_portals_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('019_create_portals_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testPortalsTableSchema() {
+    console.log('Testing portals table schema structure...');
+    const filePath = path.join(migrationsDir, '019_create_portals_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('portals')) {
+        throw new Error('Table name should be "portals"');
+    }
+    console.log('  - CREATE TABLE portals statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'name', pattern: /name\s+varchar/i },
+        { name: 'description', pattern: /description\s+text/i },
+        { name: 'location1_id', pattern: /location1_id\s+(int|bigint)/i },
+        { name: 'location2_id', pattern: /location2_id\s+(int|bigint)/i },
+        { name: 'is_active', pattern: /is_active\s+(boolean|tinyint|bool)/i },
+        { name: 'requires_item_id', pattern: /requires_item_id\s+(int|bigint)/i },
+        { name: 'requires_level', pattern: /requires_level\s+(int|bigint)/i },
+        { name: 'requires_quest_id', pattern: /requires_quest_id\s+(int|bigint)/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to locations table (location1_id)
+    if (!sql.includes('foreign key') || !sql.includes('references locations')) {
+        throw new Error('Missing FOREIGN KEY reference to locations table');
+    }
+    console.log('  - Foreign key to locations table: PASSED');
+
+    // Check foreign key to items table (requires_item_id)
+    if (!sql.includes('references items')) {
+        throw new Error('Missing FOREIGN KEY reference to items table');
+    }
+    console.log('  - Foreign key to items table: PASSED');
+
+    // Check foreign key to quests table (requires_quest_id)
+    if (!sql.includes('references quests')) {
+        throw new Error('Missing FOREIGN KEY reference to quests table');
+    }
+    console.log('  - Foreign key to quests table: PASSED');
+
+    // Check unique constraint on location pair
+    if (!sql.includes('unique') || !(sql.includes('location1_id') && sql.includes('location2_id'))) {
+        throw new Error('Missing UNIQUE constraint on location1_id + location2_id');
+    }
+    console.log('  - UNIQUE constraint on location pair: PASSED');
+
+    // Check index on location1_id
+    if (!sql.includes('idx_location1') && !(sql.includes('index') && sql.includes('location1'))) {
+        throw new Error('Missing INDEX on location1_id column');
+    }
+    console.log('  - INDEX on location1_id column: PASSED');
+
+    // Check index on location2_id
+    if (!sql.includes('idx_location2') && !(sql.includes('index') && sql.includes('location2'))) {
+        throw new Error('Missing INDEX on location2_id column');
+    }
+    console.log('  - INDEX on location2_id column: PASSED');
+
+    // Check index on is_active
+    if (!sql.includes('idx_active') && !(sql.includes('index') && sql.includes('is_active'))) {
+        throw new Error('Missing INDEX on is_active column');
+    }
+    console.log('  - INDEX on is_active column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1311,6 +1410,8 @@ function runTests() {
         testCharacterRecipesTableSchema();
         testCharacterRerollsMigrationFileExists();
         testCharacterRerollsMigrationSchema();
+        testPortalsMigrationFileExists();
+        testPortalsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
