@@ -71,7 +71,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add location exit resolver (get available directions from location)
 - [x] Create portal connection system (link two locations)
 - [x] Add special connection system (non-standard exits between locations)
-- [ ] Create map boundary validation
+- [x] Create map boundary validation
 - [ ] Add location visibility rules (what player can see in current location)
 
 ### Movement System

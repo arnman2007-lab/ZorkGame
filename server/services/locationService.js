@@ -5,6 +5,254 @@
 
 const db = require('../database');
 
+// ==========================================
+// Map Boundary Validation Functions
+// ==========================================
+
+/**
+ * Get map boundaries (dimensions) by map ID
+ * @param {number} mapId - ID of the map
+ * @returns {Promise<Object|null>} Map boundaries object or null if map not found
+ */
+async function getMapBoundaries(mapId) {
+  if (!mapId || typeof mapId !== 'number') {
+    return null;
+  }
+
+  const map = await db.queryOne(
+    `SELECT id, name, width, height FROM maps WHERE id = ?`,
+    [mapId]
+  );
+
+  if (!map) {
+    return null;
+  }
+
+  return {
+    mapId: map.id,
+    name: map.name,
+    width: map.width,
+    height: map.height,
+    minX: 0,
+    maxX: map.width - 1,
+    minY: 0,
+    maxY: map.height - 1
+  };
+}
+
+/**
+ * Check if coordinates are within map bounds
+ * @param {number} mapId - ID of the map
+ * @param {number} x - X coordinate
+ * @param {number} y - Y coordinate
+ * @returns {Promise<boolean>} True if coordinates are within bounds
+ */
+async function isWithinMapBounds(mapId, x, y) {
+  if (!mapId || typeof mapId !== 'number') {
+    return false;
+  }
+
+  if (typeof x !== 'number' || typeof y !== 'number') {
+    return false;
+  }
+
+  const bounds = await getMapBoundaries(mapId);
+
+  if (!bounds) {
+    return false;
+  }
+
+  return x >= bounds.minX && x <= bounds.maxX && y >= bounds.minY && y <= bounds.maxY;
+}
+
+/**
+ * Validate if a movement to new coordinates is within map bounds
+ * @param {number} mapId - ID of the map
+ * @param {number} currentX - Current X coordinate
+ * @param {number} currentY - Current Y coordinate
+ * @param {string} direction - Direction of movement (n, s, e, w, ne, nw, se, sw)
+ * @returns {Promise<Object>} Validation result with isValid, newX, newY, and optional error message
+ */
+async function validateMovement(mapId, currentX, currentY, direction) {
+  if (!mapId || typeof mapId !== 'number') {
+    return { isValid: false, error: 'Invalid map ID' };
+  }
+
+  if (typeof currentX !== 'number' || typeof currentY !== 'number') {
+    return { isValid: false, error: 'Invalid current coordinates' };
+  }
+
+  if (!direction || typeof direction !== 'string') {
+    return { isValid: false, error: 'Invalid direction' };
+  }
+
+  const normalizedDirection = direction.toLowerCase().trim();
+
+  // Calculate new coordinates based on direction
+  const directionOffsets = {
+    n: { dx: 0, dy: -1 },
+    s: { dx: 0, dy: 1 },
+    e: { dx: 1, dy: 0 },
+    w: { dx: -1, dy: 0 },
+    ne: { dx: 1, dy: -1 },
+    nw: { dx: -1, dy: -1 },
+    se: { dx: 1, dy: 1 },
+    sw: { dx: -1, dy: 1 },
+    up: { dx: 0, dy: 0 },   // up/down don't change x/y coordinates
+    down: { dx: 0, dy: 0 }
+  };
+
+  const offset = directionOffsets[normalizedDirection];
+
+  if (!offset) {
+    return { isValid: false, error: `Unknown direction: ${direction}` };
+  }
+
+  const newX = currentX + offset.dx;
+  const newY = currentY + offset.dy;
+
+  // Check if new coordinates are within bounds
+  const withinBounds = await isWithinMapBounds(mapId, newX, newY);
+
+  if (!withinBounds) {
+    return {
+      isValid: false,
+      newX,
+      newY,
+      error: 'Movement would go outside map boundaries'
+    };
+  }
+
+  return {
+    isValid: true,
+    newX,
+    newY,
+    direction: normalizedDirection
+  };
+}
+
+/**
+ * Check if map exists
+ * @param {number} mapId - ID of the map
+ * @returns {Promise<boolean>} True if map exists
+ */
+async function mapExists(mapId) {
+  if (!mapId || typeof mapId !== 'number') {
+    return false;
+  }
+
+  const result = await db.queryOne(
+    `SELECT 1 FROM maps WHERE id = ?`,
+    [mapId]
+  );
+
+  return result !== null;
+}
+
+/**
+ * Get detailed boundary validation result for coordinates
+ * @param {number} mapId - ID of the map
+ * @param {number} x - X coordinate
+ * @param {number} y - Y coordinate
+ * @returns {Promise<Object>} Detailed validation result
+ */
+async function validateCoordinates(mapId, x, y) {
+  if (!mapId || typeof mapId !== 'number') {
+    return {
+      isValid: false,
+      error: 'Invalid map ID',
+      mapExists: false
+    };
+  }
+
+  if (typeof x !== 'number' || typeof y !== 'number') {
+    return {
+      isValid: false,
+      error: 'Coordinates must be numbers',
+      mapExists: null
+    };
+  }
+
+  const bounds = await getMapBoundaries(mapId);
+
+  if (!bounds) {
+    return {
+      isValid: false,
+      error: 'Map not found',
+      mapExists: false
+    };
+  }
+
+  const errors = [];
+
+  if (x < bounds.minX) {
+    errors.push(`X coordinate ${x} is below minimum (${bounds.minX})`);
+  } else if (x > bounds.maxX) {
+    errors.push(`X coordinate ${x} exceeds maximum (${bounds.maxX})`);
+  }
+
+  if (y < bounds.minY) {
+    errors.push(`Y coordinate ${y} is below minimum (${bounds.minY})`);
+  } else if (y > bounds.maxY) {
+    errors.push(`Y coordinate ${y} exceeds maximum (${bounds.maxY})`);
+  }
+
+  return {
+    isValid: errors.length === 0,
+    mapExists: true,
+    x,
+    y,
+    bounds: {
+      minX: bounds.minX,
+      maxX: bounds.maxX,
+      minY: bounds.minY,
+      maxY: bounds.maxY,
+      width: bounds.width,
+      height: bounds.height
+    },
+    errors: errors.length > 0 ? errors : undefined
+  };
+}
+
+/**
+ * Get the coordinate at the edge of the map for a given direction
+ * (useful for finding the closest valid position when out of bounds)
+ * @param {number} mapId - ID of the map
+ * @param {number} x - X coordinate (may be out of bounds)
+ * @param {number} y - Y coordinate (may be out of bounds)
+ * @returns {Promise<Object|null>} Clamped coordinates or null if map not found
+ */
+async function clampToMapBounds(mapId, x, y) {
+  if (!mapId || typeof mapId !== 'number') {
+    return null;
+  }
+
+  if (typeof x !== 'number' || typeof y !== 'number') {
+    return null;
+  }
+
+  const bounds = await getMapBoundaries(mapId);
+
+  if (!bounds) {
+    return null;
+  }
+
+  const clampedX = Math.max(bounds.minX, Math.min(bounds.maxX, x));
+  const clampedY = Math.max(bounds.minY, Math.min(bounds.maxY, y));
+
+  return {
+    x: clampedX,
+    y: clampedY,
+    wasClamped: clampedX !== x || clampedY !== y,
+    originalX: x,
+    originalY: y
+  };
+}
+
+// ==========================================
+// Location Lookup Functions
+// ==========================================
+
 /**
  * Get a location by map_id and coordinates
  * @param {number} mapId - ID of the map
@@ -1814,6 +2062,14 @@ function getValidSpecialCommands() {
 }
 
 module.exports = {
+  // Map boundary validation functions
+  getMapBoundaries,
+  isWithinMapBounds,
+  validateMovement,
+  mapExists,
+  validateCoordinates,
+  clampToMapBounds,
+
   // Location functions
   getLocationByCoords,
   getLocationById,

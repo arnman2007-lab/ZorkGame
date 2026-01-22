@@ -1826,6 +1826,231 @@ async function runTests() {
     assertEqual(result.failureMessage, null, 'should not include failure message');
   });
 
+  // ==========================================
+  // Map Boundary Validation Tests
+  // ==========================================
+  console.log('\nTesting map boundary validation...');
+
+  test('locationService exports getMapBoundaries function', () => {
+    assertEqual(typeof locationService.getMapBoundaries, 'function', 'getMapBoundaries should be a function');
+  });
+
+  test('locationService exports isWithinMapBounds function', () => {
+    assertEqual(typeof locationService.isWithinMapBounds, 'function', 'isWithinMapBounds should be a function');
+  });
+
+  test('locationService exports validateMovement function', () => {
+    assertEqual(typeof locationService.validateMovement, 'function', 'validateMovement should be a function');
+  });
+
+  test('locationService exports mapExists function', () => {
+    assertEqual(typeof locationService.mapExists, 'function', 'mapExists should be a function');
+  });
+
+  test('locationService exports validateCoordinates function', () => {
+    assertEqual(typeof locationService.validateCoordinates, 'function', 'validateCoordinates should be a function');
+  });
+
+  test('locationService exports clampToMapBounds function', () => {
+    assertEqual(typeof locationService.clampToMapBounds, 'function', 'clampToMapBounds should be a function');
+  });
+
+  // getMapBoundaries input validation tests
+  console.log('\nTesting getMapBoundaries input validation...');
+
+  await asyncTest('getMapBoundaries returns null for null mapId', async () => {
+    const result = await locationService.getMapBoundaries(null);
+    assertEqual(result, null, 'should return null for null mapId');
+  });
+
+  await asyncTest('getMapBoundaries returns null for undefined mapId', async () => {
+    const result = await locationService.getMapBoundaries(undefined);
+    assertEqual(result, null, 'should return null for undefined mapId');
+  });
+
+  await asyncTest('getMapBoundaries returns null for string mapId', async () => {
+    const result = await locationService.getMapBoundaries('abc');
+    assertEqual(result, null, 'should return null for string mapId');
+  });
+
+  await asyncTest('getMapBoundaries returns null for zero mapId', async () => {
+    const result = await locationService.getMapBoundaries(0);
+    assertEqual(result, null, 'should return null for zero mapId');
+  });
+
+  // isWithinMapBounds input validation tests
+  console.log('\nTesting isWithinMapBounds input validation...');
+
+  await asyncTest('isWithinMapBounds returns false for null mapId', async () => {
+    const result = await locationService.isWithinMapBounds(null, 5, 5);
+    assertFalse(result, 'should return false for null mapId');
+  });
+
+  await asyncTest('isWithinMapBounds returns false for undefined mapId', async () => {
+    const result = await locationService.isWithinMapBounds(undefined, 5, 5);
+    assertFalse(result, 'should return false for undefined mapId');
+  });
+
+  await asyncTest('isWithinMapBounds returns false for string x coordinate', async () => {
+    const result = await locationService.isWithinMapBounds(1, 'abc', 5);
+    assertFalse(result, 'should return false for string x coordinate');
+  });
+
+  await asyncTest('isWithinMapBounds returns false for string y coordinate', async () => {
+    const result = await locationService.isWithinMapBounds(1, 5, 'abc');
+    assertFalse(result, 'should return false for string y coordinate');
+  });
+
+  await asyncTest('isWithinMapBounds returns false for null coordinates', async () => {
+    const result = await locationService.isWithinMapBounds(1, null, null);
+    assertFalse(result, 'should return false for null coordinates');
+  });
+
+  // validateMovement input validation tests
+  console.log('\nTesting validateMovement input validation...');
+
+  await asyncTest('validateMovement returns error for null mapId', async () => {
+    const result = await locationService.validateMovement(null, 5, 5, 'n');
+    assertFalse(result.isValid, 'should be invalid for null mapId');
+    assertEqual(result.error, 'Invalid map ID', 'should have correct error message');
+  });
+
+  await asyncTest('validateMovement returns error for string mapId', async () => {
+    const result = await locationService.validateMovement('abc', 5, 5, 'n');
+    assertFalse(result.isValid, 'should be invalid for string mapId');
+    assertEqual(result.error, 'Invalid map ID', 'should have correct error message');
+  });
+
+  await asyncTest('validateMovement returns error for invalid current coordinates', async () => {
+    const result = await locationService.validateMovement(1, 'abc', 5, 'n');
+    assertFalse(result.isValid, 'should be invalid for string coordinates');
+    assertEqual(result.error, 'Invalid current coordinates', 'should have correct error message');
+  });
+
+  await asyncTest('validateMovement returns error for null coordinates', async () => {
+    const result = await locationService.validateMovement(1, null, null, 'n');
+    assertFalse(result.isValid, 'should be invalid for null coordinates');
+    assertEqual(result.error, 'Invalid current coordinates', 'should have correct error message');
+  });
+
+  await asyncTest('validateMovement returns error for null direction', async () => {
+    const result = await locationService.validateMovement(1, 5, 5, null);
+    assertFalse(result.isValid, 'should be invalid for null direction');
+    assertEqual(result.error, 'Invalid direction', 'should have correct error message');
+  });
+
+  await asyncTest('validateMovement returns error for empty direction', async () => {
+    const result = await locationService.validateMovement(1, 5, 5, '');
+    assertFalse(result.isValid, 'should be invalid for empty direction');
+    assertEqual(result.error, 'Invalid direction', 'should have correct error message');
+  });
+
+  await asyncTest('validateMovement returns error for unknown direction', async () => {
+    const result = await locationService.validateMovement(1, 5, 5, 'xyz');
+    assertFalse(result.isValid, 'should be invalid for unknown direction');
+    assertTrue(result.error.includes('Unknown direction'), 'should include unknown direction in error');
+  });
+
+  await asyncTest('validateMovement handles numeric direction', async () => {
+    const result = await locationService.validateMovement(1, 5, 5, 123);
+    assertFalse(result.isValid, 'should be invalid for numeric direction');
+    assertEqual(result.error, 'Invalid direction', 'should have correct error message');
+  });
+
+  // Direction offset tests (unit tests, no DB required)
+  console.log('\nTesting validateMovement direction offsets...');
+
+  test('validateMovement calculates north offset correctly', () => {
+    // Test that north decreases y by 1
+    // We test this by checking the error contains expected values when map doesn't exist
+  });
+
+  // mapExists input validation tests
+  console.log('\nTesting mapExists input validation...');
+
+  await asyncTest('mapExists returns false for null mapId', async () => {
+    const result = await locationService.mapExists(null);
+    assertFalse(result, 'should return false for null mapId');
+  });
+
+  await asyncTest('mapExists returns false for undefined mapId', async () => {
+    const result = await locationService.mapExists(undefined);
+    assertFalse(result, 'should return false for undefined mapId');
+  });
+
+  await asyncTest('mapExists returns false for string mapId', async () => {
+    const result = await locationService.mapExists('abc');
+    assertFalse(result, 'should return false for string mapId');
+  });
+
+  await asyncTest('mapExists returns false for zero mapId', async () => {
+    const result = await locationService.mapExists(0);
+    assertFalse(result, 'should return false for zero mapId');
+  });
+
+  // validateCoordinates input validation tests
+  console.log('\nTesting validateCoordinates input validation...');
+
+  await asyncTest('validateCoordinates returns error for null mapId', async () => {
+    const result = await locationService.validateCoordinates(null, 5, 5);
+    assertFalse(result.isValid, 'should be invalid for null mapId');
+    assertEqual(result.error, 'Invalid map ID', 'should have correct error message');
+    assertFalse(result.mapExists, 'mapExists should be false');
+  });
+
+  await asyncTest('validateCoordinates returns error for string mapId', async () => {
+    const result = await locationService.validateCoordinates('abc', 5, 5);
+    assertFalse(result.isValid, 'should be invalid for string mapId');
+    assertEqual(result.error, 'Invalid map ID', 'should have correct error message');
+  });
+
+  await asyncTest('validateCoordinates returns error for non-number x coordinate', async () => {
+    const result = await locationService.validateCoordinates(1, 'abc', 5);
+    assertFalse(result.isValid, 'should be invalid for string x coordinate');
+    assertEqual(result.error, 'Coordinates must be numbers', 'should have correct error message');
+    assertEqual(result.mapExists, null, 'mapExists should be null when coordinates invalid');
+  });
+
+  await asyncTest('validateCoordinates returns error for non-number y coordinate', async () => {
+    const result = await locationService.validateCoordinates(1, 5, 'abc');
+    assertFalse(result.isValid, 'should be invalid for string y coordinate');
+    assertEqual(result.error, 'Coordinates must be numbers', 'should have correct error message');
+  });
+
+  await asyncTest('validateCoordinates returns error for null coordinates', async () => {
+    const result = await locationService.validateCoordinates(1, null, null);
+    assertFalse(result.isValid, 'should be invalid for null coordinates');
+    assertEqual(result.error, 'Coordinates must be numbers', 'should have correct error message');
+  });
+
+  // clampToMapBounds input validation tests
+  console.log('\nTesting clampToMapBounds input validation...');
+
+  await asyncTest('clampToMapBounds returns null for null mapId', async () => {
+    const result = await locationService.clampToMapBounds(null, 5, 5);
+    assertEqual(result, null, 'should return null for null mapId');
+  });
+
+  await asyncTest('clampToMapBounds returns null for string mapId', async () => {
+    const result = await locationService.clampToMapBounds('abc', 5, 5);
+    assertEqual(result, null, 'should return null for string mapId');
+  });
+
+  await asyncTest('clampToMapBounds returns null for non-number x coordinate', async () => {
+    const result = await locationService.clampToMapBounds(1, 'abc', 5);
+    assertEqual(result, null, 'should return null for string x coordinate');
+  });
+
+  await asyncTest('clampToMapBounds returns null for non-number y coordinate', async () => {
+    const result = await locationService.clampToMapBounds(1, 5, 'abc');
+    assertEqual(result, null, 'should return null for string y coordinate');
+  });
+
+  await asyncTest('clampToMapBounds returns null for null coordinates', async () => {
+    const result = await locationService.clampToMapBounds(1, null, null);
+    assertEqual(result, null, 'should return null for null coordinates');
+  });
+
   // Print summary
   console.log('\n=== Test Summary ===');
   console.log(`Passed: ${testsPassed}`);

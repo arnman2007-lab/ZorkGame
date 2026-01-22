@@ -1150,3 +1150,35 @@
   - UNIQUE constraint on (location_id, command, keyword) prevents duplicate command+keyword combinations per location
   - Command matching is case-insensitive and trims whitespace
 ---
+
+## Iteration 44 - Create map boundary validation
+- What was implemented:
+  - Added map boundary validation functions to server/services/locationService.js
+  - Core functions: getMapBoundaries, isWithinMapBounds, validateMovement, mapExists, validateCoordinates, clampToMapBounds
+  - getMapBoundaries(mapId) - returns map dimensions and min/max coordinate bounds
+  - isWithinMapBounds(mapId, x, y) - checks if coordinates are within map boundaries
+  - validateMovement(mapId, currentX, currentY, direction) - validates proposed movement, calculates new coordinates
+  - mapExists(mapId) - checks if a map exists in the database
+  - validateCoordinates(mapId, x, y) - detailed validation with specific error messages for out-of-bounds
+  - clampToMapBounds(mapId, x, y) - clamps coordinates to valid range (useful for edge cases)
+  - Added 38 new tests for map boundary validation (276 total in locationService.test.js)
+
+- Files changed:
+  - server/services/locationService.js (added 6 map boundary validation functions)
+  - tests/locationService.test.js (added 38 tests for map boundary validation)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Map boundary validation functions are part of locationService.js
+  - Key functions:
+    - getMapBoundaries(mapId) - returns { mapId, name, width, height, minX, maxX, minY, maxY }
+    - isWithinMapBounds(mapId, x, y) - simple boolean check
+    - validateMovement(mapId, currentX, currentY, direction) - returns { isValid, newX, newY, error }
+    - mapExists(mapId) - simple existence check
+    - validateCoordinates(mapId, x, y) - returns { isValid, mapExists, bounds, errors }
+    - clampToMapBounds(mapId, x, y) - returns { x, y, wasClamped, originalX, originalY }
+  - Direction offsets in validateMovement: n(-y), s(+y), e(+x), w(-x), diagonals combine
+  - up/down directions don't change x/y coordinates (used for vertical movement like ladders)
+  - Maps use 0-indexed coordinates: valid range is [0, width-1] x [0, height-1]
+  - All functions handle invalid input gracefully (return null/false/error objects)
+---
