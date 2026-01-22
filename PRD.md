@@ -66,7 +66,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 3: Core Game Engine
 
 ### Map & Location System
-- [ ] Create map generator utility for grid-based maps
+- [x] Create map generator utility for grid-based maps
 - [ ] Create location lookup service (by map_id + coordinates)
 - [ ] Add location exit resolver (get available directions from location)
 - [ ] Create portal connection system (link two locations)
