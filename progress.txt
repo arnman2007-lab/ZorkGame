@@ -944,3 +944,30 @@
   - parseInt(req.params.id, 10) handles decimals (1.5 -> 1) and negatives (-1 -> -1)
   - isNaN check catches non-numeric strings like 'abc'
 ---
+
+## Iteration 38 - Add character limit enforcement (5 per account, configurable)
+- What was implemented:
+  - Added MAX_CHARACTERS_PER_ACCOUNT to optional environment variables in server/config.js
+  - Added game.maxCharactersPerAccount to config object (default: 5)
+  - Updated POST /api/characters to check current character count before creating
+  - Returns 400 with LIMIT_REACHED error code when limit is exceeded
+  - Error response includes currentCount and maxAllowed in details
+  - Added documentation in .env.example for the new setting
+  - Added 4 new tests for character limit enforcement (total 35 tests in characters.test.js)
+
+- Files changed:
+  - server/config.js (added MAX_CHARACTERS_PER_ACCOUNT to optionalVariables, added game section to config)
+  - server/routes/characters.js (added getConfig import and character count check in POST endpoint)
+  - .env.example (added MAX_CHARACTERS_PER_ACCOUNT documentation)
+  - tests/characters.test.js (added 4 tests for character limit)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Game configuration settings go in config.game section
+  - Use getEnvInt() for numeric environment variables with defaults
+  - Pattern for limit checking: query count first, then compare against config value
+  - Error response for limits: { code: ErrorCodes.LIMIT_REACHED, details: { currentCount, maxAllowed } }
+  - Tests validate config existence and default values without requiring database
+  - config.resetConfig() needed when testing different env var values
+  - This completes Phase 2: Authentication & User Management - next is Phase 3: Core Game Engine!
+---

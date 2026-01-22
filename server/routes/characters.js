@@ -9,6 +9,7 @@ const { ErrorCodes } = require('../utils/responseFormatter');
 const { authenticate } = require('../middleware/authMiddleware');
 const { checkProfanity } = require('../utils/profanityFilter');
 const statRerollService = require('../services/statRerollService');
+const { getConfig } = require('../config');
 
 const router = express.Router();
 
@@ -145,6 +146,27 @@ router.post('/', authenticate, async (req, res, next) => {
     const trimmedName = name.trim();
     const trimmedRace = race.trim();
     const trimmedClass = characterClass.trim();
+
+    // Check character limit for this account
+    const config = getConfig();
+    const maxCharacters = config.game.maxCharactersPerAccount;
+
+    const characterCountResult = await db.queryOne(
+      'SELECT COUNT(*) as count FROM characters WHERE user_id = ?',
+      [userId]
+    );
+
+    const currentCharacterCount = characterCountResult ? characterCountResult.count : 0;
+
+    if (currentCharacterCount >= maxCharacters) {
+      return res.error(`Character limit reached. Maximum ${maxCharacters} characters per account.`, {
+        code: ErrorCodes.LIMIT_REACHED,
+        details: {
+          currentCount: currentCharacterCount,
+          maxAllowed: maxCharacters
+        }
+      }, 400);
+    }
 
     // Check if character name already exists (globally unique)
     const existingCharacter = await db.queryOne(

@@ -20,7 +20,8 @@ const requiredVariables = [
 const optionalVariables = {
   DB_PASSWORD: '',
   PORT: '3000',
-  NODE_ENV: 'development'
+  NODE_ENV: 'development',
+  MAX_CHARACTERS_PER_ACCOUNT: '5'
 };
 
 /**
@@ -138,6 +139,11 @@ function loadConfig(options = {}) {
     // Feature flags
     features: {
       debug: getEnvBool('DEBUG', false)
+    },
+
+    // Game configuration
+    game: {
+      maxCharactersPerAccount: getEnvInt('MAX_CHARACTERS_PER_ACCOUNT', 5)
     }
   };
 }
