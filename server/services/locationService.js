@@ -1185,6 +1185,634 @@ function canUsePortal(portal, character) {
   };
 }
 
+// ==========================================
+// Special Connection Functions
+// ==========================================
+
+/**
+ * Valid commands for special connections
+ */
+const VALID_COMMANDS = [
+  'enter', 'exit', 'climb', 'descend', 'crawl', 'jump', 'swim',
+  'open', 'push', 'pull', 'turn', 'use', 'go', 'walk', 'pass'
+];
+
+/**
+ * Parse special connection data from database format to application format
+ * @param {Object} connection - Raw connection data from database
+ * @returns {Object} Parsed connection object
+ */
+function parseSpecialConnectionData(connection) {
+  return {
+    id: connection.id,
+    locationId: connection.location_id,
+    targetLocationId: connection.target_location_id,
+    command: connection.command,
+    keyword: connection.keyword,
+    displayName: connection.display_name,
+    description: connection.description,
+    isHidden: Boolean(connection.is_hidden),
+    isOneWay: Boolean(connection.is_one_way),
+    requiresItemId: connection.requires_item_id,
+    requiresSkill: connection.requires_skill,
+    requiresSkillLevel: connection.requires_skill_level,
+    requiresQuestId: connection.requires_quest_id,
+    successMessage: connection.success_message,
+    failureMessage: connection.failure_message,
+    createdAt: connection.created_at
+  };
+}
+
+/**
+ * Create a special connection between two locations
+ * @param {Object} connectionData - Connection creation data
+ * @param {number} connectionData.locationId - Source location ID
+ * @param {number} connectionData.targetLocationId - Target location ID
+ * @param {string} connectionData.command - Command trigger (e.g., "enter", "climb")
+ * @param {string} connectionData.keyword - Keyword/object (e.g., "cave", "ladder")
+ * @param {string} connectionData.displayName - How exit is shown to player
+ * @param {Object} [options] - Additional options
+ * @param {string} [options.description] - Description when using the connection
+ * @param {boolean} [options.isHidden=false] - Hidden connections require discovery
+ * @param {boolean} [options.isOneWay=true] - One-way connection (default)
+ * @param {number} [options.requiresItemId] - Item required to use
+ * @param {string} [options.requiresSkill] - Skill required
+ * @param {number} [options.requiresSkillLevel] - Minimum skill level
+ * @param {number} [options.requiresQuestId] - Quest that must be completed
+ * @param {string} [options.successMessage] - Message on successful use
+ * @param {string} [options.failureMessage] - Message when requirements not met
+ * @returns {Promise<Object|null>} Created connection or null on failure
+ */
+async function createSpecialConnection(connectionData, options = {}) {
+  if (!connectionData || typeof connectionData !== 'object') {
+    return null;
+  }
+
+  const { locationId, targetLocationId, command, keyword, displayName } = connectionData;
+
+  if (!locationId || typeof locationId !== 'number') {
+    return null;
+  }
+
+  if (!targetLocationId || typeof targetLocationId !== 'number') {
+    return null;
+  }
+
+  if (locationId === targetLocationId) {
+    return null; // Cannot create connection to same location
+  }
+
+  if (!command || typeof command !== 'string' || command.trim().length === 0) {
+    return null;
+  }
+
+  if (!keyword || typeof keyword !== 'string' || keyword.trim().length === 0) {
+    return null;
+  }
+
+  if (!displayName || typeof displayName !== 'string' || displayName.trim().length === 0) {
+    return null;
+  }
+
+  const normalizedCommand = command.toLowerCase().trim();
+  const normalizedKeyword = keyword.toLowerCase().trim();
+
+  const isHidden = options.isHidden !== undefined ? options.isHidden : false;
+  const isOneWay = options.isOneWay !== undefined ? options.isOneWay : true;
+
+  const result = await db.query(
+    `INSERT INTO special_connections
+     (location_id, target_location_id, command, keyword, display_name, description,
+      is_hidden, is_one_way, requires_item_id, requires_skill, requires_skill_level,
+      requires_quest_id, success_message, failure_message)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      locationId,
+      targetLocationId,
+      normalizedCommand,
+      normalizedKeyword,
+      displayName.trim(),
+      options.description || null,
+      isHidden,
+      isOneWay,
+      options.requiresItemId || null,
+      options.requiresSkill || null,
+      options.requiresSkillLevel || null,
+      options.requiresQuestId || null,
+      options.successMessage || null,
+      options.failureMessage || null
+    ]
+  );
+
+  if (!result.insertId) {
+    return null;
+  }
+
+  return getSpecialConnectionById(result.insertId);
+}
+
+/**
+ * Create a bidirectional special connection between two locations
+ * @param {Object} connectionData - Connection data for forward direction
+ * @param {Object} [reverseOptions] - Options for reverse connection
+ * @param {string} [reverseOptions.command] - Command for reverse (defaults to "exit")
+ * @param {string} [reverseOptions.keyword] - Keyword for reverse (defaults to same keyword)
+ * @param {string} [reverseOptions.displayName] - Display name for reverse
+ * @returns {Promise<Object|null>} Object with both connections or null on failure
+ */
+async function createBidirectionalSpecialConnection(connectionData, reverseOptions = {}) {
+  // Create forward connection (with isOneWay = false for reference)
+  const forwardConnection = await createSpecialConnection(connectionData, {
+    ...connectionData,
+    isOneWay: false
+  });
+
+  if (!forwardConnection) {
+    return null;
+  }
+
+  // Create reverse connection
+  const reverseCommand = reverseOptions.command || 'exit';
+  const reverseKeyword = reverseOptions.keyword || connectionData.keyword;
+  const reverseDisplayName = reverseOptions.displayName || `Exit ${connectionData.keyword}`;
+
+  const reverseConnectionData = {
+    locationId: connectionData.targetLocationId,
+    targetLocationId: connectionData.locationId,
+    command: reverseCommand,
+    keyword: reverseKeyword,
+    displayName: reverseDisplayName
+  };
+
+  const reverseConnection = await createSpecialConnection(reverseConnectionData, {
+    description: reverseOptions.description,
+    isHidden: reverseOptions.isHidden !== undefined ? reverseOptions.isHidden : false,
+    isOneWay: false,
+    requiresItemId: reverseOptions.requiresItemId,
+    requiresSkill: reverseOptions.requiresSkill,
+    requiresSkillLevel: reverseOptions.requiresSkillLevel,
+    requiresQuestId: reverseOptions.requiresQuestId,
+    successMessage: reverseOptions.successMessage,
+    failureMessage: reverseOptions.failureMessage
+  });
+
+  if (!reverseConnection) {
+    // Clean up forward connection if reverse fails
+    await deleteSpecialConnection(forwardConnection.id);
+    return null;
+  }
+
+  return {
+    forward: forwardConnection,
+    reverse: reverseConnection
+  };
+}
+
+/**
+ * Get a special connection by its ID
+ * @param {number} connectionId - ID of the connection
+ * @returns {Promise<Object|null>} Connection object with location info or null
+ */
+async function getSpecialConnectionById(connectionId) {
+  if (!connectionId || typeof connectionId !== 'number') {
+    return null;
+  }
+
+  const connection = await db.queryOne(
+    `SELECT sc.*,
+            l1.title as source_title, l1.map_id as source_map_id, l1.x_coord as source_x, l1.y_coord as source_y,
+            l2.title as target_title, l2.map_id as target_map_id, l2.x_coord as target_x, l2.y_coord as target_y
+     FROM special_connections sc
+     JOIN locations l1 ON sc.location_id = l1.id
+     JOIN locations l2 ON sc.target_location_id = l2.id
+     WHERE sc.id = ?`,
+    [connectionId]
+  );
+
+  if (!connection) {
+    return null;
+  }
+
+  return {
+    ...parseSpecialConnectionData(connection),
+    source: {
+      id: connection.location_id,
+      title: connection.source_title,
+      mapId: connection.source_map_id,
+      x: connection.source_x,
+      y: connection.source_y
+    },
+    target: {
+      id: connection.target_location_id,
+      title: connection.target_title,
+      mapId: connection.target_map_id,
+      x: connection.target_x,
+      y: connection.target_y
+    }
+  };
+}
+
+/**
+ * Get all special connections from a location
+ * @param {number} locationId - ID of the location
+ * @param {Object} [options] - Filter options
+ * @param {boolean} [options.includeHidden=false] - Include hidden connections
+ * @returns {Promise<Array>} Array of connection objects
+ */
+async function getSpecialConnectionsFromLocation(locationId, options = {}) {
+  if (!locationId || typeof locationId !== 'number') {
+    return [];
+  }
+
+  const includeHidden = options.includeHidden || false;
+
+  let whereClause = 'sc.location_id = ?';
+  const params = [locationId];
+
+  if (!includeHidden) {
+    whereClause += ' AND sc.is_hidden = FALSE';
+  }
+
+  const connections = await db.query(
+    `SELECT sc.*,
+            l.title as target_title, l.map_id as target_map_id, l.x_coord as target_x, l.y_coord as target_y
+     FROM special_connections sc
+     JOIN locations l ON sc.target_location_id = l.id
+     WHERE ${whereClause}
+     ORDER BY sc.command, sc.keyword`,
+    params
+  );
+
+  return connections.map(connection => ({
+    ...parseSpecialConnectionData(connection),
+    target: {
+      id: connection.target_location_id,
+      title: connection.target_title,
+      mapId: connection.target_map_id,
+      x: connection.target_x,
+      y: connection.target_y
+    }
+  }));
+}
+
+/**
+ * Get a special connection by command and keyword at a location
+ * @param {number} locationId - ID of the location
+ * @param {string} command - Command (e.g., "enter")
+ * @param {string} keyword - Keyword (e.g., "cave")
+ * @returns {Promise<Object|null>} Connection object or null if not found
+ */
+async function getSpecialConnectionByCommand(locationId, command, keyword) {
+  if (!locationId || typeof locationId !== 'number') {
+    return null;
+  }
+
+  if (!command || typeof command !== 'string') {
+    return null;
+  }
+
+  if (!keyword || typeof keyword !== 'string') {
+    return null;
+  }
+
+  const normalizedCommand = command.toLowerCase().trim();
+  const normalizedKeyword = keyword.toLowerCase().trim();
+
+  const connection = await db.queryOne(
+    `SELECT sc.*,
+            l.title as target_title, l.map_id as target_map_id, l.x_coord as target_x, l.y_coord as target_y
+     FROM special_connections sc
+     JOIN locations l ON sc.target_location_id = l.id
+     WHERE sc.location_id = ? AND sc.command = ? AND sc.keyword = ?`,
+    [locationId, normalizedCommand, normalizedKeyword]
+  );
+
+  if (!connection) {
+    return null;
+  }
+
+  return {
+    ...parseSpecialConnectionData(connection),
+    target: {
+      id: connection.target_location_id,
+      title: connection.target_title,
+      mapId: connection.target_map_id,
+      x: connection.target_x,
+      y: connection.target_y
+    }
+  };
+}
+
+/**
+ * Find special connections matching a partial command input
+ * @param {number} locationId - ID of the location
+ * @param {string} input - Player input (e.g., "enter cave", "climb")
+ * @param {Object} [options] - Filter options
+ * @param {boolean} [options.includeHidden=false] - Include hidden connections
+ * @returns {Promise<Array>} Array of matching connection objects
+ */
+async function findSpecialConnectionsByInput(locationId, input, options = {}) {
+  if (!locationId || typeof locationId !== 'number') {
+    return [];
+  }
+
+  if (!input || typeof input !== 'string') {
+    return [];
+  }
+
+  const includeHidden = options.includeHidden || false;
+  const normalizedInput = input.toLowerCase().trim();
+  const parts = normalizedInput.split(/\s+/);
+
+  if (parts.length === 0) {
+    return [];
+  }
+
+  const command = parts[0];
+  const keyword = parts.slice(1).join(' ') || null;
+
+  let whereClause = 'sc.location_id = ? AND sc.command = ?';
+  const params = [locationId, command];
+
+  if (keyword) {
+    // If keyword provided, match exactly or as prefix
+    whereClause += ' AND (sc.keyword = ? OR sc.keyword LIKE ?)';
+    params.push(keyword, `${keyword}%`);
+  }
+
+  if (!includeHidden) {
+    whereClause += ' AND sc.is_hidden = FALSE';
+  }
+
+  const connections = await db.query(
+    `SELECT sc.*,
+            l.title as target_title, l.map_id as target_map_id, l.x_coord as target_x, l.y_coord as target_y
+     FROM special_connections sc
+     JOIN locations l ON sc.target_location_id = l.id
+     WHERE ${whereClause}
+     ORDER BY sc.keyword`,
+    params
+  );
+
+  return connections.map(connection => ({
+    ...parseSpecialConnectionData(connection),
+    target: {
+      id: connection.target_location_id,
+      title: connection.target_title,
+      mapId: connection.target_map_id,
+      x: connection.target_x,
+      y: connection.target_y
+    }
+  }));
+}
+
+/**
+ * Check if a special connection exists at a location
+ * @param {number} locationId - ID of the location
+ * @param {string} command - Command
+ * @param {string} keyword - Keyword
+ * @returns {Promise<boolean>} True if connection exists
+ */
+async function specialConnectionExists(locationId, command, keyword) {
+  if (!locationId || typeof locationId !== 'number') {
+    return false;
+  }
+
+  if (!command || typeof command !== 'string') {
+    return false;
+  }
+
+  if (!keyword || typeof keyword !== 'string') {
+    return false;
+  }
+
+  const normalizedCommand = command.toLowerCase().trim();
+  const normalizedKeyword = keyword.toLowerCase().trim();
+
+  const result = await db.queryOne(
+    `SELECT 1 FROM special_connections
+     WHERE location_id = ? AND command = ? AND keyword = ?`,
+    [locationId, normalizedCommand, normalizedKeyword]
+  );
+
+  return result !== null;
+}
+
+/**
+ * Update a special connection
+ * @param {number} connectionId - ID of the connection
+ * @param {Object} updates - Fields to update
+ * @returns {Promise<Object|null>} Updated connection or null
+ */
+async function updateSpecialConnection(connectionId, updates) {
+  if (!connectionId || typeof connectionId !== 'number') {
+    return null;
+  }
+
+  if (!updates || typeof updates !== 'object') {
+    return null;
+  }
+
+  const fields = [];
+  const values = [];
+
+  if (updates.displayName !== undefined) {
+    fields.push('display_name = ?');
+    values.push(updates.displayName);
+  }
+
+  if (updates.description !== undefined) {
+    fields.push('description = ?');
+    values.push(updates.description);
+  }
+
+  if (updates.isHidden !== undefined) {
+    fields.push('is_hidden = ?');
+    values.push(updates.isHidden);
+  }
+
+  if (updates.requiresItemId !== undefined) {
+    fields.push('requires_item_id = ?');
+    values.push(updates.requiresItemId);
+  }
+
+  if (updates.requiresSkill !== undefined) {
+    fields.push('requires_skill = ?');
+    values.push(updates.requiresSkill);
+  }
+
+  if (updates.requiresSkillLevel !== undefined) {
+    fields.push('requires_skill_level = ?');
+    values.push(updates.requiresSkillLevel);
+  }
+
+  if (updates.requiresQuestId !== undefined) {
+    fields.push('requires_quest_id = ?');
+    values.push(updates.requiresQuestId);
+  }
+
+  if (updates.successMessage !== undefined) {
+    fields.push('success_message = ?');
+    values.push(updates.successMessage);
+  }
+
+  if (updates.failureMessage !== undefined) {
+    fields.push('failure_message = ?');
+    values.push(updates.failureMessage);
+  }
+
+  if (fields.length === 0) {
+    return getSpecialConnectionById(connectionId);
+  }
+
+  values.push(connectionId);
+
+  await db.query(
+    `UPDATE special_connections SET ${fields.join(', ')} WHERE id = ?`,
+    values
+  );
+
+  return getSpecialConnectionById(connectionId);
+}
+
+/**
+ * Delete a special connection
+ * @param {number} connectionId - ID of the connection to delete
+ * @returns {Promise<boolean>} True if connection was deleted
+ */
+async function deleteSpecialConnection(connectionId) {
+  if (!connectionId || typeof connectionId !== 'number') {
+    return false;
+  }
+
+  const result = await db.query(
+    `DELETE FROM special_connections WHERE id = ?`,
+    [connectionId]
+  );
+
+  return result.affectedRows > 0;
+}
+
+/**
+ * Get special connections leading TO a location
+ * @param {number} targetLocationId - ID of the target location
+ * @returns {Promise<Array>} Array of connections leading to this location
+ */
+async function getSpecialConnectionsToLocation(targetLocationId) {
+  if (!targetLocationId || typeof targetLocationId !== 'number') {
+    return [];
+  }
+
+  const connections = await db.query(
+    `SELECT sc.*,
+            l.title as source_title, l.map_id as source_map_id, l.x_coord as source_x, l.y_coord as source_y
+     FROM special_connections sc
+     JOIN locations l ON sc.location_id = l.id
+     WHERE sc.target_location_id = ?
+     ORDER BY sc.command, sc.keyword`,
+    [targetLocationId]
+  );
+
+  return connections.map(connection => ({
+    ...parseSpecialConnectionData(connection),
+    source: {
+      id: connection.location_id,
+      title: connection.source_title,
+      mapId: connection.source_map_id,
+      x: connection.source_x,
+      y: connection.source_y
+    }
+  }));
+}
+
+/**
+ * Reveal a hidden special connection (mark as not hidden)
+ * @param {number} connectionId - ID of the connection
+ * @returns {Promise<Object|null>} Updated connection or null
+ */
+async function revealSpecialConnection(connectionId) {
+  return updateSpecialConnection(connectionId, { isHidden: false });
+}
+
+/**
+ * Hide a special connection
+ * @param {number} connectionId - ID of the connection
+ * @returns {Promise<Object|null>} Updated connection or null
+ */
+async function hideSpecialConnection(connectionId) {
+  return updateSpecialConnection(connectionId, { isHidden: true });
+}
+
+/**
+ * Check if a character can use a special connection
+ * @param {Object} connection - Connection object
+ * @param {Object} character - Character object with skills, inventory, completedQuests
+ * @returns {Object} Result with canUse boolean, reasons array, and optional failureMessage
+ */
+function canUseSpecialConnection(connection, character) {
+  if (!connection || !character) {
+    return { canUse: false, reasons: ['Invalid connection or character'] };
+  }
+
+  const reasons = [];
+
+  // Check item requirement
+  if (connection.requiresItemId) {
+    const hasItem = character.inventory &&
+      character.inventory.some(item => item.itemId === connection.requiresItemId);
+    if (!hasItem) {
+      reasons.push('Missing required item');
+    }
+  }
+
+  // Check skill requirement
+  if (connection.requiresSkill) {
+    const skill = character.skills &&
+      character.skills.find(s => s.name.toLowerCase() === connection.requiresSkill.toLowerCase());
+
+    if (!skill) {
+      reasons.push(`Requires ${connection.requiresSkill} skill`);
+    } else if (connection.requiresSkillLevel && skill.level < connection.requiresSkillLevel) {
+      reasons.push(`Requires ${connection.requiresSkill} level ${connection.requiresSkillLevel}`);
+    }
+  }
+
+  // Check quest requirement
+  if (connection.requiresQuestId) {
+    const hasCompletedQuest = character.completedQuests &&
+      character.completedQuests.includes(connection.requiresQuestId);
+    if (!hasCompletedQuest) {
+      reasons.push('Required quest not completed');
+    }
+  }
+
+  return {
+    canUse: reasons.length === 0,
+    reasons,
+    failureMessage: reasons.length > 0 ? connection.failureMessage : null
+  };
+}
+
+/**
+ * Check if a command is a valid special connection command
+ * @param {string} command - Command to validate
+ * @returns {boolean} True if valid command
+ */
+function isValidSpecialCommand(command) {
+  if (!command || typeof command !== 'string') {
+    return false;
+  }
+  return VALID_COMMANDS.includes(command.toLowerCase().trim());
+}
+
+/**
+ * Get all valid special connection commands
+ * @returns {Array} Array of valid command strings
+ */
+function getValidSpecialCommands() {
+  return [...VALID_COMMANDS];
+}
+
 module.exports = {
   // Location functions
   getLocationByCoords,
@@ -1230,8 +1858,27 @@ module.exports = {
   canUsePortal,
   parsePortalData,
 
+  // Special connection functions
+  createSpecialConnection,
+  createBidirectionalSpecialConnection,
+  getSpecialConnectionById,
+  getSpecialConnectionsFromLocation,
+  getSpecialConnectionByCommand,
+  findSpecialConnectionsByInput,
+  specialConnectionExists,
+  updateSpecialConnection,
+  deleteSpecialConnection,
+  getSpecialConnectionsToLocation,
+  revealSpecialConnection,
+  hideSpecialConnection,
+  canUseSpecialConnection,
+  isValidSpecialCommand,
+  getValidSpecialCommands,
+  parseSpecialConnectionData,
+
   // Constants
   VALID_DIRECTIONS,
   DIRECTION_NAMES,
-  OPPOSITE_DIRECTIONS
+  OPPOSITE_DIRECTIONS,
+  VALID_COMMANDS
 };

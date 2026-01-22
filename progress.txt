@@ -1079,3 +1079,74 @@
   - Exit ordering uses MySQL FIELD() for consistent compass order
   - requiresKey field stores item ID needed to use the exit (null if no key required)
 ---
+
+## Iteration 42 - Create portal connection system (link two locations)
+- What was implemented:
+  - Created SQL migration file: database/migrations/019_create_portals_table.sql
+  - Table includes: id, name, description, location1_id, location2_id, is_active, requires_item_id, requires_level, requires_quest_id
+  - Added foreign key constraints to locations, items, and quests tables
+  - Added portal functions to server/services/locationService.js
+  - Portal functions: createPortal, getPortalById, getPortalsAtLocation, getPortalDestination, portalExistsBetween, getAllPortals, updatePortal, deletePortal, activatePortal, deactivatePortal, canUsePortal
+  - canUsePortal validates level, item, and quest requirements before allowing use
+  - Added 59 new tests for portal functionality (162 total in locationService.test.js)
+
+- Files changed:
+  - database/migrations/019_create_portals_table.sql (new)
+  - server/services/locationService.js (updated with portal functions)
+  - tests/locationService.test.js (added 59 portal tests, now 162 total)
+  - tests/schema.test.js (added portal table validation)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Portals are different from exits - they link two locations bidirectionally without compass directions
+  - Portals can connect locations on different maps (cross-map travel)
+  - Portal functions are part of locationService.js (same module as exits and locations)
+  - Key portal functions:
+    - createPortal({ name, description, location1Id, location2Id }, options) - create a portal
+    - getPortalById(portalId) - get portal with location info
+    - getPortalsAtLocation(locationId, { activeOnly }) - get all portals at a location
+    - getPortalDestination(portalId, currentLocationId) - get destination from current location
+    - portalExistsBetween(location1Id, location2Id) - check if portal exists
+    - canUsePortal(portal, character) - validates requirements, returns { canUse, reasons }
+  - Portals have three optional requirements: requiresItemId, requiresLevel, requiresQuestId
+  - Portals can be activated/deactivated without deleting them
+  - UNIQUE constraint on (location1_id, location2_id) prevents duplicate portals
+  - Foreign keys use ON DELETE SET NULL for items/quests (preserve portal if item/quest deleted)
+  - parsePortalData converts DB format to app format (snake_case to camelCase)
+---
+
+## Iteration 43 - Add special connection system (non-standard exits between locations)
+- What was implemented:
+  - Created SQL migration file: database/migrations/020_create_special_connections_table.sql
+  - Table includes: id, location_id, target_location_id, command, keyword, display_name, description, is_hidden, is_one_way, requires_item_id, requires_skill, requires_skill_level, requires_quest_id, success_message, failure_message
+  - Added special connection functions to server/services/locationService.js
+  - Functions: createSpecialConnection, createBidirectionalSpecialConnection, getSpecialConnectionById, getSpecialConnectionsFromLocation, getSpecialConnectionByCommand, findSpecialConnectionsByInput, specialConnectionExists, updateSpecialConnection, deleteSpecialConnection, getSpecialConnectionsToLocation, revealSpecialConnection, hideSpecialConnection, canUseSpecialConnection, isValidSpecialCommand, getValidSpecialCommands, parseSpecialConnectionData
+  - Added VALID_COMMANDS constant with common commands: enter, exit, climb, descend, crawl, jump, swim, open, push, pull, turn, use, go, walk, pass
+  - Created comprehensive tests in tests/locationService.test.js (76 new special connection tests)
+  - Created schema tests in tests/schema.test.js for migration validation
+
+- Files changed:
+  - database/migrations/020_create_special_connections_table.sql (new)
+  - server/services/locationService.js (updated with special connection functions)
+  - tests/locationService.test.js (added 76 tests for special connections, now 238 total)
+  - tests/schema.test.js (added migration validation tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Special connections are different from regular exits and portals:
+    - Regular exits: use compass directions (n, s, e, w, etc.), one-way or bidirectional
+    - Portals: bidirectional named connections, often cross-map
+    - Special connections: command+keyword based (e.g., "enter cave", "climb ladder"), support hidden/discovery, skill requirements
+  - Special connection functions are part of locationService.js (same module as exits and portals)
+  - Key special connection functions:
+    - createSpecialConnection({ locationId, targetLocationId, command, keyword, displayName }, options) - create connection
+    - getSpecialConnectionsFromLocation(locationId, { includeHidden }) - get all connections at location
+    - getSpecialConnectionByCommand(locationId, command, keyword) - get specific connection
+    - findSpecialConnectionsByInput(locationId, "enter cave") - parse player input to find matches
+    - canUseSpecialConnection(connection, character) - validates requirements, returns { canUse, reasons, failureMessage }
+  - Special connections support skill-based requirements (requiresSkill + requiresSkillLevel) in addition to item/quest requirements
+  - Hidden connections (is_hidden = true) require discovery before being shown to player
+  - is_one_way defaults to true (unlike bidirectional regular exits and portals)
+  - UNIQUE constraint on (location_id, command, keyword) prevents duplicate command+keyword combinations per location
+  - Command matching is case-insensitive and trims whitespace
+---

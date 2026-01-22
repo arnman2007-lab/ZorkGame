@@ -1178,6 +1178,654 @@ async function runTests() {
     assertEqual(result.reasons.length, 0, 'should have no reasons');
   });
 
+  // ==========================================
+  // Special Connection Tests
+  // ==========================================
+  console.log('\nTesting special connection module exports...');
+
+  test('locationService exports createSpecialConnection function', () => {
+    assertEqual(typeof locationService.createSpecialConnection, 'function', 'createSpecialConnection should be a function');
+  });
+
+  test('locationService exports createBidirectionalSpecialConnection function', () => {
+    assertEqual(typeof locationService.createBidirectionalSpecialConnection, 'function', 'createBidirectionalSpecialConnection should be a function');
+  });
+
+  test('locationService exports getSpecialConnectionById function', () => {
+    assertEqual(typeof locationService.getSpecialConnectionById, 'function', 'getSpecialConnectionById should be a function');
+  });
+
+  test('locationService exports getSpecialConnectionsFromLocation function', () => {
+    assertEqual(typeof locationService.getSpecialConnectionsFromLocation, 'function', 'getSpecialConnectionsFromLocation should be a function');
+  });
+
+  test('locationService exports getSpecialConnectionByCommand function', () => {
+    assertEqual(typeof locationService.getSpecialConnectionByCommand, 'function', 'getSpecialConnectionByCommand should be a function');
+  });
+
+  test('locationService exports findSpecialConnectionsByInput function', () => {
+    assertEqual(typeof locationService.findSpecialConnectionsByInput, 'function', 'findSpecialConnectionsByInput should be a function');
+  });
+
+  test('locationService exports specialConnectionExists function', () => {
+    assertEqual(typeof locationService.specialConnectionExists, 'function', 'specialConnectionExists should be a function');
+  });
+
+  test('locationService exports updateSpecialConnection function', () => {
+    assertEqual(typeof locationService.updateSpecialConnection, 'function', 'updateSpecialConnection should be a function');
+  });
+
+  test('locationService exports deleteSpecialConnection function', () => {
+    assertEqual(typeof locationService.deleteSpecialConnection, 'function', 'deleteSpecialConnection should be a function');
+  });
+
+  test('locationService exports getSpecialConnectionsToLocation function', () => {
+    assertEqual(typeof locationService.getSpecialConnectionsToLocation, 'function', 'getSpecialConnectionsToLocation should be a function');
+  });
+
+  test('locationService exports revealSpecialConnection function', () => {
+    assertEqual(typeof locationService.revealSpecialConnection, 'function', 'revealSpecialConnection should be a function');
+  });
+
+  test('locationService exports hideSpecialConnection function', () => {
+    assertEqual(typeof locationService.hideSpecialConnection, 'function', 'hideSpecialConnection should be a function');
+  });
+
+  test('locationService exports canUseSpecialConnection function', () => {
+    assertEqual(typeof locationService.canUseSpecialConnection, 'function', 'canUseSpecialConnection should be a function');
+  });
+
+  test('locationService exports isValidSpecialCommand function', () => {
+    assertEqual(typeof locationService.isValidSpecialCommand, 'function', 'isValidSpecialCommand should be a function');
+  });
+
+  test('locationService exports getValidSpecialCommands function', () => {
+    assertEqual(typeof locationService.getValidSpecialCommands, 'function', 'getValidSpecialCommands should be a function');
+  });
+
+  test('locationService exports parseSpecialConnectionData function', () => {
+    assertEqual(typeof locationService.parseSpecialConnectionData, 'function', 'parseSpecialConnectionData should be a function');
+  });
+
+  test('locationService exports VALID_COMMANDS constant', () => {
+    assertTrue(Array.isArray(locationService.VALID_COMMANDS), 'VALID_COMMANDS should be an array');
+    assertTrue(locationService.VALID_COMMANDS.length > 0, 'VALID_COMMANDS should have entries');
+  });
+
+  // Test VALID_COMMANDS contents
+  console.log('\nTesting VALID_COMMANDS constant...');
+
+  test('VALID_COMMANDS includes common commands', () => {
+    assertTrue(locationService.VALID_COMMANDS.includes('enter'), 'should include enter');
+    assertTrue(locationService.VALID_COMMANDS.includes('exit'), 'should include exit');
+    assertTrue(locationService.VALID_COMMANDS.includes('climb'), 'should include climb');
+    assertTrue(locationService.VALID_COMMANDS.includes('open'), 'should include open');
+    assertTrue(locationService.VALID_COMMANDS.includes('use'), 'should include use');
+    assertTrue(locationService.VALID_COMMANDS.includes('go'), 'should include go');
+  });
+
+  // Test isValidSpecialCommand
+  console.log('\nTesting isValidSpecialCommand function...');
+
+  test('isValidSpecialCommand returns true for valid commands', () => {
+    assertTrue(locationService.isValidSpecialCommand('enter'), 'enter should be valid');
+    assertTrue(locationService.isValidSpecialCommand('climb'), 'climb should be valid');
+    assertTrue(locationService.isValidSpecialCommand('open'), 'open should be valid');
+  });
+
+  test('isValidSpecialCommand is case insensitive', () => {
+    assertTrue(locationService.isValidSpecialCommand('ENTER'), 'ENTER should be valid');
+    assertTrue(locationService.isValidSpecialCommand('Climb'), 'Climb should be valid');
+    assertTrue(locationService.isValidSpecialCommand('OPEN'), 'OPEN should be valid');
+  });
+
+  test('isValidSpecialCommand trims whitespace', () => {
+    assertTrue(locationService.isValidSpecialCommand('  enter  '), 'should trim whitespace');
+  });
+
+  test('isValidSpecialCommand returns false for invalid commands', () => {
+    assertFalse(locationService.isValidSpecialCommand('teleport'), 'teleport should not be valid');
+    assertFalse(locationService.isValidSpecialCommand('fly'), 'fly should not be valid');
+    assertFalse(locationService.isValidSpecialCommand(''), 'empty string should not be valid');
+  });
+
+  test('isValidSpecialCommand returns false for non-strings', () => {
+    assertFalse(locationService.isValidSpecialCommand(null), 'null should not be valid');
+    assertFalse(locationService.isValidSpecialCommand(undefined), 'undefined should not be valid');
+    assertFalse(locationService.isValidSpecialCommand(123), 'number should not be valid');
+  });
+
+  // Test getValidSpecialCommands
+  console.log('\nTesting getValidSpecialCommands function...');
+
+  test('getValidSpecialCommands returns array copy', () => {
+    const commands = locationService.getValidSpecialCommands();
+    assertTrue(Array.isArray(commands), 'should return array');
+    assertEqual(commands.length, locationService.VALID_COMMANDS.length, 'should have same length');
+    // Verify it's a copy
+    commands.push('newcommand');
+    assertFalse(locationService.VALID_COMMANDS.includes('newcommand'), 'original should not be modified');
+  });
+
+  // Test parseSpecialConnectionData
+  console.log('\nTesting parseSpecialConnectionData function...');
+
+  test('parseSpecialConnectionData converts database format to application format', () => {
+    const dbData = {
+      id: 1,
+      location_id: 10,
+      target_location_id: 20,
+      command: 'enter',
+      keyword: 'cave',
+      display_name: 'Enter the dark cave',
+      description: 'You squeeze through a narrow opening',
+      is_hidden: 0,
+      is_one_way: 1,
+      requires_item_id: 5,
+      requires_skill: 'climbing',
+      requires_skill_level: 3,
+      requires_quest_id: 2,
+      success_message: 'You enter the cave',
+      failure_message: 'The opening is too narrow',
+      created_at: '2024-01-01T00:00:00Z'
+    };
+
+    const result = locationService.parseSpecialConnectionData(dbData);
+
+    assertEqual(result.id, 1, 'id should be parsed');
+    assertEqual(result.locationId, 10, 'locationId should be parsed');
+    assertEqual(result.targetLocationId, 20, 'targetLocationId should be parsed');
+    assertEqual(result.command, 'enter', 'command should be parsed');
+    assertEqual(result.keyword, 'cave', 'keyword should be parsed');
+    assertEqual(result.displayName, 'Enter the dark cave', 'displayName should be parsed');
+    assertEqual(result.description, 'You squeeze through a narrow opening', 'description should be parsed');
+    assertEqual(result.isHidden, false, 'isHidden should be false for 0');
+    assertEqual(result.isOneWay, true, 'isOneWay should be true for 1');
+    assertEqual(result.requiresItemId, 5, 'requiresItemId should be parsed');
+    assertEqual(result.requiresSkill, 'climbing', 'requiresSkill should be parsed');
+    assertEqual(result.requiresSkillLevel, 3, 'requiresSkillLevel should be parsed');
+    assertEqual(result.requiresQuestId, 2, 'requiresQuestId should be parsed');
+    assertEqual(result.successMessage, 'You enter the cave', 'successMessage should be parsed');
+    assertEqual(result.failureMessage, 'The opening is too narrow', 'failureMessage should be parsed');
+    assertEqual(result.createdAt, '2024-01-01T00:00:00Z', 'createdAt should be parsed');
+  });
+
+  test('parseSpecialConnectionData handles null values', () => {
+    const dbData = {
+      id: 2,
+      location_id: 10,
+      target_location_id: 20,
+      command: 'climb',
+      keyword: 'ladder',
+      display_name: 'Climb the ladder',
+      description: null,
+      is_hidden: null,
+      is_one_way: null,
+      requires_item_id: null,
+      requires_skill: null,
+      requires_skill_level: null,
+      requires_quest_id: null,
+      success_message: null,
+      failure_message: null,
+      created_at: null
+    };
+
+    const result = locationService.parseSpecialConnectionData(dbData);
+
+    assertEqual(result.description, null, 'description should be null');
+    assertEqual(result.isHidden, false, 'isHidden should be false for null');
+    assertEqual(result.isOneWay, false, 'isOneWay should be false for null');
+    assertEqual(result.requiresItemId, null, 'requiresItemId should be null');
+    assertEqual(result.requiresSkill, null, 'requiresSkill should be null');
+    assertEqual(result.requiresSkillLevel, null, 'requiresSkillLevel should be null');
+    assertEqual(result.requiresQuestId, null, 'requiresQuestId should be null');
+  });
+
+  test('parseSpecialConnectionData handles boolean is_hidden true', () => {
+    const dbData = {
+      id: 3,
+      location_id: 10,
+      target_location_id: 20,
+      command: 'push',
+      keyword: 'bookcase',
+      display_name: 'Push the bookcase',
+      is_hidden: 1,
+      is_one_way: 0
+    };
+
+    const result = locationService.parseSpecialConnectionData(dbData);
+    assertEqual(result.isHidden, true, 'isHidden should be true for 1');
+    assertEqual(result.isOneWay, false, 'isOneWay should be false for 0');
+  });
+
+  // Test createSpecialConnection validation
+  console.log('\nTesting createSpecialConnection validation...');
+
+  await asyncTest('createSpecialConnection returns null for null connectionData', async () => {
+    const result = await locationService.createSpecialConnection(null);
+    assertEqual(result, null, 'should return null for null data');
+  });
+
+  await asyncTest('createSpecialConnection returns null for non-object connectionData', async () => {
+    const result = await locationService.createSpecialConnection('invalid');
+    assertEqual(result, null, 'should return null for string data');
+  });
+
+  await asyncTest('createSpecialConnection returns null for missing locationId', async () => {
+    const result = await locationService.createSpecialConnection({
+      targetLocationId: 2,
+      command: 'enter',
+      keyword: 'cave',
+      displayName: 'Enter cave'
+    });
+    assertEqual(result, null, 'should return null for missing locationId');
+  });
+
+  await asyncTest('createSpecialConnection returns null for non-number locationId', async () => {
+    const result = await locationService.createSpecialConnection({
+      locationId: 'abc',
+      targetLocationId: 2,
+      command: 'enter',
+      keyword: 'cave',
+      displayName: 'Enter cave'
+    });
+    assertEqual(result, null, 'should return null for non-number locationId');
+  });
+
+  await asyncTest('createSpecialConnection returns null for missing targetLocationId', async () => {
+    const result = await locationService.createSpecialConnection({
+      locationId: 1,
+      command: 'enter',
+      keyword: 'cave',
+      displayName: 'Enter cave'
+    });
+    assertEqual(result, null, 'should return null for missing targetLocationId');
+  });
+
+  await asyncTest('createSpecialConnection returns null for same location', async () => {
+    const result = await locationService.createSpecialConnection({
+      locationId: 1,
+      targetLocationId: 1,
+      command: 'enter',
+      keyword: 'cave',
+      displayName: 'Enter cave'
+    });
+    assertEqual(result, null, 'should return null for same location');
+  });
+
+  await asyncTest('createSpecialConnection returns null for missing command', async () => {
+    const result = await locationService.createSpecialConnection({
+      locationId: 1,
+      targetLocationId: 2,
+      keyword: 'cave',
+      displayName: 'Enter cave'
+    });
+    assertEqual(result, null, 'should return null for missing command');
+  });
+
+  await asyncTest('createSpecialConnection returns null for empty command', async () => {
+    const result = await locationService.createSpecialConnection({
+      locationId: 1,
+      targetLocationId: 2,
+      command: '   ',
+      keyword: 'cave',
+      displayName: 'Enter cave'
+    });
+    assertEqual(result, null, 'should return null for empty command');
+  });
+
+  await asyncTest('createSpecialConnection returns null for missing keyword', async () => {
+    const result = await locationService.createSpecialConnection({
+      locationId: 1,
+      targetLocationId: 2,
+      command: 'enter',
+      displayName: 'Enter cave'
+    });
+    assertEqual(result, null, 'should return null for missing keyword');
+  });
+
+  await asyncTest('createSpecialConnection returns null for empty keyword', async () => {
+    const result = await locationService.createSpecialConnection({
+      locationId: 1,
+      targetLocationId: 2,
+      command: 'enter',
+      keyword: '',
+      displayName: 'Enter cave'
+    });
+    assertEqual(result, null, 'should return null for empty keyword');
+  });
+
+  await asyncTest('createSpecialConnection returns null for missing displayName', async () => {
+    const result = await locationService.createSpecialConnection({
+      locationId: 1,
+      targetLocationId: 2,
+      command: 'enter',
+      keyword: 'cave'
+    });
+    assertEqual(result, null, 'should return null for missing displayName');
+  });
+
+  await asyncTest('createSpecialConnection returns null for empty displayName', async () => {
+    const result = await locationService.createSpecialConnection({
+      locationId: 1,
+      targetLocationId: 2,
+      command: 'enter',
+      keyword: 'cave',
+      displayName: '  '
+    });
+    assertEqual(result, null, 'should return null for empty displayName');
+  });
+
+  // Test getSpecialConnectionById validation
+  console.log('\nTesting getSpecialConnectionById validation...');
+
+  await asyncTest('getSpecialConnectionById returns null for null id', async () => {
+    const result = await locationService.getSpecialConnectionById(null);
+    assertEqual(result, null, 'should return null for null id');
+  });
+
+  await asyncTest('getSpecialConnectionById returns null for non-number id', async () => {
+    const result = await locationService.getSpecialConnectionById('abc');
+    assertEqual(result, null, 'should return null for string id');
+  });
+
+  // Test getSpecialConnectionsFromLocation validation
+  console.log('\nTesting getSpecialConnectionsFromLocation validation...');
+
+  await asyncTest('getSpecialConnectionsFromLocation returns empty for null locationId', async () => {
+    const result = await locationService.getSpecialConnectionsFromLocation(null);
+    assertTrue(Array.isArray(result), 'should return array');
+    assertEqual(result.length, 0, 'should return empty array');
+  });
+
+  await asyncTest('getSpecialConnectionsFromLocation returns empty for non-number locationId', async () => {
+    const result = await locationService.getSpecialConnectionsFromLocation('abc');
+    assertTrue(Array.isArray(result), 'should return array');
+    assertEqual(result.length, 0, 'should return empty array');
+  });
+
+  // Test getSpecialConnectionByCommand validation
+  console.log('\nTesting getSpecialConnectionByCommand validation...');
+
+  await asyncTest('getSpecialConnectionByCommand returns null for null locationId', async () => {
+    const result = await locationService.getSpecialConnectionByCommand(null, 'enter', 'cave');
+    assertEqual(result, null, 'should return null for null locationId');
+  });
+
+  await asyncTest('getSpecialConnectionByCommand returns null for null command', async () => {
+    const result = await locationService.getSpecialConnectionByCommand(1, null, 'cave');
+    assertEqual(result, null, 'should return null for null command');
+  });
+
+  await asyncTest('getSpecialConnectionByCommand returns null for null keyword', async () => {
+    const result = await locationService.getSpecialConnectionByCommand(1, 'enter', null);
+    assertEqual(result, null, 'should return null for null keyword');
+  });
+
+  // Test findSpecialConnectionsByInput validation
+  console.log('\nTesting findSpecialConnectionsByInput validation...');
+
+  await asyncTest('findSpecialConnectionsByInput returns empty for null locationId', async () => {
+    const result = await locationService.findSpecialConnectionsByInput(null, 'enter cave');
+    assertTrue(Array.isArray(result), 'should return array');
+    assertEqual(result.length, 0, 'should return empty array');
+  });
+
+  await asyncTest('findSpecialConnectionsByInput returns empty for null input', async () => {
+    const result = await locationService.findSpecialConnectionsByInput(1, null);
+    assertTrue(Array.isArray(result), 'should return array');
+    assertEqual(result.length, 0, 'should return empty array');
+  });
+
+  await asyncTest('findSpecialConnectionsByInput returns empty for empty input', async () => {
+    const result = await locationService.findSpecialConnectionsByInput(1, '');
+    assertTrue(Array.isArray(result), 'should return array');
+    assertEqual(result.length, 0, 'should return empty array');
+  });
+
+  // Test specialConnectionExists validation
+  console.log('\nTesting specialConnectionExists validation...');
+
+  await asyncTest('specialConnectionExists returns false for null locationId', async () => {
+    const result = await locationService.specialConnectionExists(null, 'enter', 'cave');
+    assertFalse(result, 'should return false for null locationId');
+  });
+
+  await asyncTest('specialConnectionExists returns false for null command', async () => {
+    const result = await locationService.specialConnectionExists(1, null, 'cave');
+    assertFalse(result, 'should return false for null command');
+  });
+
+  await asyncTest('specialConnectionExists returns false for null keyword', async () => {
+    const result = await locationService.specialConnectionExists(1, 'enter', null);
+    assertFalse(result, 'should return false for null keyword');
+  });
+
+  // Test updateSpecialConnection validation
+  console.log('\nTesting updateSpecialConnection validation...');
+
+  await asyncTest('updateSpecialConnection returns null for null connectionId', async () => {
+    const result = await locationService.updateSpecialConnection(null, { displayName: 'test' });
+    assertEqual(result, null, 'should return null for null id');
+  });
+
+  await asyncTest('updateSpecialConnection returns null for null updates', async () => {
+    const result = await locationService.updateSpecialConnection(1, null);
+    assertEqual(result, null, 'should return null for null updates');
+  });
+
+  // Test deleteSpecialConnection validation
+  console.log('\nTesting deleteSpecialConnection validation...');
+
+  await asyncTest('deleteSpecialConnection returns false for null connectionId', async () => {
+    const result = await locationService.deleteSpecialConnection(null);
+    assertFalse(result, 'should return false for null id');
+  });
+
+  await asyncTest('deleteSpecialConnection returns false for non-number connectionId', async () => {
+    const result = await locationService.deleteSpecialConnection('abc');
+    assertFalse(result, 'should return false for string id');
+  });
+
+  // Test getSpecialConnectionsToLocation validation
+  console.log('\nTesting getSpecialConnectionsToLocation validation...');
+
+  await asyncTest('getSpecialConnectionsToLocation returns empty for null targetLocationId', async () => {
+    const result = await locationService.getSpecialConnectionsToLocation(null);
+    assertTrue(Array.isArray(result), 'should return array');
+    assertEqual(result.length, 0, 'should return empty array');
+  });
+
+  await asyncTest('getSpecialConnectionsToLocation returns empty for non-number targetLocationId', async () => {
+    const result = await locationService.getSpecialConnectionsToLocation('abc');
+    assertTrue(Array.isArray(result), 'should return array');
+    assertEqual(result.length, 0, 'should return empty array');
+  });
+
+  // Test canUseSpecialConnection
+  console.log('\nTesting canUseSpecialConnection function...');
+
+  test('canUseSpecialConnection returns canUse false for null connection', () => {
+    const result = locationService.canUseSpecialConnection(null, { level: 5 });
+    assertFalse(result.canUse, 'should return canUse false for null connection');
+    assertTrue(result.reasons.length > 0, 'should have reasons');
+  });
+
+  test('canUseSpecialConnection returns canUse false for null character', () => {
+    const result = locationService.canUseSpecialConnection({ command: 'enter', keyword: 'cave' }, null);
+    assertFalse(result.canUse, 'should return canUse false for null character');
+    assertTrue(result.reasons.length > 0, 'should have reasons');
+  });
+
+  test('canUseSpecialConnection returns canUse true with no requirements', () => {
+    const result = locationService.canUseSpecialConnection({
+      command: 'enter',
+      keyword: 'cave',
+      requiresItemId: null,
+      requiresSkill: null,
+      requiresSkillLevel: null,
+      requiresQuestId: null
+    }, { level: 5 });
+    assertTrue(result.canUse, 'should return canUse true');
+    assertEqual(result.reasons.length, 0, 'should have no reasons');
+  });
+
+  test('canUseSpecialConnection checks item requirement - fails without inventory', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: 5,
+      requiresSkill: null,
+      requiresQuestId: null
+    }, { level: 10 });
+    assertFalse(result.canUse, 'should fail item check');
+    assertTrue(result.reasons.some(r => r.includes('Missing required item')), 'should include item reason');
+  });
+
+  test('canUseSpecialConnection checks item requirement - fails with wrong item', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: 5,
+      requiresSkill: null,
+      requiresQuestId: null
+    }, { level: 10, inventory: [{ itemId: 3 }, { itemId: 7 }] });
+    assertFalse(result.canUse, 'should fail item check with wrong items');
+    assertTrue(result.reasons.some(r => r.includes('Missing required item')), 'should include item reason');
+  });
+
+  test('canUseSpecialConnection checks item requirement - passes', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: 5,
+      requiresSkill: null,
+      requiresQuestId: null
+    }, { level: 10, inventory: [{ itemId: 3 }, { itemId: 5 }] });
+    assertTrue(result.canUse, 'should pass item check');
+  });
+
+  test('canUseSpecialConnection checks skill requirement - fails without skills', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: null,
+      requiresSkill: 'climbing',
+      requiresSkillLevel: null,
+      requiresQuestId: null
+    }, { level: 10 });
+    assertFalse(result.canUse, 'should fail skill check');
+    assertTrue(result.reasons.some(r => r.includes('climbing')), 'should include skill reason');
+  });
+
+  test('canUseSpecialConnection checks skill requirement - fails with wrong skill', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: null,
+      requiresSkill: 'climbing',
+      requiresSkillLevel: null,
+      requiresQuestId: null
+    }, { level: 10, skills: [{ name: 'swimming', level: 5 }] });
+    assertFalse(result.canUse, 'should fail skill check with wrong skill');
+    assertTrue(result.reasons.some(r => r.includes('climbing')), 'should include skill reason');
+  });
+
+  test('canUseSpecialConnection checks skill requirement - passes', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: null,
+      requiresSkill: 'climbing',
+      requiresSkillLevel: null,
+      requiresQuestId: null
+    }, { level: 10, skills: [{ name: 'climbing', level: 5 }] });
+    assertTrue(result.canUse, 'should pass skill check');
+  });
+
+  test('canUseSpecialConnection checks skill level requirement - fails with low level', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: null,
+      requiresSkill: 'climbing',
+      requiresSkillLevel: 10,
+      requiresQuestId: null
+    }, { level: 10, skills: [{ name: 'climbing', level: 5 }] });
+    assertFalse(result.canUse, 'should fail skill level check');
+    assertTrue(result.reasons.some(r => r.includes('level 10')), 'should include level reason');
+  });
+
+  test('canUseSpecialConnection checks skill level requirement - passes', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: null,
+      requiresSkill: 'climbing',
+      requiresSkillLevel: 5,
+      requiresQuestId: null
+    }, { level: 10, skills: [{ name: 'climbing', level: 10 }] });
+    assertTrue(result.canUse, 'should pass skill level check');
+  });
+
+  test('canUseSpecialConnection checks quest requirement - fails without completedQuests', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: null,
+      requiresSkill: null,
+      requiresQuestId: 3
+    }, { level: 10 });
+    assertFalse(result.canUse, 'should fail quest check');
+    assertTrue(result.reasons.some(r => r.includes('Required quest not completed')), 'should include quest reason');
+  });
+
+  test('canUseSpecialConnection checks quest requirement - fails with wrong quest', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: null,
+      requiresSkill: null,
+      requiresQuestId: 3
+    }, { level: 10, completedQuests: [1, 2, 5] });
+    assertFalse(result.canUse, 'should fail quest check with wrong quests');
+    assertTrue(result.reasons.some(r => r.includes('Required quest not completed')), 'should include quest reason');
+  });
+
+  test('canUseSpecialConnection checks quest requirement - passes', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: null,
+      requiresSkill: null,
+      requiresQuestId: 3
+    }, { level: 10, completedQuests: [1, 3, 5] });
+    assertTrue(result.canUse, 'should pass quest check');
+  });
+
+  test('canUseSpecialConnection checks multiple requirements - all fail', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: 5,
+      requiresSkill: 'climbing',
+      requiresSkillLevel: 10,
+      requiresQuestId: 3
+    }, { level: 10, inventory: [], skills: [], completedQuests: [] });
+    assertFalse(result.canUse, 'should fail all checks');
+    assertTrue(result.reasons.length >= 3, 'should have 3+ reasons');
+  });
+
+  test('canUseSpecialConnection checks multiple requirements - all pass', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: 5,
+      requiresSkill: 'climbing',
+      requiresSkillLevel: 5,
+      requiresQuestId: 3
+    }, {
+      level: 15,
+      inventory: [{ itemId: 5 }],
+      skills: [{ name: 'climbing', level: 10 }],
+      completedQuests: [3]
+    });
+    assertTrue(result.canUse, 'should pass all checks');
+    assertEqual(result.reasons.length, 0, 'should have no reasons');
+  });
+
+  test('canUseSpecialConnection includes failureMessage when failing', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: 5,
+      failureMessage: 'You need a special key'
+    }, { level: 10, inventory: [] });
+    assertFalse(result.canUse, 'should fail');
+    assertEqual(result.failureMessage, 'You need a special key', 'should include failure message');
+  });
+
+  test('canUseSpecialConnection does not include failureMessage when passing', () => {
+    const result = locationService.canUseSpecialConnection({
+      requiresItemId: 5,
+      failureMessage: 'You need a special key'
+    }, { level: 10, inventory: [{ itemId: 5 }] });
+    assertTrue(result.canUse, 'should pass');
+    assertEqual(result.failureMessage, null, 'should not include failure message');
+  });
+
   // Print summary
   console.log('\n=== Test Summary ===');
   console.log(`Passed: ${testsPassed}`);

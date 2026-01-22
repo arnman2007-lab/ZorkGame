@@ -1370,6 +1370,117 @@ function testPortalsTableSchema() {
     console.log('  - INDEX on is_active column: PASSED');
 }
 
+function testSpecialConnectionsMigrationFileExists() {
+    console.log('Testing special_connections migration file exists...');
+    const filePath = path.join(migrationsDir, '020_create_special_connections_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('020_create_special_connections_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testSpecialConnectionsTableSchema() {
+    console.log('Testing special_connections table schema structure...');
+    const filePath = path.join(migrationsDir, '020_create_special_connections_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('special_connections')) {
+        throw new Error('Table name should be "special_connections"');
+    }
+    console.log('  - CREATE TABLE special_connections statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'location_id', pattern: /location_id\s+(int|bigint)/i },
+        { name: 'target_location_id', pattern: /target_location_id\s+(int|bigint)/i },
+        { name: 'command', pattern: /command\s+varchar/i },
+        { name: 'keyword', pattern: /keyword\s+varchar/i },
+        { name: 'display_name', pattern: /display_name\s+varchar/i },
+        { name: 'description', pattern: /description\s+text/i },
+        { name: 'is_hidden', pattern: /is_hidden\s+(boolean|tinyint)/i },
+        { name: 'is_one_way', pattern: /is_one_way\s+(boolean|tinyint)/i },
+        { name: 'requires_item_id', pattern: /requires_item_id\s+(int|bigint)/i },
+        { name: 'requires_skill', pattern: /requires_skill\s+varchar/i },
+        { name: 'requires_skill_level', pattern: /requires_skill_level\s+(int|bigint)/i },
+        { name: 'requires_quest_id', pattern: /requires_quest_id\s+(int|bigint)/i },
+        { name: 'success_message', pattern: /success_message\s+text/i },
+        { name: 'failure_message', pattern: /failure_message\s+text/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to locations table (source)
+    if (!sql.includes('foreign key') || !sql.includes('references locations')) {
+        throw new Error('Missing FOREIGN KEY reference to locations table');
+    }
+    console.log('  - Foreign keys to locations table: PASSED');
+
+    // Check foreign key to items table
+    if (!sql.includes('references items')) {
+        throw new Error('Missing FOREIGN KEY reference to items table');
+    }
+    console.log('  - Foreign key to items table: PASSED');
+
+    // Check foreign key to quests table
+    if (!sql.includes('references quests')) {
+        throw new Error('Missing FOREIGN KEY reference to quests table');
+    }
+    console.log('  - Foreign key to quests table: PASSED');
+
+    // Check unique constraint on location_id + command + keyword
+    if (!sql.includes('unique')) {
+        throw new Error('Missing UNIQUE constraint');
+    }
+    console.log('  - UNIQUE constraint present: PASSED');
+
+    // Check index on location_id
+    if (!sql.includes('idx_location_id') && !(sql.includes('index') && sql.includes('location_id'))) {
+        throw new Error('Missing INDEX on location_id column');
+    }
+    console.log('  - INDEX on location_id column: PASSED');
+
+    // Check index on target_location_id
+    if (!sql.includes('idx_target_location') && !(sql.includes('index') && sql.includes('target_location'))) {
+        throw new Error('Missing INDEX on target_location_id column');
+    }
+    console.log('  - INDEX on target_location_id column: PASSED');
+
+    // Check index on command
+    if (!sql.includes('idx_command') && !(sql.includes('index') && sql.includes('command'))) {
+        throw new Error('Missing INDEX on command column');
+    }
+    console.log('  - INDEX on command column: PASSED');
+
+    // Check index on is_hidden
+    if (!sql.includes('idx_hidden') && !(sql.includes('index') && sql.includes('is_hidden'))) {
+        throw new Error('Missing INDEX on is_hidden column');
+    }
+    console.log('  - INDEX on is_hidden column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1412,6 +1523,8 @@ function runTests() {
         testCharacterRerollsMigrationSchema();
         testPortalsMigrationFileExists();
         testPortalsTableSchema();
+        testSpecialConnectionsMigrationFileExists();
+        testSpecialConnectionsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
