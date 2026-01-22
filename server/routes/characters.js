@@ -433,4 +433,58 @@ router.post('/:id/reroll/apply', authenticate, async (req, res, next) => {
   }
 });
 
+/**
+ * DELETE /api/characters/:id
+ * Delete a character belonging to the authenticated user
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Character deleted successfully
+ * - 400: Invalid character ID
+ * - 401: Not authenticated or invalid token
+ * - 403: Not authorized (character belongs to another user)
+ * - 404: Character not found
+ * - 500: Server error
+ */
+router.delete('/:id', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const characterId = parseInt(req.params.id, 10);
+
+    // Validate character ID format
+    if (isNaN(characterId)) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    // Check if character exists
+    const character = await db.queryOne(
+      'SELECT id, user_id, name FROM characters WHERE id = ?',
+      [characterId]
+    );
+
+    if (!character) {
+      return res.notFound('Character not found');
+    }
+
+    // Check ownership - only the owner can delete their character
+    if (character.user_id !== userId) {
+      return res.forbidden('Not authorized to delete this character');
+    }
+
+    // Delete the character
+    await db.query('DELETE FROM characters WHERE id = ?', [characterId]);
+
+    return res.success({
+      deleted: true,
+      characterId: characterId,
+      characterName: character.name
+    }, { message: 'Character deleted successfully' });
+
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;

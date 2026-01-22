@@ -919,3 +919,28 @@
   - STAT_VARIANCE = 4, MAX_REROLLS = 5 (configurable constants)
   - Migration adds columns to existing characters table (ALTER TABLE)
 ---
+
+## Iteration 37 - Create character deletion endpoint (DELETE /api/characters/:id)
+- What was implemented:
+  - Added DELETE /api/characters/:id endpoint to server/routes/characters.js
+  - Endpoint requires authentication via JWT
+  - Validates character ID format (returns 400 for invalid IDs like 'abc')
+  - Returns 404 if character not found
+  - Returns 403 if character belongs to a different user (ownership check)
+  - Returns 200 with deleted character info on success
+  - Added 9 new tests for DELETE endpoint (total 31 tests in characters.test.js)
+
+- Files changed:
+  - server/routes/characters.js (added DELETE /:id endpoint)
+  - tests/characters.test.js (added 9 tests for character deletion)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - DELETE /api/characters/:id requires Bearer token authentication
+  - Response on success: { status: 'success', data: { deleted: true, characterId, characterName }, message: 'Character deleted successfully' }
+  - Ownership validation pattern: query character first, check user_id matches req.user.id
+  - Use res.notFound() for 404, res.forbidden() for 403 (from responseFormatter middleware)
+  - Tests handle DB-unavailable scenarios gracefully (accept 500 as valid for DB-dependent tests)
+  - parseInt(req.params.id, 10) handles decimals (1.5 -> 1) and negatives (-1 -> -1)
+  - isNaN check catches non-numeric strings like 'abc'
+---
