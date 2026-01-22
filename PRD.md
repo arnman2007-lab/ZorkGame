@@ -56,7 +56,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create character creation endpoint (POST /api/characters)
 - [x] Add character name validation (uniqueness, profanity filter)
 - [x] Create race selection logic with stat bonuses
-- [ ] Create class selection logic with starting stats
+- [x] Create class selection logic with starting stats
 - [ ] Add stat reroll functionality (max 5 rerolls)
 - [ ] Create character deletion endpoint (DELETE /api/characters/:id)
 - [ ] Add character limit enforcement (5 per account, configurable)

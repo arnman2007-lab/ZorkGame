@@ -6,6 +6,7 @@ const { responseFormatterMiddleware } = require('./utils/responseFormatter');
 const authRoutes = require('./routes/auth');
 const characterRoutes = require('./routes/characters');
 const raceRoutes = require('./routes/races');
+const classRoutes = require('./routes/classes');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -25,6 +26,7 @@ app.use(responseFormatterMiddleware);
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
 app.use('/api/races', raceRoutes);
+app.use('/api/classes', classRoutes);
 
 // Basic routes
 app.get('/', (req, res) => {
