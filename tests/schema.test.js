@@ -1234,6 +1234,43 @@ function testCharacterRecipesTableSchema() {
     console.log('  - INDEX on recipe_id column: PASSED');
 }
 
+function testCharacterRerollsMigrationFileExists() {
+    console.log('Testing character rerolls migration file exists...');
+    const filePath = path.join(migrationsDir, '018_add_character_rerolls.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('018_add_character_rerolls.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testCharacterRerollsMigrationSchema() {
+    console.log('Testing character rerolls migration structure...');
+    const filePath = path.join(migrationsDir, '018_add_character_rerolls.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check ALTER TABLE statement
+    if (!sql.includes('alter table') || !sql.includes('characters')) {
+        throw new Error('Missing ALTER TABLE characters statement');
+    }
+    console.log('  - ALTER TABLE characters statement: PASSED');
+
+    // Check rerolls_used column
+    if (!sql.includes('rerolls_used')) {
+        throw new Error('Missing rerolls_used column');
+    }
+    console.log('  - rerolls_used column: PASSED');
+
+    // Check primary stat columns
+    const requiredColumns = ['strength', 'agility', 'intelligence', 'wisdom', 'constitution', 'charisma'];
+    for (const col of requiredColumns) {
+        if (!sql.includes(col)) {
+            throw new Error(`Missing ${col} column`);
+        }
+    }
+    console.log('  - All primary stat columns present: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1272,6 +1309,8 @@ function runTests() {
         testRecipesTableSchema();
         testCharacterRecipesMigrationFileExists();
         testCharacterRecipesTableSchema();
+        testCharacterRerollsMigrationFileExists();
+        testCharacterRerollsMigrationSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {

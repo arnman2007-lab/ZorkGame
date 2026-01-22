@@ -40,6 +40,7 @@ const ErrorCodes = {
 
   // Rate limiting
   RATE_LIMITED: 'RATE_LIMITED',
+  LIMIT_REACHED: 'LIMIT_REACHED',
 
   // Game-specific errors
   INSUFFICIENT_FUNDS: 'INSUFFICIENT_FUNDS',

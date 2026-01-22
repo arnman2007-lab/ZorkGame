@@ -8,6 +8,7 @@ const db = require('../database');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const { authenticate } = require('../middleware/authMiddleware');
 const { checkProfanity } = require('../utils/profanityFilter');
+const statRerollService = require('../services/statRerollService');
 
 const router = express.Router();
 
@@ -256,6 +257,178 @@ router.post('/', authenticate, async (req, res, next) => {
       }, 409);
     }
 
+    next(err);
+  }
+});
+
+/**
+ * GET /api/characters/:id/stats
+ * Get current stats and reroll status for a character
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Stats retrieved successfully
+ * - 401: Not authenticated
+ * - 403: Not authorized (character belongs to another user)
+ * - 404: Character not found
+ * - 500: Server error
+ */
+router.get('/:id/stats', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const characterId = parseInt(req.params.id, 10);
+
+    if (isNaN(characterId)) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const result = await statRerollService.getCurrentStats(characterId, userId);
+
+    if (result.error) {
+      if (result.code === 'NOT_FOUND') {
+        return res.notFound('Character not found');
+      }
+      if (result.code === 'FORBIDDEN') {
+        return res.forbidden('Not authorized to access this character');
+      }
+      return res.error(result.error, { code: result.code }, 400);
+    }
+
+    return res.success(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /api/characters/:id/reroll/status
+ * Get reroll status for a character (rerolls used, remaining)
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Reroll status retrieved successfully
+ * - 401: Not authenticated
+ * - 403: Not authorized
+ * - 404: Character not found
+ * - 500: Server error
+ */
+router.get('/:id/reroll/status', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const characterId = parseInt(req.params.id, 10);
+
+    if (isNaN(characterId)) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const result = await statRerollService.getRerollStatus(characterId, userId);
+
+    if (result.error) {
+      if (result.code === 'NOT_FOUND') {
+        return res.notFound('Character not found');
+      }
+      if (result.code === 'FORBIDDEN') {
+        return res.forbidden('Not authorized to access this character');
+      }
+      return res.error(result.error, { code: result.code }, 400);
+    }
+
+    return res.success(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/characters/:id/reroll/preview
+ * Generate a preview of new stats (does not consume a reroll)
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Preview generated successfully
+ * - 401: Not authenticated
+ * - 403: Not authorized
+ * - 404: Character not found
+ * - 400: No rerolls remaining
+ * - 500: Server error
+ */
+router.post('/:id/reroll/preview', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const characterId = parseInt(req.params.id, 10);
+
+    if (isNaN(characterId)) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const result = await statRerollService.generateStatPreview(characterId, userId);
+
+    if (result.error) {
+      if (result.code === 'NOT_FOUND') {
+        return res.notFound('Character not found');
+      }
+      if (result.code === 'FORBIDDEN') {
+        return res.forbidden('Not authorized to access this character');
+      }
+      if (result.code === 'NO_REROLLS') {
+        return res.error('No rerolls remaining', { code: ErrorCodes.LIMIT_REACHED }, 400);
+      }
+      return res.error(result.error, { code: result.code }, 400);
+    }
+
+    return res.success(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/characters/:id/reroll/apply
+ * Apply a stat reroll (consumes one reroll)
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Stats rerolled successfully
+ * - 401: Not authenticated
+ * - 403: Not authorized
+ * - 404: Character not found
+ * - 400: No rerolls remaining
+ * - 500: Server error
+ */
+router.post('/:id/reroll/apply', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const characterId = parseInt(req.params.id, 10);
+
+    if (isNaN(characterId)) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const result = await statRerollService.applyStatReroll(characterId, userId);
+
+    if (result.error) {
+      if (result.code === 'NOT_FOUND') {
+        return res.notFound('Character not found');
+      }
+      if (result.code === 'FORBIDDEN') {
+        return res.forbidden('Not authorized to access this character');
+      }
+      if (result.code === 'NO_REROLLS') {
+        return res.error('No rerolls remaining', { code: ErrorCodes.LIMIT_REACHED }, 400);
+      }
+      return res.error(result.error, { code: result.code }, 400);
+    }
+
+    return res.success(result, { message: 'Stats rerolled successfully' });
+  } catch (err) {
     next(err);
   }
 });

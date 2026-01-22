@@ -848,3 +848,74 @@
   - Tests run on port 3993 to avoid conflicts
   - Services folder pattern: server/services/ for business logic modules
 ---
+
+## Iteration 35 - Create class selection logic with starting stats
+- What was implemented:
+  - Created class service module: server/services/classService.js
+  - Created class routes: server/routes/classes.js (GET /api/classes, GET /api/classes/:name, etc.)
+  - Service functions: getAllClasses, getClassByName, getClassById, parseClassData
+  - Additional functions: calculateStartingStats, getClassesForRace, classExists, getCharacterCreationPreview
+  - Routes provide class selection API with starting stats previews
+  - Updated server/index.js to mount class routes at /api/classes
+  - Created comprehensive tests: tests/classService.test.js (27 tests)
+
+- Files changed:
+  - server/services/classService.js (new)
+  - server/routes/classes.js (new)
+  - server/index.js (added class routes import and mounting)
+  - tests/classService.test.js (new - 27 tests)
+  - package.json (added test:classService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Class service is at server/services/classService.js
+  - Import: const classService = require('./services/classService')
+  - Key functions:
+    - getAllClasses() - returns all classes with parsed JSON fields
+    - getClassByName(name) - returns single class or null
+    - calculateStartingStats(classStats) - applies defaults, enforces minimums
+    - getClassesForRace(raceName) - returns classes available for a race
+    - getCharacterCreationPreview(className, raceName) - combined class+race preview
+    - classExists(className) - validation helper
+  - parseClassData() handles both JSON strings and already-parsed objects from MySQL
+  - Class routes are public (no authentication required) - they're game configuration data
+  - Tests run on port 3992 to avoid conflicts (race uses 3993)
+  - Follows same pattern as raceService for consistency
+---
+
+## Iteration 36 - Add stat reroll functionality (max 5 rerolls)
+- What was implemented:
+  - Created migration 018_add_character_rerolls.sql to add rerolls_used and primary stat columns to characters table
+  - Created statRerollService.js with stat randomization and reroll tracking
+  - Added endpoints: GET /:id/stats, GET /:id/reroll/status, POST /:id/reroll/preview, POST /:id/reroll/apply
+  - Stats vary +/- 4 from base (class starting stats + race bonuses)
+  - Maximum 5 rerolls per character
+  - Preview endpoint shows potential new stats without consuming a reroll
+  - Apply endpoint consumes a reroll and updates character stats
+  - Added LIMIT_REACHED error code to responseFormatter
+
+- Files changed:
+  - database/migrations/018_add_character_rerolls.sql (new)
+  - server/services/statRerollService.js (new)
+  - server/routes/characters.js (added reroll endpoints)
+  - server/utils/responseFormatter.js (added LIMIT_REACHED error code)
+  - tests/statRerollService.test.js (new - 21 tests)
+  - tests/schema.test.js (added migration tests)
+  - package.json (added test:statRerollService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Stat reroll service is at server/services/statRerollService.js
+  - Import: const statRerollService = require('./services/statRerollService')
+  - Key functions:
+    - randomizeStat(baseValue, variance) - randomize a single stat within variance range
+    - generateRandomStats(classStats, raceBonuses) - generate full stat set
+    - getRerollStatus(characterId, userId) - check rerolls remaining
+    - generateStatPreview(characterId, userId) - preview without consuming reroll
+    - applyStatReroll(characterId, userId) - apply reroll and update database
+    - getCurrentStats(characterId, userId) - get current stats with reroll info
+  - Endpoints require authentication, validate character ownership
+  - Stats minimum value is 1 (enforced after all calculations)
+  - STAT_VARIANCE = 4, MAX_REROLLS = 5 (configurable constants)
+  - Migration adds columns to existing characters table (ALTER TABLE)
+---
