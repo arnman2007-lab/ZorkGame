@@ -340,6 +340,426 @@ async function runTests() {
     assertEqual(result, null, 'should return null for non-object updates');
   });
 
+  // ==========================================
+  // Exit Resolver Tests
+  // ==========================================
+
+  console.log('\nTesting exit resolver exports...');
+
+  test('locationService exports getExitsFromLocation function', () => {
+    assertEqual(typeof locationService.getExitsFromLocation, 'function', 'getExitsFromLocation should be a function');
+  });
+
+  test('locationService exports getAvailableDirections function', () => {
+    assertEqual(typeof locationService.getAvailableDirections, 'function', 'getAvailableDirections should be a function');
+  });
+
+  test('locationService exports getExitInDirection function', () => {
+    assertEqual(typeof locationService.getExitInDirection, 'function', 'getExitInDirection should be a function');
+  });
+
+  test('locationService exports exitExists function', () => {
+    assertEqual(typeof locationService.exitExists, 'function', 'exitExists should be a function');
+  });
+
+  test('locationService exports createExit function', () => {
+    assertEqual(typeof locationService.createExit, 'function', 'createExit should be a function');
+  });
+
+  test('locationService exports createBidirectionalExit function', () => {
+    assertEqual(typeof locationService.createBidirectionalExit, 'function', 'createBidirectionalExit should be a function');
+  });
+
+  test('locationService exports getExitById function', () => {
+    assertEqual(typeof locationService.getExitById, 'function', 'getExitById should be a function');
+  });
+
+  test('locationService exports deleteExit function', () => {
+    assertEqual(typeof locationService.deleteExit, 'function', 'deleteExit should be a function');
+  });
+
+  test('locationService exports deleteExitInDirection function', () => {
+    assertEqual(typeof locationService.deleteExitInDirection, 'function', 'deleteExitInDirection should be a function');
+  });
+
+  test('locationService exports getExitsToLocation function', () => {
+    assertEqual(typeof locationService.getExitsToLocation, 'function', 'getExitsToLocation should be a function');
+  });
+
+  // Test direction utility exports
+  console.log('\nTesting direction utility exports...');
+
+  test('locationService exports isValidDirection function', () => {
+    assertEqual(typeof locationService.isValidDirection, 'function', 'isValidDirection should be a function');
+  });
+
+  test('locationService exports getOppositeDirection function', () => {
+    assertEqual(typeof locationService.getOppositeDirection, 'function', 'getOppositeDirection should be a function');
+  });
+
+  test('locationService exports getDirectionName function', () => {
+    assertEqual(typeof locationService.getDirectionName, 'function', 'getDirectionName should be a function');
+  });
+
+  test('locationService exports parseExitData function', () => {
+    assertEqual(typeof locationService.parseExitData, 'function', 'parseExitData should be a function');
+  });
+
+  // Test constant exports
+  console.log('\nTesting direction constant exports...');
+
+  test('locationService exports VALID_DIRECTIONS constant', () => {
+    assertTrue(Array.isArray(locationService.VALID_DIRECTIONS), 'VALID_DIRECTIONS should be an array');
+    assertTrue(locationService.VALID_DIRECTIONS.length > 0, 'VALID_DIRECTIONS should not be empty');
+  });
+
+  test('VALID_DIRECTIONS contains all compass directions', () => {
+    const dirs = locationService.VALID_DIRECTIONS;
+    assertTrue(dirs.includes('n'), 'should include n');
+    assertTrue(dirs.includes('s'), 'should include s');
+    assertTrue(dirs.includes('e'), 'should include e');
+    assertTrue(dirs.includes('w'), 'should include w');
+    assertTrue(dirs.includes('ne'), 'should include ne');
+    assertTrue(dirs.includes('nw'), 'should include nw');
+    assertTrue(dirs.includes('se'), 'should include se');
+    assertTrue(dirs.includes('sw'), 'should include sw');
+    assertTrue(dirs.includes('up'), 'should include up');
+    assertTrue(dirs.includes('down'), 'should include down');
+  });
+
+  test('locationService exports DIRECTION_NAMES constant', () => {
+    assertTrue(typeof locationService.DIRECTION_NAMES === 'object', 'DIRECTION_NAMES should be an object');
+    assertEqual(locationService.DIRECTION_NAMES.n, 'North', 'n should map to North');
+    assertEqual(locationService.DIRECTION_NAMES.s, 'South', 's should map to South');
+    assertEqual(locationService.DIRECTION_NAMES.e, 'East', 'e should map to East');
+    assertEqual(locationService.DIRECTION_NAMES.w, 'West', 'w should map to West');
+  });
+
+  test('locationService exports OPPOSITE_DIRECTIONS constant', () => {
+    assertTrue(typeof locationService.OPPOSITE_DIRECTIONS === 'object', 'OPPOSITE_DIRECTIONS should be an object');
+    assertEqual(locationService.OPPOSITE_DIRECTIONS.n, 's', 'opposite of n should be s');
+    assertEqual(locationService.OPPOSITE_DIRECTIONS.s, 'n', 'opposite of s should be n');
+    assertEqual(locationService.OPPOSITE_DIRECTIONS.e, 'w', 'opposite of e should be w');
+    assertEqual(locationService.OPPOSITE_DIRECTIONS.w, 'e', 'opposite of w should be e');
+  });
+
+  // Test isValidDirection function
+  console.log('\nTesting isValidDirection function...');
+
+  test('isValidDirection returns true for valid directions', () => {
+    assertTrue(locationService.isValidDirection('n'), 'n should be valid');
+    assertTrue(locationService.isValidDirection('s'), 's should be valid');
+    assertTrue(locationService.isValidDirection('e'), 'e should be valid');
+    assertTrue(locationService.isValidDirection('w'), 'w should be valid');
+    assertTrue(locationService.isValidDirection('ne'), 'ne should be valid');
+    assertTrue(locationService.isValidDirection('nw'), 'nw should be valid');
+    assertTrue(locationService.isValidDirection('se'), 'se should be valid');
+    assertTrue(locationService.isValidDirection('sw'), 'sw should be valid');
+    assertTrue(locationService.isValidDirection('up'), 'up should be valid');
+    assertTrue(locationService.isValidDirection('down'), 'down should be valid');
+  });
+
+  test('isValidDirection handles uppercase input', () => {
+    assertTrue(locationService.isValidDirection('N'), 'N should be valid');
+    assertTrue(locationService.isValidDirection('NE'), 'NE should be valid');
+    assertTrue(locationService.isValidDirection('Up'), 'Up should be valid');
+  });
+
+  test('isValidDirection handles whitespace', () => {
+    assertTrue(locationService.isValidDirection('  n  '), 'whitespace around n should be valid');
+    assertTrue(locationService.isValidDirection('  up '), 'whitespace around up should be valid');
+  });
+
+  test('isValidDirection returns false for invalid directions', () => {
+    assertFalse(locationService.isValidDirection('x'), 'x should be invalid');
+    assertFalse(locationService.isValidDirection('north'), 'north should be invalid');
+    assertFalse(locationService.isValidDirection(''), 'empty string should be invalid');
+    assertFalse(locationService.isValidDirection(null), 'null should be invalid');
+    assertFalse(locationService.isValidDirection(undefined), 'undefined should be invalid');
+    assertFalse(locationService.isValidDirection(123), 'number should be invalid');
+  });
+
+  // Test getOppositeDirection function
+  console.log('\nTesting getOppositeDirection function...');
+
+  test('getOppositeDirection returns correct opposites', () => {
+    assertEqual(locationService.getOppositeDirection('n'), 's', 'opposite of n should be s');
+    assertEqual(locationService.getOppositeDirection('s'), 'n', 'opposite of s should be n');
+    assertEqual(locationService.getOppositeDirection('e'), 'w', 'opposite of e should be w');
+    assertEqual(locationService.getOppositeDirection('w'), 'e', 'opposite of w should be e');
+    assertEqual(locationService.getOppositeDirection('ne'), 'sw', 'opposite of ne should be sw');
+    assertEqual(locationService.getOppositeDirection('sw'), 'ne', 'opposite of sw should be ne');
+    assertEqual(locationService.getOppositeDirection('nw'), 'se', 'opposite of nw should be se');
+    assertEqual(locationService.getOppositeDirection('se'), 'nw', 'opposite of se should be nw');
+    assertEqual(locationService.getOppositeDirection('up'), 'down', 'opposite of up should be down');
+    assertEqual(locationService.getOppositeDirection('down'), 'up', 'opposite of down should be up');
+  });
+
+  test('getOppositeDirection handles uppercase and whitespace', () => {
+    assertEqual(locationService.getOppositeDirection('N'), 's', 'opposite of N should be s');
+    assertEqual(locationService.getOppositeDirection('  e  '), 'w', 'opposite of e with whitespace should be w');
+  });
+
+  test('getOppositeDirection returns null for invalid input', () => {
+    assertEqual(locationService.getOppositeDirection('x'), null, 'invalid direction should return null');
+    assertEqual(locationService.getOppositeDirection(''), null, 'empty string should return null');
+    assertEqual(locationService.getOppositeDirection(null), null, 'null should return null');
+    assertEqual(locationService.getOppositeDirection(123), null, 'number should return null');
+  });
+
+  // Test getDirectionName function
+  console.log('\nTesting getDirectionName function...');
+
+  test('getDirectionName returns correct display names', () => {
+    assertEqual(locationService.getDirectionName('n'), 'North', 'n should be North');
+    assertEqual(locationService.getDirectionName('s'), 'South', 's should be South');
+    assertEqual(locationService.getDirectionName('e'), 'East', 'e should be East');
+    assertEqual(locationService.getDirectionName('w'), 'West', 'w should be West');
+    assertEqual(locationService.getDirectionName('ne'), 'Northeast', 'ne should be Northeast');
+    assertEqual(locationService.getDirectionName('nw'), 'Northwest', 'nw should be Northwest');
+    assertEqual(locationService.getDirectionName('se'), 'Southeast', 'se should be Southeast');
+    assertEqual(locationService.getDirectionName('sw'), 'Southwest', 'sw should be Southwest');
+    assertEqual(locationService.getDirectionName('up'), 'Up', 'up should be Up');
+    assertEqual(locationService.getDirectionName('down'), 'Down', 'down should be Down');
+  });
+
+  test('getDirectionName handles uppercase input', () => {
+    assertEqual(locationService.getDirectionName('N'), 'North', 'N should be North');
+    assertEqual(locationService.getDirectionName('NE'), 'Northeast', 'NE should be Northeast');
+  });
+
+  test('getDirectionName returns original for unknown direction', () => {
+    assertEqual(locationService.getDirectionName('unknown'), 'unknown', 'unknown should return original');
+  });
+
+  test('getDirectionName returns empty string for invalid input', () => {
+    assertEqual(locationService.getDirectionName(null), '', 'null should return empty string');
+    assertEqual(locationService.getDirectionName(undefined), '', 'undefined should return empty string');
+    assertEqual(locationService.getDirectionName(123), '', 'number should return empty string');
+  });
+
+  // Test parseExitData function
+  console.log('\nTesting parseExitData function...');
+
+  test('parseExitData converts database format to application format', () => {
+    const dbData = {
+      id: 1,
+      location_id: 5,
+      direction: 'n',
+      target_location_id: 10,
+      requires_key: 42,
+      created_at: '2024-01-01T00:00:00Z'
+    };
+
+    const result = locationService.parseExitData(dbData);
+
+    assertEqual(result.id, 1, 'id should be parsed');
+    assertEqual(result.locationId, 5, 'locationId should be parsed from location_id');
+    assertEqual(result.direction, 'n', 'direction should be parsed');
+    assertEqual(result.targetLocationId, 10, 'targetLocationId should be parsed from target_location_id');
+    assertEqual(result.requiresKey, 42, 'requiresKey should be parsed from requires_key');
+    assertEqual(result.createdAt, '2024-01-01T00:00:00Z', 'createdAt should be parsed');
+  });
+
+  test('parseExitData handles null requires_key', () => {
+    const dbData = {
+      id: 2,
+      location_id: 1,
+      direction: 's',
+      target_location_id: 3,
+      requires_key: null,
+      created_at: null
+    };
+
+    const result = locationService.parseExitData(dbData);
+    assertEqual(result.requiresKey, null, 'requiresKey should be null');
+  });
+
+  // Test getExitsFromLocation validation
+  console.log('\nTesting getExitsFromLocation validation...');
+
+  await asyncTest('getExitsFromLocation returns empty array for null locationId', async () => {
+    const result = await locationService.getExitsFromLocation(null);
+    assertDeepEqual(result, [], 'should return empty array for null locationId');
+  });
+
+  await asyncTest('getExitsFromLocation returns empty array for non-number locationId', async () => {
+    const result = await locationService.getExitsFromLocation('abc');
+    assertDeepEqual(result, [], 'should return empty array for string locationId');
+  });
+
+  await asyncTest('getExitsFromLocation returns empty array for zero locationId', async () => {
+    const result = await locationService.getExitsFromLocation(0);
+    assertDeepEqual(result, [], 'should return empty array for zero locationId');
+  });
+
+  // Test getAvailableDirections validation
+  console.log('\nTesting getAvailableDirections validation...');
+
+  await asyncTest('getAvailableDirections returns empty array for null locationId', async () => {
+    const result = await locationService.getAvailableDirections(null);
+    assertDeepEqual(result, [], 'should return empty array for null locationId');
+  });
+
+  await asyncTest('getAvailableDirections returns empty array for non-number locationId', async () => {
+    const result = await locationService.getAvailableDirections('abc');
+    assertDeepEqual(result, [], 'should return empty array for string locationId');
+  });
+
+  // Test getExitInDirection validation
+  console.log('\nTesting getExitInDirection validation...');
+
+  await asyncTest('getExitInDirection returns null for null locationId', async () => {
+    const result = await locationService.getExitInDirection(null, 'n');
+    assertEqual(result, null, 'should return null for null locationId');
+  });
+
+  await asyncTest('getExitInDirection returns null for non-number locationId', async () => {
+    const result = await locationService.getExitInDirection('abc', 'n');
+    assertEqual(result, null, 'should return null for string locationId');
+  });
+
+  await asyncTest('getExitInDirection returns null for null direction', async () => {
+    const result = await locationService.getExitInDirection(1, null);
+    assertEqual(result, null, 'should return null for null direction');
+  });
+
+  await asyncTest('getExitInDirection returns null for invalid direction', async () => {
+    const result = await locationService.getExitInDirection(1, 'invalid');
+    assertEqual(result, null, 'should return null for invalid direction');
+  });
+
+  await asyncTest('getExitInDirection returns null for empty string direction', async () => {
+    const result = await locationService.getExitInDirection(1, '');
+    assertEqual(result, null, 'should return null for empty direction');
+  });
+
+  // Test exitExists validation
+  console.log('\nTesting exitExists validation...');
+
+  await asyncTest('exitExists returns false for null locationId', async () => {
+    const result = await locationService.exitExists(null, 'n');
+    assertFalse(result, 'should return false for null locationId');
+  });
+
+  await asyncTest('exitExists returns false for non-number locationId', async () => {
+    const result = await locationService.exitExists('abc', 'n');
+    assertFalse(result, 'should return false for string locationId');
+  });
+
+  await asyncTest('exitExists returns false for null direction', async () => {
+    const result = await locationService.exitExists(1, null);
+    assertFalse(result, 'should return false for null direction');
+  });
+
+  await asyncTest('exitExists returns false for invalid direction', async () => {
+    const result = await locationService.exitExists(1, 'invalid');
+    assertFalse(result, 'should return false for invalid direction');
+  });
+
+  // Test createExit validation
+  console.log('\nTesting createExit validation...');
+
+  await asyncTest('createExit returns null for null locationId', async () => {
+    const result = await locationService.createExit(null, 'n', 2);
+    assertEqual(result, null, 'should return null for null locationId');
+  });
+
+  await asyncTest('createExit returns null for non-number locationId', async () => {
+    const result = await locationService.createExit('abc', 'n', 2);
+    assertEqual(result, null, 'should return null for string locationId');
+  });
+
+  await asyncTest('createExit returns null for null direction', async () => {
+    const result = await locationService.createExit(1, null, 2);
+    assertEqual(result, null, 'should return null for null direction');
+  });
+
+  await asyncTest('createExit returns null for invalid direction', async () => {
+    const result = await locationService.createExit(1, 'invalid', 2);
+    assertEqual(result, null, 'should return null for invalid direction');
+  });
+
+  await asyncTest('createExit returns null for null targetLocationId', async () => {
+    const result = await locationService.createExit(1, 'n', null);
+    assertEqual(result, null, 'should return null for null targetLocationId');
+  });
+
+  await asyncTest('createExit returns null for non-number targetLocationId', async () => {
+    const result = await locationService.createExit(1, 'n', 'abc');
+    assertEqual(result, null, 'should return null for string targetLocationId');
+  });
+
+  // Test createBidirectionalExit validation
+  console.log('\nTesting createBidirectionalExit validation...');
+
+  await asyncTest('createBidirectionalExit returns null for invalid direction', async () => {
+    const result = await locationService.createBidirectionalExit(1, 'invalid', 2);
+    assertEqual(result, null, 'should return null for invalid direction');
+  });
+
+  // Test getExitById validation
+  console.log('\nTesting getExitById validation...');
+
+  await asyncTest('getExitById returns null for null exitId', async () => {
+    const result = await locationService.getExitById(null);
+    assertEqual(result, null, 'should return null for null exitId');
+  });
+
+  await asyncTest('getExitById returns null for non-number exitId', async () => {
+    const result = await locationService.getExitById('abc');
+    assertEqual(result, null, 'should return null for string exitId');
+  });
+
+  await asyncTest('getExitById returns null for zero exitId', async () => {
+    const result = await locationService.getExitById(0);
+    assertEqual(result, null, 'should return null for zero exitId');
+  });
+
+  // Test deleteExit validation
+  console.log('\nTesting deleteExit validation...');
+
+  await asyncTest('deleteExit returns false for null exitId', async () => {
+    const result = await locationService.deleteExit(null);
+    assertFalse(result, 'should return false for null exitId');
+  });
+
+  await asyncTest('deleteExit returns false for non-number exitId', async () => {
+    const result = await locationService.deleteExit('abc');
+    assertFalse(result, 'should return false for string exitId');
+  });
+
+  // Test deleteExitInDirection validation
+  console.log('\nTesting deleteExitInDirection validation...');
+
+  await asyncTest('deleteExitInDirection returns false for null locationId', async () => {
+    const result = await locationService.deleteExitInDirection(null, 'n');
+    assertFalse(result, 'should return false for null locationId');
+  });
+
+  await asyncTest('deleteExitInDirection returns false for null direction', async () => {
+    const result = await locationService.deleteExitInDirection(1, null);
+    assertFalse(result, 'should return false for null direction');
+  });
+
+  await asyncTest('deleteExitInDirection returns false for invalid direction', async () => {
+    const result = await locationService.deleteExitInDirection(1, 'invalid');
+    assertFalse(result, 'should return false for invalid direction');
+  });
+
+  // Test getExitsToLocation validation
+  console.log('\nTesting getExitsToLocation validation...');
+
+  await asyncTest('getExitsToLocation returns empty array for null targetLocationId', async () => {
+    const result = await locationService.getExitsToLocation(null);
+    assertDeepEqual(result, [], 'should return empty array for null targetLocationId');
+  });
+
+  await asyncTest('getExitsToLocation returns empty array for non-number targetLocationId', async () => {
+    const result = await locationService.getExitsToLocation('abc');
+    assertDeepEqual(result, [], 'should return empty array for string targetLocationId');
+  });
+
   // Print summary
   console.log('\n=== Test Summary ===');
   console.log(`Passed: ${testsPassed}`);

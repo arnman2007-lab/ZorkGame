@@ -250,6 +250,430 @@ function parseLocationData(location) {
   };
 }
 
+// ==========================================
+// Location Exit Functions
+// ==========================================
+
+/**
+ * Valid directions for movement
+ */
+const VALID_DIRECTIONS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw', 'up', 'down'];
+
+/**
+ * Direction display names
+ */
+const DIRECTION_NAMES = {
+  n: 'North',
+  s: 'South',
+  e: 'East',
+  w: 'West',
+  ne: 'Northeast',
+  nw: 'Northwest',
+  se: 'Southeast',
+  sw: 'Southwest',
+  up: 'Up',
+  down: 'Down'
+};
+
+/**
+ * Opposite directions for bidirectional exit creation
+ */
+const OPPOSITE_DIRECTIONS = {
+  n: 's',
+  s: 'n',
+  e: 'w',
+  w: 'e',
+  ne: 'sw',
+  nw: 'se',
+  se: 'nw',
+  sw: 'ne',
+  up: 'down',
+  down: 'up'
+};
+
+/**
+ * Parse exit data from database format to application format
+ * @param {Object} exit - Raw exit data from database
+ * @returns {Object} Parsed exit object
+ */
+function parseExitData(exit) {
+  return {
+    id: exit.id,
+    locationId: exit.location_id,
+    direction: exit.direction,
+    targetLocationId: exit.target_location_id,
+    requiresKey: exit.requires_key,
+    createdAt: exit.created_at
+  };
+}
+
+/**
+ * Get all available exits from a location
+ * @param {number} locationId - ID of the location
+ * @returns {Promise<Array>} Array of exit objects with direction and target info
+ */
+async function getExitsFromLocation(locationId) {
+  if (!locationId || typeof locationId !== 'number') {
+    return [];
+  }
+
+  const exits = await db.query(
+    `SELECT le.id, le.location_id, le.direction, le.target_location_id, le.requires_key, le.created_at,
+            l.title as target_title, l.map_id as target_map_id, l.x_coord as target_x, l.y_coord as target_y,
+            l.is_safe_zone as target_is_safe_zone
+     FROM location_exits le
+     JOIN locations l ON le.target_location_id = l.id
+     WHERE le.location_id = ?
+     ORDER BY FIELD(le.direction, 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw', 'up', 'down')`,
+    [locationId]
+  );
+
+  return exits.map(exit => ({
+    ...parseExitData(exit),
+    directionName: DIRECTION_NAMES[exit.direction] || exit.direction,
+    target: {
+      id: exit.target_location_id,
+      title: exit.target_title,
+      mapId: exit.target_map_id,
+      x: exit.target_x,
+      y: exit.target_y,
+      isSafeZone: Boolean(exit.target_is_safe_zone)
+    }
+  }));
+}
+
+/**
+ * Get available directions from a location (simplified list)
+ * @param {number} locationId - ID of the location
+ * @returns {Promise<Array>} Array of direction strings
+ */
+async function getAvailableDirections(locationId) {
+  if (!locationId || typeof locationId !== 'number') {
+    return [];
+  }
+
+  const exits = await db.query(
+    `SELECT direction FROM location_exits WHERE location_id = ?
+     ORDER BY FIELD(direction, 'n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw', 'up', 'down')`,
+    [locationId]
+  );
+
+  return exits.map(exit => exit.direction);
+}
+
+/**
+ * Get exit in a specific direction from a location
+ * @param {number} locationId - ID of the location
+ * @param {string} direction - Direction to check (n, s, e, w, ne, nw, se, sw, up, down)
+ * @returns {Promise<Object|null>} Exit object or null if no exit in that direction
+ */
+async function getExitInDirection(locationId, direction) {
+  if (!locationId || typeof locationId !== 'number') {
+    return null;
+  }
+
+  if (!direction || typeof direction !== 'string') {
+    return null;
+  }
+
+  const normalizedDirection = direction.toLowerCase().trim();
+
+  if (!VALID_DIRECTIONS.includes(normalizedDirection)) {
+    return null;
+  }
+
+  const exit = await db.queryOne(
+    `SELECT le.id, le.location_id, le.direction, le.target_location_id, le.requires_key, le.created_at,
+            l.title as target_title, l.map_id as target_map_id, l.x_coord as target_x, l.y_coord as target_y,
+            l.is_safe_zone as target_is_safe_zone
+     FROM location_exits le
+     JOIN locations l ON le.target_location_id = l.id
+     WHERE le.location_id = ? AND le.direction = ?`,
+    [locationId, normalizedDirection]
+  );
+
+  if (!exit) {
+    return null;
+  }
+
+  return {
+    ...parseExitData(exit),
+    directionName: DIRECTION_NAMES[exit.direction] || exit.direction,
+    target: {
+      id: exit.target_location_id,
+      title: exit.target_title,
+      mapId: exit.target_map_id,
+      x: exit.target_x,
+      y: exit.target_y,
+      isSafeZone: Boolean(exit.target_is_safe_zone)
+    }
+  };
+}
+
+/**
+ * Check if an exit exists in a specific direction
+ * @param {number} locationId - ID of the location
+ * @param {string} direction - Direction to check
+ * @returns {Promise<boolean>} True if exit exists
+ */
+async function exitExists(locationId, direction) {
+  if (!locationId || typeof locationId !== 'number') {
+    return false;
+  }
+
+  if (!direction || typeof direction !== 'string') {
+    return false;
+  }
+
+  const normalizedDirection = direction.toLowerCase().trim();
+
+  if (!VALID_DIRECTIONS.includes(normalizedDirection)) {
+    return false;
+  }
+
+  const result = await db.queryOne(
+    `SELECT 1 FROM location_exits WHERE location_id = ? AND direction = ?`,
+    [locationId, normalizedDirection]
+  );
+
+  return result !== null;
+}
+
+/**
+ * Create an exit from one location to another
+ * @param {number} locationId - Source location ID
+ * @param {string} direction - Direction of exit
+ * @param {number} targetLocationId - Target location ID
+ * @param {Object} [options] - Additional options
+ * @param {number} [options.requiresKey] - Item ID required to use this exit
+ * @returns {Promise<Object|null>} Created exit or null on failure
+ */
+async function createExit(locationId, direction, targetLocationId, options = {}) {
+  if (!locationId || typeof locationId !== 'number') {
+    return null;
+  }
+
+  if (!direction || typeof direction !== 'string') {
+    return null;
+  }
+
+  if (!targetLocationId || typeof targetLocationId !== 'number') {
+    return null;
+  }
+
+  const normalizedDirection = direction.toLowerCase().trim();
+
+  if (!VALID_DIRECTIONS.includes(normalizedDirection)) {
+    return null;
+  }
+
+  const result = await db.query(
+    `INSERT INTO location_exits (location_id, direction, target_location_id, requires_key)
+     VALUES (?, ?, ?, ?)`,
+    [locationId, normalizedDirection, targetLocationId, options.requiresKey || null]
+  );
+
+  if (!result.insertId) {
+    return null;
+  }
+
+  return getExitById(result.insertId);
+}
+
+/**
+ * Create a bidirectional exit between two locations
+ * @param {number} locationId1 - First location ID
+ * @param {string} direction - Direction from first to second location
+ * @param {number} locationId2 - Second location ID
+ * @param {Object} [options] - Additional options
+ * @param {number} [options.requiresKey] - Item ID required to use exit (applies to both directions)
+ * @returns {Promise<Object|null>} Object with both exits or null on failure
+ */
+async function createBidirectionalExit(locationId1, direction, locationId2, options = {}) {
+  const normalizedDirection = direction.toLowerCase().trim();
+
+  if (!VALID_DIRECTIONS.includes(normalizedDirection)) {
+    return null;
+  }
+
+  const oppositeDirection = OPPOSITE_DIRECTIONS[normalizedDirection];
+
+  if (!oppositeDirection) {
+    return null;
+  }
+
+  const exit1 = await createExit(locationId1, normalizedDirection, locationId2, options);
+  const exit2 = await createExit(locationId2, oppositeDirection, locationId1, options);
+
+  if (!exit1 || !exit2) {
+    return null;
+  }
+
+  return {
+    exit1,
+    exit2
+  };
+}
+
+/**
+ * Get an exit by its ID
+ * @param {number} exitId - ID of the exit
+ * @returns {Promise<Object|null>} Exit object or null if not found
+ */
+async function getExitById(exitId) {
+  if (!exitId || typeof exitId !== 'number') {
+    return null;
+  }
+
+  const exit = await db.queryOne(
+    `SELECT le.id, le.location_id, le.direction, le.target_location_id, le.requires_key, le.created_at,
+            l.title as target_title, l.map_id as target_map_id, l.x_coord as target_x, l.y_coord as target_y,
+            l.is_safe_zone as target_is_safe_zone
+     FROM location_exits le
+     JOIN locations l ON le.target_location_id = l.id
+     WHERE le.id = ?`,
+    [exitId]
+  );
+
+  if (!exit) {
+    return null;
+  }
+
+  return {
+    ...parseExitData(exit),
+    directionName: DIRECTION_NAMES[exit.direction] || exit.direction,
+    target: {
+      id: exit.target_location_id,
+      title: exit.target_title,
+      mapId: exit.target_map_id,
+      x: exit.target_x,
+      y: exit.target_y,
+      isSafeZone: Boolean(exit.target_is_safe_zone)
+    }
+  };
+}
+
+/**
+ * Delete an exit
+ * @param {number} exitId - ID of the exit to delete
+ * @returns {Promise<boolean>} True if exit was deleted
+ */
+async function deleteExit(exitId) {
+  if (!exitId || typeof exitId !== 'number') {
+    return false;
+  }
+
+  const result = await db.query(
+    `DELETE FROM location_exits WHERE id = ?`,
+    [exitId]
+  );
+
+  return result.affectedRows > 0;
+}
+
+/**
+ * Delete exit in a specific direction from a location
+ * @param {number} locationId - Source location ID
+ * @param {string} direction - Direction of exit to delete
+ * @returns {Promise<boolean>} True if exit was deleted
+ */
+async function deleteExitInDirection(locationId, direction) {
+  if (!locationId || typeof locationId !== 'number') {
+    return false;
+  }
+
+  if (!direction || typeof direction !== 'string') {
+    return false;
+  }
+
+  const normalizedDirection = direction.toLowerCase().trim();
+
+  if (!VALID_DIRECTIONS.includes(normalizedDirection)) {
+    return false;
+  }
+
+  const result = await db.query(
+    `DELETE FROM location_exits WHERE location_id = ? AND direction = ?`,
+    [locationId, normalizedDirection]
+  );
+
+  return result.affectedRows > 0;
+}
+
+/**
+ * Get exits that lead TO a specific location
+ * @param {number} targetLocationId - ID of the target location
+ * @returns {Promise<Array>} Array of exits that lead to this location
+ */
+async function getExitsToLocation(targetLocationId) {
+  if (!targetLocationId || typeof targetLocationId !== 'number') {
+    return [];
+  }
+
+  const exits = await db.query(
+    `SELECT le.id, le.location_id, le.direction, le.target_location_id, le.requires_key, le.created_at,
+            l.title as source_title, l.map_id as source_map_id, l.x_coord as source_x, l.y_coord as source_y
+     FROM location_exits le
+     JOIN locations l ON le.location_id = l.id
+     WHERE le.target_location_id = ?`,
+    [targetLocationId]
+  );
+
+  return exits.map(exit => ({
+    ...parseExitData(exit),
+    directionName: DIRECTION_NAMES[exit.direction] || exit.direction,
+    source: {
+      id: exit.location_id,
+      title: exit.source_title,
+      mapId: exit.source_map_id,
+      x: exit.source_x,
+      y: exit.source_y
+    }
+  }));
+}
+
+/**
+ * Check if a direction is valid
+ * @param {string} direction - Direction to validate
+ * @returns {boolean} True if valid direction
+ */
+function isValidDirection(direction) {
+  if (!direction || typeof direction !== 'string') {
+    return false;
+  }
+  return VALID_DIRECTIONS.includes(direction.toLowerCase().trim());
+}
+
+/**
+ * Get the opposite direction
+ * @param {string} direction - Direction to get opposite of
+ * @returns {string|null} Opposite direction or null if invalid
+ */
+function getOppositeDirection(direction) {
+  if (!direction || typeof direction !== 'string') {
+    return null;
+  }
+  const normalized = direction.toLowerCase().trim();
+  return OPPOSITE_DIRECTIONS[normalized] || null;
+}
+
+/**
+ * Get direction display name
+ * @param {string} direction - Direction code
+ * @returns {string} Display name or original direction if not found
+ */
+function getDirectionName(direction) {
+  if (!direction || typeof direction !== 'string') {
+    return '';
+  }
+  const normalized = direction.toLowerCase().trim();
+  return DIRECTION_NAMES[normalized] || direction;
+}
+
+// ==========================================
+// Location Update Functions
+// ==========================================
+
 /**
  * Update a location's title and description
  * @param {number} locationId - ID of the location
@@ -302,6 +726,7 @@ async function updateLocation(locationId, updates) {
 }
 
 module.exports = {
+  // Location functions
   getLocationByCoords,
   getLocationById,
   getLocationsByMapId,
@@ -311,5 +736,28 @@ module.exports = {
   getLocationCount,
   findNearestSafeZone,
   parseLocationData,
-  updateLocation
+  updateLocation,
+
+  // Exit functions
+  getExitsFromLocation,
+  getAvailableDirections,
+  getExitInDirection,
+  exitExists,
+  createExit,
+  createBidirectionalExit,
+  getExitById,
+  deleteExit,
+  deleteExitInDirection,
+  getExitsToLocation,
+
+  // Direction utilities
+  isValidDirection,
+  getOppositeDirection,
+  getDirectionName,
+  parseExitData,
+
+  // Constants
+  VALID_DIRECTIONS,
+  DIRECTION_NAMES,
+  OPPOSITE_DIRECTIONS
 };

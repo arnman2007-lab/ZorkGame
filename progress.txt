@@ -1044,3 +1044,38 @@
   - Tests validate module structure and input validation without requiring database
   - Service follows same pattern as raceService.js and classService.js
 ---
+
+## Iteration 41 - Add location exit resolver (get available directions from location)
+- What was implemented:
+  - Added exit resolver functions to server/services/locationService.js
+  - Core exit functions: getExitsFromLocation, getAvailableDirections, getExitInDirection, exitExists
+  - Exit CRUD: createExit, createBidirectionalExit, getExitById, deleteExit, deleteExitInDirection
+  - Reverse lookup: getExitsToLocation (find exits that lead TO a location)
+  - Direction utilities: isValidDirection, getOppositeDirection, getDirectionName
+  - Constants: VALID_DIRECTIONS, DIRECTION_NAMES, OPPOSITE_DIRECTIONS
+  - Supports 10 directions: n, s, e, w, ne, nw, se, sw, up, down
+  - Exit data includes target location info (title, mapId, coordinates, isSafeZone)
+  - Added parseExitData for database-to-app format conversion
+  - Added 62 new tests (103 total in locationService.test.js)
+
+- Files changed:
+  - server/services/locationService.js (updated with exit resolver functions)
+  - tests/locationService.test.js (added 62 tests for exit resolver, now 103 total)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Exit resolver is part of locationService.js (not a separate module)
+  - Key exit functions:
+    - getExitsFromLocation(locationId) - returns all exits with target info, ordered by compass
+    - getAvailableDirections(locationId) - returns simple array of direction strings
+    - getExitInDirection(locationId, direction) - get specific exit or null
+    - exitExists(locationId, direction) - check if exit exists (boolean)
+    - createExit(locationId, direction, targetLocationId, { requiresKey }) - create one-way exit
+    - createBidirectionalExit(locationId1, direction, locationId2) - create two-way exits
+    - getExitsToLocation(targetLocationId) - find all exits leading TO a location
+  - Direction validation is case-insensitive and trims whitespace
+  - VALID_DIRECTIONS: ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw', 'up', 'down']
+  - OPPOSITE_DIRECTIONS maps each direction to its reverse (n->s, up->down, etc.)
+  - Exit ordering uses MySQL FIELD() for consistent compass order
+  - requiresKey field stores item ID needed to use the exit (null if no key required)
+---
