@@ -5,6 +5,7 @@ const { requestLogger, notFoundHandler, errorHandler } = require('./middleware/e
 const { responseFormatterMiddleware } = require('./utils/responseFormatter');
 const authRoutes = require('./routes/auth');
 const characterRoutes = require('./routes/characters');
+const raceRoutes = require('./routes/races');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -23,6 +24,7 @@ app.use(responseFormatterMiddleware);
 // API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/characters', characterRoutes);
+app.use('/api/races', raceRoutes);
 
 // Basic routes
 app.get('/', (req, res) => {

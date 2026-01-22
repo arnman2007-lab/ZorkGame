@@ -814,3 +814,37 @@
   - Uniqueness is enforced at database level (UNIQUE constraint) and checked before INSERT
   - Tests use custom runner with test(name, fn) and asyncTest(name, fn) pattern
 ---
+
+## Iteration 34 - Create race selection logic with stat bonuses
+- What was implemented:
+  - Created race service module: server/services/raceService.js
+  - Created race routes: server/routes/races.js (GET /api/races, GET /api/races/:name, etc.)
+  - Service functions: getAllRaces, getRaceByName, getRaceById, parseRaceData, applyRaceStatBonuses
+  - Additional functions: isClassAvailableForRace, getRaceStatBonusPreview, calculateCharacterStats
+  - Routes provide race selection API with stat bonus previews
+  - Updated server/index.js to mount race routes at /api/races
+  - Created comprehensive tests: tests/raceService.test.js (25 tests)
+
+- Files changed:
+  - server/services/raceService.js (new)
+  - server/routes/races.js (new)
+  - server/index.js (added race routes import and mounting)
+  - tests/raceService.test.js (new - 25 tests)
+  - package.json (added test:raceService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Race service is at server/services/raceService.js
+  - Import: const raceService = require('./services/raceService')
+  - Key functions:
+    - getAllRaces() - returns all races with parsed JSON fields
+    - getRaceByName(name) - returns single race or null
+    - applyRaceStatBonuses(baseStats, raceBonuses) - combines stats, returns final values
+    - calculateCharacterStats(classStats, raceBonuses) - applies bonuses with min health/mana enforcement
+    - isClassAvailableForRace(raceName, className) - validates class for race
+    - getRaceStatBonusPreview(raceName) - returns detailed bonus breakdown
+  - parseRaceData() handles both JSON strings and already-parsed objects from MySQL
+  - Race routes are public (no authentication required) - they're game configuration data
+  - Tests run on port 3993 to avoid conflicts
+  - Services folder pattern: server/services/ for business logic modules
+---
