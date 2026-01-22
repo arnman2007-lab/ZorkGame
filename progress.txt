@@ -756,3 +756,61 @@
   - Auth middleware error message is "No authorization token provided" (not "No token provided")
   - This begins the Character Management section of Phase 2!
 ---
+
+## Iteration 32 - Create character creation endpoint (POST /api/characters)
+- What was implemented:
+  - Added POST /api/characters endpoint to server/routes/characters.js
+  - Character name validation (2-50 chars, starts with letter, allows letters/numbers/spaces/apostrophes/hyphens)
+  - Race validation (must exist in races table)
+  - Class validation (must exist in classes table, must be available for chosen race)
+  - Stat calculation from class starting_stats_json and race stat_bonuses_json
+  - Character creation with default level 1, exp 0, calculated health/mana
+  - Duplicate name checking (globally unique character names)
+  - Returns created character with all fields
+  - Added 13 new tests for POST endpoint (total 22 tests in characters.test.js)
+
+- Files changed:
+  - server/routes/characters.js (added validateCharacterName function and POST endpoint)
+  - tests/characters.test.js (added 13 tests for character creation)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - POST /api/characters creates a character with body: { name, race, class }
+  - Character names allow fantasy-style names: "Lord Eddard", "T'Challa", "Jon-Snow"
+  - Race validation checks races table and parses available_classes_json
+  - Class validation checks classes table and compares against race's available classes
+  - Starting health/mana = class starting_stats + race bonuses
+  - Uses `class: characterClass` destructuring since 'class' is a reserved word
+  - Response: 201 with created character, 400 for validation, 409 for duplicate name
+  - JSON fields from MySQL may already be parsed objects OR strings depending on driver
+---
+
+## Iteration 33 - Add character name validation (uniqueness, profanity filter)
+- What was implemented:
+  - Profanity filter utility was already present at server/utils/profanityFilter.js
+  - Profanity filter was already integrated into characters.js validateCharacterName function
+  - Created comprehensive tests: tests/profanityFilter.test.js (69 tests)
+  - Character name uniqueness was already implemented in POST /api/characters endpoint
+  - Updated package.json with test:profanityFilter script and added to main test suite
+
+- Files changed:
+  - tests/profanityFilter.test.js (new - 69 tests)
+  - package.json (updated test scripts)
+  - PRD.md (marked task complete)
+
+- Features of profanity filter:
+  - checkProfanity(text): Returns { clean: boolean, matches: string[] }
+  - isClean(text): Returns true if text contains no profanity
+  - normalizeText(text): Handles leetspeak (0=o, 4=a, 1=i, etc.) and separator evasion
+  - Whole-word matching for words that could be substrings (ass, gay, jap, sex, gm)
+  - Blocks admin/system impersonation words (admin, moderator, gamemaster, etc.)
+  - addBlockedWords/removeBlockedWords: Customize blocked words list
+  - censorText(text): Replaces profanity with asterisks
+
+- Learnings for future iterations:
+  - Profanity filter is at server/utils/profanityFilter.js
+  - Import: const { checkProfanity, isClean } = require('./utils/profanityFilter')
+  - Character name validation combines format regex + profanity check + uniqueness check
+  - Uniqueness is enforced at database level (UNIQUE constraint) and checked before INSERT
+  - Tests use custom runner with test(name, fn) and asyncTest(name, fn) pattern
+---

@@ -7,11 +7,12 @@ const express = require('express');
 const db = require('../database');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const { authenticate } = require('../middleware/authMiddleware');
+const { checkProfanity } = require('../utils/profanityFilter');
 
 const router = express.Router();
 
 /**
- * Validate character name format
+ * Validate character name format and content
  * @param {string} name - Character name to validate
  * @returns {Object} - { valid: boolean, error: string|null }
  */
@@ -34,6 +35,12 @@ function validateCharacterName(name) {
   const nameRegex = /^[a-zA-Z][a-zA-Z0-9 '\-]*$/;
   if (!nameRegex.test(trimmed)) {
     return { valid: false, error: 'Character name must start with a letter and can only contain letters, numbers, spaces, apostrophes, and hyphens' };
+  }
+
+  // Check for profanity
+  const profanityCheck = checkProfanity(trimmed);
+  if (!profanityCheck.clean) {
+    return { valid: false, error: 'Character name contains inappropriate content' };
   }
 
   return { valid: true, error: null };
