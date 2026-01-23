@@ -1481,6 +1481,103 @@ function testSpecialConnectionsTableSchema() {
     console.log('  - INDEX on is_hidden column: PASSED');
 }
 
+function testLocationItemsMigrationFileExists() {
+    console.log('Testing location_items migration file exists...');
+    const filePath = path.join(migrationsDir, '021_create_location_items_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('021_create_location_items_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testLocationItemsTableSchema() {
+    console.log('Testing location_items table schema structure...');
+    const filePath = path.join(migrationsDir, '021_create_location_items_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('location_items')) {
+        throw new Error('Table name should be "location_items"');
+    }
+    console.log('  - CREATE TABLE location_items statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'location_id', pattern: /location_id\s+(int|bigint)/i },
+        { name: 'item_id', pattern: /item_id\s+(int|bigint)/i },
+        { name: 'quantity', pattern: /quantity\s+(int|bigint)/i },
+        { name: 'dropped_by_character_id', pattern: /dropped_by_character_id\s+(int|bigint)/i },
+        { name: 'dropped_at', pattern: /dropped_at\s+timestamp/i },
+        { name: 'expires_at', pattern: /expires_at\s+timestamp/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to locations table
+    if (!sql.includes('foreign key') || !sql.includes('references locations')) {
+        throw new Error('Missing FOREIGN KEY reference to locations table');
+    }
+    console.log('  - Foreign key to locations table: PASSED');
+
+    // Check foreign key to items table
+    if (!sql.includes('references items')) {
+        throw new Error('Missing FOREIGN KEY reference to items table');
+    }
+    console.log('  - Foreign key to items table: PASSED');
+
+    // Check foreign key to characters table
+    if (!sql.includes('references characters')) {
+        throw new Error('Missing FOREIGN KEY reference to characters table');
+    }
+    console.log('  - Foreign key to characters table: PASSED');
+
+    // Check index on location_id
+    if (!sql.includes('idx_location_id') && !(sql.includes('index') && sql.includes('location_id'))) {
+        throw new Error('Missing INDEX on location_id column');
+    }
+    console.log('  - INDEX on location_id column: PASSED');
+
+    // Check index on item_id
+    if (!sql.includes('idx_item_id') && !(sql.includes('index') && sql.includes('item_id'))) {
+        throw new Error('Missing INDEX on item_id column');
+    }
+    console.log('  - INDEX on item_id column: PASSED');
+
+    // Check index on dropped_at
+    if (!sql.includes('idx_dropped_at') && !(sql.includes('index') && sql.includes('dropped_at'))) {
+        throw new Error('Missing INDEX on dropped_at column');
+    }
+    console.log('  - INDEX on dropped_at column: PASSED');
+
+    // Check index on expires_at
+    if (!sql.includes('idx_expires_at') && !(sql.includes('index') && sql.includes('expires_at'))) {
+        throw new Error('Missing INDEX on expires_at column');
+    }
+    console.log('  - INDEX on expires_at column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1525,6 +1622,8 @@ function runTests() {
         testPortalsTableSchema();
         testSpecialConnectionsMigrationFileExists();
         testSpecialConnectionsTableSchema();
+        testLocationItemsMigrationFileExists();
+        testLocationItemsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
