@@ -1307,3 +1307,46 @@
   - Uses locationService for exit existence checks
   - Key requirements stored as exit.requiresKey (item ID)
 ---
+
+## Iteration 48 - Create player position update service
+- What was implemented:
+  - Created player position service module: server/services/playerPositionService.js
+  - Position getters: getCharacterPosition, getCharacterLocationId, getCharactersAtLocation
+  - Position updates: updatePosition (direct coordinates), moveCharacter (by direction)
+  - Command-based movement: moveCharacterByCommand (parses "n", "north", "go north", etc.)
+  - Teleport: teleportToLocation (bypasses exit validation)
+  - Special movement: usePortal, useSpecialConnection (validates requirements)
+  - All functions validate inputs and return structured success/error responses
+  - Integrates with movementValidationService for exit validation
+  - Integrates with locationService for location lookups and portals
+  - Created comprehensive tests: tests/playerPositionService.test.js (55 tests)
+
+- Files changed:
+  - server/services/playerPositionService.js (new)
+  - tests/playerPositionService.test.js (new)
+  - package.json (added test:playerPositionService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Player position service is at server/services/playerPositionService.js
+  - Import: const playerPositionService = require('./services/playerPositionService')
+  - Key functions:
+    - getCharacterPosition(characterId) - returns { characterId, characterName, mapId, x, y }
+    - getCharacterLocationId(characterId) - returns location ID or null
+    - updatePosition(characterId, mapId, x, y) - direct coordinate update
+    - moveCharacter(characterId, direction, { character }) - move using validated exit
+    - moveCharacterByCommand(characterId, command, { character }) - parses "go north" style commands
+    - teleportToLocation(characterId, targetLocationId) - admin/special teleport
+    - usePortal(characterId, portalId, characterData) - use portal with requirement check
+    - useSpecialConnection(characterId, connectionId, characterData) - use special connection
+    - getCharactersAtLocation(locationId, { excludeCharacterId }) - get other players at location
+  - Return object for successful move includes:
+    - success: true
+    - characterId, characterName
+    - direction, directionDisplayName (for directional moves)
+    - previousPosition: { mapId, x, y, locationId, locationTitle }
+    - newPosition: { mapId, x, y, locationId, locationTitle }
+  - Error responses include: success: false, error, errorCode
+  - moveCharacterByCommand returns isMovementCommand: true/false to distinguish movement from other commands
+  - Tests handle DB unavailability gracefully (accept errors for DB-dependent operations)
+---
