@@ -75,7 +75,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add location visibility rules (what player can see in current location)
 
 ### Movement System
-- [ ] Create movement command parser (n/s/e/w/ne/nw/se/sw)
+- [x] Create movement command parser (n/s/e/w/ne/nw/se/sw)
 - [ ] Add movement validation (check if exit exists)
 - [ ] Create player position update service
 - [ ] Add movement broadcast to other players in room
