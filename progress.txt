@@ -1182,3 +1182,128 @@
   - Maps use 0-indexed coordinates: valid range is [0, width-1] x [0, height-1]
   - All functions handle invalid input gracefully (return null/false/error objects)
 ---
+
+## Iteration 45 - Add location visibility rules (what player can see in current location)
+- What was implemented:
+  - Created SQL migration file: database/migrations/021_create_location_items_table.sql
+  - Table includes: id, location_id, item_id, quantity, dropped_by_character_id, dropped_at, expires_at
+  - Added foreign key constraints to locations, items, and characters tables
+  - Created visibility service module: server/services/visibilityService.js
+  - Item visibility: getVisibleItems, getVisibleItemCount, canSeeItem, parseLocationItemData
+  - NPC visibility: getVisibleNpcs, getVisibleNpcCount, canSeeNpc, parseNpcData
+  - Player visibility: getVisiblePlayers, getVisiblePlayerCount, canSeePlayer, parseCharacterVisibilityData
+  - Exit/portal visibility: getVisibleExits, getVisiblePortals, getVisibleSpecialConnections
+  - Comprehensive view: getLocationView, getLocationDescription
+  - Created comprehensive tests: tests/visibilityService.test.js (57 tests)
+
+- Files changed:
+  - database/migrations/021_create_location_items_table.sql (new)
+  - server/services/visibilityService.js (new)
+  - tests/visibilityService.test.js (new)
+  - tests/schema.test.js (added location_items migration tests)
+  - package.json (added test:visibilityService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Visibility service is at server/services/visibilityService.js
+  - Import: const visibilityService = require('./services/visibilityService')
+  - Key functions:
+    - getVisibleItems(locationId, { includeExpired }) - get items on ground at location
+    - getVisibleNpcs(locationId, { hostileOnly, friendlyOnly, shopkeepersOnly }) - get NPCs at location
+    - getVisiblePlayers(locationId, { excludeCharacterId }) - get other players at location
+    - getVisibleExits(locationId) - delegates to locationService.getExitsFromLocation
+    - getVisiblePortals(locationId, { activeOnly }) - delegates to locationService.getPortalsAtLocation
+    - getVisibleSpecialConnections(locationId, { includeHidden }) - delegates to locationService
+    - getLocationView(locationId, { viewingCharacterId, includeHidden, includeExpired }) - comprehensive view
+    - getLocationDescription(locationId, options) - text-based description with title, fullDescription, sections
+  - location_items table tracks items dropped on the ground with optional expiration
+  - Items can be dropped by a character (tracked by dropped_by_character_id)
+  - expires_at allows for item decay/cleanup (NULL = never expires)
+  - NPC parsing handles both string JSON and already-parsed objects from MySQL
+  - parseNpcData includes isShopkeeper and hasDialogue boolean flags for easy filtering
+  - Player visibility uses location coordinates lookup (matches against current_map + x_coord + y_coord)
+  - This completes the Map & Location System section of Phase 3 - next is Movement System!
+---
+
+## Iteration 46 - Create movement command parser (n/s/e/w/ne/nw/se/sw)
+- What was implemented:
+  - Created movement command parser utility: server/utils/movementParser.js
+  - Parses player input for movement commands (n/s/e/w/ne/nw/se/sw/up/down)
+  - Direction aliases: supports short forms (n), full words (north), hyphenated (north-east), space-separated (north east)
+  - Vertical directions: up/down with aliases (u, d, climb, descend, ascend)
+  - Movement prefixes: go, walk, move, travel, head, run (e.g., "go north", "walk east")
+  - Case-insensitive parsing with whitespace handling
+  - Coordinate offset calculation for each direction
+  - Typo suggestion using Levenshtein distance for close matches
+  - Customization: addDirectionAlias, removeDirectionAlias, addMovementPrefix
+  - Created comprehensive tests: tests/movementParser.test.js (135 tests)
+
+- Files changed:
+  - server/utils/movementParser.js (new)
+  - tests/movementParser.test.js (new)
+  - package.json (added test:movementParser script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Movement parser is at server/utils/movementParser.js
+  - Import: const movementParser = require('./utils/movementParser')
+  - Key functions:
+    - parseMovementCommand(input) - main parser, returns { isMovement, direction, displayName, offset, prefix }
+    - isMovementCommand(input) - simple boolean check
+    - getDirection(input) - returns direction code or null
+    - normalizeDirection(direction) - converts aliases to canonical form
+    - isValidDirection(direction) - validates direction input
+    - getDirectionDisplayName(direction) - returns human-readable name
+    - getDirectionOffset(direction) - returns { dx, dy } for coordinate changes
+    - getOppositeDirection(direction) - returns opposite direction code
+    - calculateNewCoordinates(x, y, direction) - calculates new position
+    - findClosestDirection(input) - typo correction suggestions
+  - CANONICAL_DIRECTIONS: ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw', 'up', 'down']
+  - MOVEMENT_PREFIXES: ['go', 'walk', 'move', 'travel', 'head', 'run']
+  - up/down directions have offset { dx: 0, dy: 0 } - used for vertical movement via exits/special connections
+  - This begins the Movement System section of Phase 3!
+---
+
+## Iteration 47 - Add movement validation (check if exit exists)
+- What was implemented:
+  - Created movement validation service: server/services/movementValidationService.js
+  - Core validation: validateMovementDirection, validateMovementCommand, validateCompleteMovement
+  - Exit checking: canUseExit - validates if character can use exit (including key requirements)
+  - Movement options: getMovementOptions - returns all exits categorized by accessibility
+  - Destination validation: validateDestination - checks if target location exists
+  - Display formatting: formatExitsForDisplay - formats exits for player display
+  - Error codes: INVALID_LOCATION, INVALID_DIRECTION, UNKNOWN_DIRECTION, NO_EXIT, EXIT_BLOCKED, INVALID_TARGET
+  - Helpful error messages include available directions when movement fails
+  - Typo suggestions for misspelled directions
+  - Created comprehensive tests: tests/movementValidationService.test.js (64 tests)
+
+- Files changed:
+  - server/services/movementValidationService.js (new)
+  - tests/movementValidationService.test.js (new)
+  - package.json (added test:movementValidationService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Movement validation service is at server/services/movementValidationService.js
+  - Import: const movementValidationService = require('./services/movementValidationService')
+  - Key functions:
+    - validateMovementDirection(locationId, direction) - checks if exit exists in direction
+    - validateMovementCommand(locationId, input) - parses player input and validates movement
+    - validateCompleteMovement(locationId, direction, character) - includes character key checks
+    - canUseExit(exit, character) - checks if character has required key
+    - getMovementOptions(locationId, character) - returns { exits, accessible, blocked }
+    - formatExitsForDisplay(exits) - returns "Obvious exits: North, South, and East"
+  - Return object for validateMovementDirection includes:
+    - canMove: boolean
+    - direction: normalized direction code
+    - directionDisplayName: human-readable name
+    - exit: full exit object if exists
+    - destination: target location info
+    - error: error message if canMove is false
+    - errorCode: machine-readable error code
+    - availableDirections: list of valid exits from current location
+    - suggestion: typo suggestion if direction was misspelled
+  - Uses movementParser for direction normalization and aliases
+  - Uses locationService for exit existence checks
+  - Key requirements stored as exit.requiresKey (item ID)
+---
