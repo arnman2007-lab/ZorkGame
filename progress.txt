@@ -1429,3 +1429,39 @@
   - Tests run on same pattern as other tests (test/asyncTest functions)
   - This creates the commands/ folder - future commands follow this pattern
 ---
+
+## Iteration 51 - Add "examine" command for detailed object inspection
+- What was implemented:
+  - Created examine command module: server/commands/examineCommand.js
+  - Parses examine commands: examine, ex, x, inspect, study, check
+  - Also handles "look at/in/on/under/behind/through" commands (targeting specific objects)
+  - Searches multiple target types: inventory items, ground items, NPCs, players, exits, portals, special connections, self
+  - Returns detailed descriptions with type-specific formatting
+  - Currency formatting utility (copper/silver/gold)
+  - Created comprehensive tests: tests/examineCommand.test.js (161 tests)
+
+- Files changed:
+  - server/commands/examineCommand.js (new)
+  - tests/examineCommand.test.js (new)
+  - package.json (added test:examineCommand script to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Examine command is at server/commands/examineCommand.js
+  - Import: const examineCommand = require('./commands/examineCommand')
+  - Key functions:
+    - isExamineCommand(input) - checks if input is an examine command
+    - parseExamineCommand(input) - parses input, returns { isExamine, hasTarget, target, prefix }
+    - executeExamine(characterId, targetName, options) - executes examine and returns detailed info
+    - executeExamineCommand(characterId, input, options) - parses and executes in one call
+    - formatExamineResult(result) - formats result for text output
+  - EXAMINE_ALIASES: ['examine', 'ex', 'x', 'inspect', 'study', 'check']
+  - EXAMINE_PREFIXES: ['examine ', 'ex ', 'x ', 'inspect ', 'study ', 'check ', 'look at ', 'look in ', etc.]
+  - TARGET_TYPES: ITEM, NPC, PLAYER, EXIT, PORTAL, SPECIAL_CONNECTION, SELF, UNKNOWN
+  - Searches inventory first, then ground items, then NPCs, players, exits, portals, special connections
+  - isTargetSelf() checks for 'self', 'myself', 'me', or character name
+  - formatCurrency(copper) - 100 copper = 1 silver, 10000 copper = 1 gold
+  - Each target type has its own formatting function (formatItemDescription, formatNpcDescription, etc.)
+  - Look at/in/on commands are now handled by examine command, not look command
+  - Look command now properly delegates targeted looks to examine
+---
