@@ -1350,3 +1350,82 @@
   - moveCharacterByCommand returns isMovementCommand: true/false to distinguish movement from other commands
   - Tests handle DB unavailability gracefully (accept errors for DB-dependent operations)
 ---
+
+## Iteration 49 - Add movement broadcast to other players in room
+- What was implemented:
+  - Movement broadcast service already existed at server/services/movementBroadcastService.js
+  - Comprehensive tests already existed at tests/movementBroadcastService.test.js (56 tests)
+  - Added movementBroadcastService to main test suite in package.json
+  - Added test:movementBroadcastService script to package.json
+
+- Files changed:
+  - package.json (updated test script to include movementBroadcastService)
+  - PRD.md (marked task complete)
+
+- Features of movement broadcast service:
+  - WebSocket server integration: setWebSocketServer, getWebSocketServer
+  - Character/client registration: registerCharacter, unregisterCharacter, unregisterClient
+  - Client-character lookups: getClientIdForCharacter, getCharacterIdForClient
+  - Location tracking: addClientToLocation, removeClientFromAllLocations, getClientsAtLocation, updateCharacterLocation
+  - Message creators: createDepartureMessage, createArrivalMessage, createTeleportMessage, createPortalMessage, createSpecialConnectionMessage
+  - Broadcasting: broadcastToLocation, broadcastMovement
+  - MESSAGE_TYPES: PLAYER_ARRIVED, PLAYER_DEPARTED, PLAYER_TELEPORTED_IN, PLAYER_TELEPORTED_OUT, PLAYER_USED_PORTAL, PLAYER_USED_CONNECTION
+  - Utility: getStats, reset
+
+- Learnings for future iterations:
+  - Movement broadcast service is at server/services/movementBroadcastService.js
+  - Import: const movementBroadcastService = require('./services/movementBroadcastService')
+  - Key functions:
+    - setWebSocketServer(wss) - configure with WebSocket server instance
+    - registerCharacter(characterId, clientId, locationId) - associate WebSocket client with character and location
+    - broadcastMovement(moveResult) - broadcast departure/arrival to affected rooms
+    - createDepartureMessage({ characterName, characterId, direction, directionDisplayName }) - create departure notification
+    - createArrivalMessage({ characterName, characterId, direction, directionDisplayName, locationTitle }) - create arrival notification
+    - getClientsAtLocation(locationId) - get WebSocket clients at a location
+    - updateCharacterLocation(characterId, newLocationId) - update tracked location after movement
+  - Arrival messages use opposite direction (moving north means "arrived from the south")
+  - Teleport messages use "appeared/vanished in a flash of light"
+  - Portal/connection messages include portal/connection name
+  - broadcastMovement excludes the moving player from notifications
+  - broadcastMovement returns { broadcasted: true/false, departureNotifications, arrivalNotifications }
+  - Service maintains in-memory maps for character<->client and location<->clients associations
+  - getStats() returns registeredCharacters, registeredClients, trackedLocations, totalClientsTracked
+---
+
+## Iteration 50 - Create "look" command to describe current location
+- What was implemented:
+  - Created look command module: server/commands/lookCommand.js
+  - Parser functions: isLookCommand, parseLookCommand - detect and parse look commands
+  - Execution functions: executeLook, executeLookCommand - execute look and get location description
+  - Look aliases: "look", "l", "look around", "look room", "examine room", "where am i", "whereami"
+  - Look prefixes: "look at", "look in", "look inside", "look on", "look under", "look behind", "look through" - for examining specific things
+  - Formatting: formatLookResult - converts look result to text output
+  - Brief mode support: just title, description, exits
+  - Full mode support: comprehensive location view with items, NPCs, players, exits, portals, special connections
+  - Integration with visibilityService.getLocationDescription and playerPositionService
+  - Customization: addLookAlias, addLookPrefix for extending commands
+  - Created comprehensive tests: tests/lookCommand.test.js (90 tests)
+
+- Files changed:
+  - server/commands/lookCommand.js (new)
+  - tests/lookCommand.test.js (new)
+  - package.json (added test:lookCommand script to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Commands are in server/commands/ directory (new pattern)
+  - Import: const lookCommand = require('./commands/lookCommand')
+  - Key functions:
+    - isLookCommand(input) - returns boolean if input is a look command
+    - parseLookCommand(input) - returns { isLook, type: 'room'|'target', target?, prefix? }
+    - executeLook(characterId, options) - executes look and returns location description
+    - executeLookCommand(characterId, input, options) - parses and executes look command
+    - formatLookResult(lookResult) - formats result for text output
+  - Look command types:
+    - "room" - looking at the current location (look, l, look around)
+    - "target" - looking at something specific (look at sword, look in chest)
+  - Target look commands return USE_EXAMINE error code - will be expanded in "examine" command task
+  - Prefixes have trailing space to require a target (e.g., "look at " not "look at")
+  - Tests run on same pattern as other tests (test/asyncTest functions)
+  - This creates the commands/ folder - future commands follow this pattern
+---

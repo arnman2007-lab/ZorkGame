@@ -79,7 +79,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add movement validation (check if exit exists)
 - [x] Create player position update service
 - [x] Add movement broadcast to other players in room
-- [ ] Create "look" command to describe current location
+- [x] Create "look" command to describe current location
 - [ ] Add "examine" command for detailed object inspection
 - [ ] Create auto-save on room entry
 
