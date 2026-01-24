@@ -3,8 +3,9 @@
   "version": "1.0.0",
   "main": "index.js",
   "scripts": {
-    "test": "node tests/schema.test.js && node tests/server.test.js && node tests/websocket.test.js && node tests/database.test.js && node tests/config.test.js && node tests/errorLogger.test.js && node tests/responseFormatter.test.js && node tests/auth.test.js && node tests/passwordHasher.test.js && node tests/jwtHelper.test.js && node tests/tokenBlacklist.test.js && node tests/profanityFilter.test.js && node tests/characters.test.js && node tests/raceService.test.js && node tests/classService.test.js && node tests/statRerollService.test.js && node tests/mapGenerator.test.js && node tests/locationService.test.js && node tests/visibilityService.test.js && node tests/movementParser.test.js && node tests/movementValidationService.test.js && node tests/playerPositionService.test.js",
+    "test": "node tests/schema.test.js && node tests/server.test.js && node tests/websocket.test.js && node tests/database.test.js && node tests/config.test.js && node tests/errorLogger.test.js && node tests/responseFormatter.test.js && node tests/auth.test.js && node tests/passwordHasher.test.js && node tests/jwtHelper.test.js && node tests/tokenBlacklist.test.js && node tests/profanityFilter.test.js && node tests/characters.test.js && node tests/raceService.test.js && node tests/classService.test.js && node tests/statRerollService.test.js && node tests/mapGenerator.test.js && node tests/locationService.test.js && node tests/visibilityService.test.js && node tests/movementParser.test.js && node tests/movementValidationService.test.js && node tests/playerPositionService.test.js && node tests/movementBroadcastService.test.js",
     "test:playerPositionService": "node tests/playerPositionService.test.js",
+    "test:movementBroadcastService": "node tests/movementBroadcastService.test.js",
     "test:movementValidationService": "node tests/movementValidationService.test.js",
     "test:movementParser": "node tests/movementParser.test.js",
     "test:auth": "node tests/auth.test.js",
