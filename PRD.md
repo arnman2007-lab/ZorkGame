@@ -81,7 +81,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add movement broadcast to other players in room
 - [x] Create "look" command to describe current location
 - [x] Add "examine" command for detailed object inspection
-- [ ] Create auto-save on room entry
+- [x] Create auto-save on room entry
 
 ### Game State Manager
 - [ ] Create player session manager (track online players)

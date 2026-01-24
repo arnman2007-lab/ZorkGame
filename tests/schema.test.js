@@ -1578,6 +1578,49 @@ function testLocationItemsTableSchema() {
     console.log('  - INDEX on expires_at column: PASSED');
 }
 
+function testCharacterLastSavedMigrationFileExists() {
+    console.log('Testing character last_saved_at migration file exists...');
+    const filePath = path.join(migrationsDir, '022_add_character_last_saved.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('022_add_character_last_saved.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testCharacterLastSavedMigrationSchema() {
+    console.log('Testing character last_saved_at migration schema...');
+    const filePath = path.join(migrationsDir, '022_add_character_last_saved.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check ALTER TABLE statement
+    if (!sql.includes('alter table')) {
+        throw new Error('Missing ALTER TABLE statement');
+    }
+    if (!sql.includes('characters')) {
+        throw new Error('Should alter characters table');
+    }
+    console.log('  - ALTER TABLE characters statement: PASSED');
+
+    // Check last_saved_at column
+    if (!sql.includes('last_saved_at')) {
+        throw new Error('Missing last_saved_at column');
+    }
+    console.log('  - last_saved_at column: PASSED');
+
+    // Check column type is TIMESTAMP
+    if (!/last_saved_at\s+timestamp/i.test(fullSql)) {
+        throw new Error('last_saved_at should be TIMESTAMP type');
+    }
+    console.log('  - last_saved_at is TIMESTAMP type: PASSED');
+
+    // Check index on last_saved_at
+    if (!sql.includes('idx_last_saved_at') && !(sql.includes('index') && sql.includes('last_saved_at'))) {
+        throw new Error('Missing INDEX on last_saved_at column');
+    }
+    console.log('  - INDEX on last_saved_at column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1624,6 +1667,8 @@ function runTests() {
         testSpecialConnectionsTableSchema();
         testLocationItemsMigrationFileExists();
         testLocationItemsTableSchema();
+        testCharacterLastSavedMigrationFileExists();
+        testCharacterLastSavedMigrationSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
