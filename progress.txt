@@ -1465,3 +1465,89 @@
   - Look at/in/on commands are now handled by examine command, not look command
   - Look command now properly delegates targeted looks to examine
 ---
+
+## Iteration 52 - Create auto-save on room entry
+- What was implemented:
+  - Created SQL migration file: database/migrations/022_add_character_last_saved.sql
+  - Migration adds last_saved_at TIMESTAMP column to characters table
+  - Added index on last_saved_at for efficient queries on save time
+  - Created auto-save service module: server/services/autoSaveService.js
+  - Core functions: saveCharacter, saveOnRoomEntry, forceSave, batchSave
+  - Query functions: getCharacterData, getLastSaveTime, canSave
+  - Configuration: configure, reset, getConfig, getStats
+  - Supports selective field saving via options (savePosition, saveHealth, saveMana, saveExp, saveLevel, saveStats, updateTimestamp)
+  - Rate limiting support with minSaveInterval configuration
+  - Created comprehensive tests: tests/autoSaveService.test.js (64 tests)
+
+- Files changed:
+  - database/migrations/022_add_character_last_saved.sql (new)
+  - server/services/autoSaveService.js (new)
+  - tests/autoSaveService.test.js (new)
+  - tests/schema.test.js (added migration validation tests)
+  - package.json (added test:autoSaveService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Auto-save service is at server/services/autoSaveService.js
+  - Import: const autoSaveService = require('./services/autoSaveService')
+  - Key functions:
+    - saveOnRoomEntry(characterId, moveResult, options) - main function to call after movement
+    - saveCharacter(characterId, characterData, options) - general character save
+    - forceSave(characterId, characterData, options) - bypasses rate limiting
+    - batchSave(saveRequests) - save multiple characters at once
+    - getCharacterData(characterId) - get character state for saving
+    - getLastSaveTime(characterId) - query last save timestamp from DB
+    - canSave(characterId) - check rate limiting
+    - configure({ enabled, minSaveInterval, logSaves }) - configure auto-save behavior
+  - DEFAULT_SAVE_OPTIONS includes: savePosition, saveHealth, saveMana, saveExp, saveLevel, saveStats, updateTimestamp (all true by default)
+  - Rate limiting via minSaveInterval prevents excessive DB writes
+  - saveOnRoomEntry extracts position data from playerPositionService moveResult
+  - Service maintains in-memory lastSaveTimes map for rate limiting
+  - Tests validate without requiring database connection
+  - This completes the Movement System section of Phase 3 - next is Game State Manager!
+---
+
+## Iteration 53 - Create player session manager (track online players)
+- What was implemented:
+  - Created player session manager module: server/services/playerSessionManager.js
+  - Session lifecycle: createSession, endSession
+  - Session states: CONNECTING, ONLINE, IDLE, AFK, DISCONNECTING, OFFLINE
+  - State management: setSessionState, setOnline, setIdle, setAFK
+  - Character management: selectCharacter, deselectCharacter
+  - Activity tracking: updateActivity, updateClientId
+  - Query functions: getSession, getSessionByCharacter, getSessionByClient, getAllSessions
+  - Online status: isOnline, isCharacterOnline, getOnlineUserIds, getOnlineCharacterIds, getOnlineCount
+  - Session maintenance: checkIdleSessions (auto-transitions based on timeouts)
+  - Metadata: setMetadata, getMetadata (arbitrary key-value storage per session)
+  - Event system: on, off (listen to session events)
+  - Statistics: getStats (counts by state, active characters, connected clients)
+  - Created comprehensive tests: tests/playerSessionManager.test.js (103 tests)
+
+- Files changed:
+  - server/services/playerSessionManager.js (new)
+  - tests/playerSessionManager.test.js (new - 103 tests)
+  - package.json (added test:playerSessionManager script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Player session manager is at server/services/playerSessionManager.js
+  - Import: const playerSessionManager = require('./services/playerSessionManager')
+  - Key functions:
+    - createSession(userId, { clientId, username, ipAddress, metadata }) - create new session
+    - endSession(userId, { reason }) - end session, clean up mappings
+    - selectCharacter(userId, characterId, characterName) - associate character with session
+    - deselectCharacter(userId) - remove character association
+    - updateActivity(userId) - update lastActivity, auto-transition from idle/afk to online
+    - isOnline(userId) - check if user has active session
+    - isCharacterOnline(characterId) - check if character is in an active session
+    - getAllSessions({ withCharacter, state }) - get filtered list of sessions
+    - getOnlineCount({ withCharacter }) - get count of online players
+    - checkIdleSessions() - auto-transition sessions to idle/afk/timeout based on config
+    - on(event, callback), off(event, callback) - event listener registration
+  - SESSION_STATES: CONNECTING, ONLINE, IDLE, AFK, DISCONNECTING, OFFLINE
+  - SESSION_EVENTS: SESSION_STARTED, SESSION_ENDED, STATE_CHANGED, CHARACTER_SELECTED, CHARACTER_DESELECTED, ACTIVITY_UPDATED
+  - Configurable timeouts: idleTimeout (5 min), afkTimeout (15 min), sessionTimeout (1 hour)
+  - Three mappings maintained: sessions (userId->session), characterToUser (characterId->userId), clientToUser (clientId->userId)
+  - Tests run on same pattern as other tests (test/asyncTest functions)
+  - This begins the Game State Manager section of Phase 3!
+---
