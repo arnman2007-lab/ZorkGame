@@ -85,7 +85,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Game State Manager
 - [x] Create player session manager (track online players)
-- [ ] Add player position tracking in memory
+- [x] Add player position tracking in memory
 - [ ] Create room occupancy tracker (who's in each location)
 - [ ] Add player action queue system
 - [ ] Create state sync service (memory to database)
