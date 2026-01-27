@@ -1551,3 +1551,86 @@
   - Tests run on same pattern as other tests (test/asyncTest functions)
   - This begins the Game State Manager section of Phase 3!
 ---
+
+## Iteration 54 - Add player position tracking in memory
+- What was implemented:
+  - Created player position tracker module: server/services/playerPositionTracker.js
+  - Position management: setPosition, getPosition, hasPosition, clearPosition
+  - Convenience methods: updateFromMoveResult, syncFromDatabase
+  - Room occupancy tracking: getCharactersAtLocation, getPositionsAtLocation, getCharacterCountAtLocation
+  - Location queries: isCharacterAtLocation, getOccupiedRooms, getRoomOccupancyStats
+  - Bulk queries: getAllPositions, getTrackedCount
+  - Event system: on, off (POSITION_UPDATED, POSITION_CLEARED, CHARACTER_ENTERED_ROOM, CHARACTER_LEFT_ROOM)
+  - Statistics: getStats
+  - Session integration: initSessionIntegration (auto-clears position when session ends)
+  - Created comprehensive tests: tests/playerPositionTracker.test.js (75 tests)
+
+- Files changed:
+  - server/services/playerPositionTracker.js (new)
+  - tests/playerPositionTracker.test.js (new - 75 tests)
+  - package.json (added test:playerPositionTracker script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Player position tracker is at server/services/playerPositionTracker.js
+  - Import: const playerPositionTracker = require('./services/playerPositionTracker')
+  - Key functions:
+    - setPosition(characterId, { mapId, x, y, locationId, locationTitle }) - set character position
+    - getPosition(characterId) - get position or null
+    - hasPosition(characterId) - check if character is tracked
+    - clearPosition(characterId) - remove character from tracking
+    - updateFromMoveResult(moveResult) - update position from playerPositionService result
+    - syncFromDatabase(characterId, dbPosition) - load initial position from DB
+    - getCharactersAtLocation(locationId, { excludeCharacterId }) - get character IDs at location
+    - getPositionsAtLocation(locationId, { excludeCharacterId }) - get full position data at location
+    - getCharacterCountAtLocation(locationId) - count characters at location
+    - isCharacterAtLocation(characterId, locationId) - check if character is at specific location
+    - getOccupiedRooms() - get list of locationIds with at least one player
+    - initSessionIntegration() - set up listeners to auto-clear on session end
+  - POSITION_EVENTS: POSITION_UPDATED, POSITION_CLEARED, CHARACTER_ENTERED_ROOM, CHARACTER_LEFT_ROOM
+  - Two in-memory maps: positions (characterId->position), roomOccupancy (locationId->Set of characterIds)
+  - Room occupancy tracking can be disabled via configure({ trackRoomOccupancy: false })
+  - This completes the "player position tracking in memory" task - room occupancy tracker is next!
+---
+
+## Iteration 55 - Create room occupancy tracker (who's in each location)
+- What was implemented:
+  - Created room occupancy tracker at server/services/roomOccupancyTracker.js
+  - Builds on playerPositionTracker and playerSessionManager to provide focused room queries
+  - Features:
+    - Player queries: getPlayersAtLocation, getPlayerCountAtLocation, isPlayerAtLocation, getVisiblePlayersForCharacter
+    - NPC management: registerNpc, unregisterNpc, getNpcsAtLocation, isNpcAtLocation, getNpcAtLocation
+    - Combined queries: getAllAtLocation (players + NPCs), getTotalCountAtLocation
+    - Location status: isLocationOccupied, isLocationEmpty, getOccupiedLocations
+    - Search and stats: findLocations (with criteria), getOccupancyStats, getStats
+    - Formatting: getFormattedOccupancy (for display), formatOccupancyDescription (natural language)
+    - Events: PLAYER_ENTERED, PLAYER_LEFT, ROOM_BECAME_OCCUPIED, ROOM_BECAME_EMPTY, OCCUPANCY_CHANGED
+    - Integration: initIntegration() to set up position tracker listeners
+  - Created comprehensive tests: tests/roomOccupancyTracker.test.js (70 tests)
+
+- Files changed:
+  - server/services/roomOccupancyTracker.js (new)
+  - tests/roomOccupancyTracker.test.js (new - 70 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Room occupancy tracker is at server/services/roomOccupancyTracker.js
+  - Import: const roomOccupancyTracker = require('./services/roomOccupancyTracker')
+  - Key functions:
+    - getPlayersAtLocation(locationId, { excludeCharacterId, includeDetails }) - get players at location
+    - getVisiblePlayersForCharacter(locationId, viewingCharacterId) - get other players visible to character
+    - registerNpc(locationId, { npcId, name, isHostile, isShopkeeper }) - track NPC at location
+    - unregisterNpc(locationId, npcId) - remove NPC from location
+    - getNpcsAtLocation(locationId, { hostileOnly, friendlyOnly, shopkeepersOnly }) - get NPCs with filters
+    - getAllAtLocation(locationId, options) - returns { players, npcs, totalCount }
+    - findLocations({ minPlayers, maxPlayers, hasNpcs, hasHostileNpcs }) - search locations by criteria
+    - getFormattedOccupancy(locationId, viewingCharacterId) - returns formatted display data
+    - formatOccupancyDescription(playerNames, npcNames) - "Hero is here. You see Guard."
+    - initIntegration() - sets up event listeners on playerPositionTracker
+  - OCCUPANCY_EVENTS: PLAYER_ENTERED, PLAYER_LEFT, ROOM_BECAME_OCCUPIED, ROOM_BECAME_EMPTY, OCCUPANCY_CHANGED
+  - ENTITY_TYPES: PLAYER, NPC
+  - Player data comes from playerPositionTracker/playerSessionManager (no separate storage)
+  - NPC data is stored in-memory in this module (npcOccupancy Map)
+  - Configuration options: trackPlayers, trackNpcs, logEvents, includeOfflinePlayers
+  - Tests use mocks for playerPositionTracker and playerSessionManager
+---
