@@ -1732,3 +1732,103 @@
   - Tracks stats: totalSyncs, failedSyncs, charactersSynced, lastSync, lastSyncDuration
   - Event system for monitoring: SYNC_STARTED, SYNC_COMPLETED, SYNC_FAILED, CHARACTER_SYNCED, BATCH_SYNCED
 ---
+
+## Iteration 58 - Add graceful shutdown handler (save all states)
+- What was implemented:
+  - Created graceful shutdown handler: server/services/gracefulShutdownHandler.js
+  - SHUTDOWN_EVENTS: SHUTDOWN_INITIATED, SHUTDOWN_PHASE, SHUTDOWN_COMPLETE, SHUTDOWN_ERROR, SHUTDOWN_TIMEOUT
+  - SHUTDOWN_PHASES: INITIATED, STOP_ACCEPTING, SYNC_STATE, END_SESSIONS, CLOSE_WEBSOCKETS, CLOSE_DATABASE, COMPLETE
+  - Core shutdown functionality:
+    - shutdown(options) - main shutdown function with phased execution
+    - executePhase(name, fn, timeout) - runs each phase with timeout protection
+    - phaseStopAccepting - stops HTTP server from accepting new connections
+    - phaseSyncState - syncs all game state to database via stateSyncService.shutdownSync()
+    - phaseEndSessions - ends all player sessions and clears positions
+    - phaseCloseWebSockets - sends shutdown message to clients and closes connections
+    - phaseCloseDatabase - closes database connection pool
+  - Signal handling:
+    - registerSignalHandlers() - registers handlers for SIGTERM/SIGINT
+    - unregisterSignalHandlers() - removes signal handlers
+    - signalHandler(signal) - triggers graceful shutdown on signal
+  - Initialization:
+    - initialize(server, wss, options) - sets up handler with server references
+    - setServerReferences(server, wss) - sets server references for shutdown
+  - Configuration:
+    - configure(options) - configures timeout, syncTimeout, exitOnComplete, signals, etc.
+    - reset() - resets configuration and state
+    - getConfig() - returns current configuration
+  - Event system:
+    - on(event, callback), off(event, callback) - event listener registration
+    - emitEvent(event, data) - emits events to listeners
+  - State tracking:
+    - isShuttingDown() - check if shutdown in progress
+    - getShutdownState() - get detailed shutdown state
+    - getStats() - get shutdown handler statistics
+  - Created comprehensive tests: tests/gracefulShutdownHandler.test.js (37 tests)
+
+- Files changed:
+  - server/services/gracefulShutdownHandler.js (new)
+  - tests/gracefulShutdownHandler.test.js (new - 37 tests)
+  - package.json (added test:gracefulShutdownHandler script and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Graceful shutdown handler is at server/services/gracefulShutdownHandler.js
+  - Import: const gracefulShutdownHandler = require('./services/gracefulShutdownHandler')
+  - Key functions:
+    - initialize(server, wss, { config, registerSignals }) - set up handler at server startup
+    - shutdown({ reason, exitCode }) - trigger graceful shutdown
+    - isShuttingDown() - check if shutdown in progress
+    - on(event, callback) - listen to shutdown events
+  - Shutdown phases execute in order: stop_accepting -> sync_state -> end_sessions -> close_websockets -> close_database
+  - Each phase has individual timeout + overall timeout for entire shutdown
+  - Prevents double shutdown (returns early if already shutting down)
+  - Integrates with stateSyncService.shutdownSync() to save all game state
+  - Sends server_shutdown WebSocket message to all connected clients
+  - Clears player sessions, positions, and action queues during shutdown
+  - Default timeouts: overall (30s), syncTimeout (15s), closeConnectionsTimeout (10s)
+  - exitOnComplete: true by default (calls process.exit after shutdown)
+  - Tests use exitOnComplete: false and mock servers to test without actually exiting
+  - This completes the Game State Manager section of Phase 3 - next is Phase 4: Inventory & Items!
+---
+
+## Iteration 59 - Create inventory retrieval service (GET /api/inventory)
+- What was implemented:
+  - Created inventory service module: server/services/inventoryService.js
+  - Created inventory routes: server/routes/inventory.js
+  - GET /api/inventory/:characterId - retrieve full inventory with item details
+  - GET /api/inventory/:characterId?type=X - filter by item type
+  - GET /api/inventory/:characterId/equipped - get equipped items
+  - GET /api/inventory/:characterId/item/:inventoryId - get specific item
+  - GET /api/inventory/:characterId/count - get item counts
+  - Service functions: getInventory, getInventoryItem, getEquippedItems, getInventoryByType, hasItem, getInventoryCount
+  - Utility functions: parseInventoryItem, calculateInventoryStats
+  - Full ownership validation (user must own character)
+  - Joins inventory with items table for complete item details
+  - Calculates inventory statistics (total weight, value, type breakdown)
+  - Created comprehensive tests: tests/inventoryService.test.js (23 tests)
+
+- Files changed:
+  - server/services/inventoryService.js (new)
+  - server/routes/inventory.js (new)
+  - server/index.js (added inventory routes import and mounting)
+  - tests/inventoryService.test.js (new - 23 tests)
+  - package.json (added test:inventoryService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Inventory service is at server/services/inventoryService.js
+  - Import: const inventoryService = require('./services/inventoryService')
+  - Key functions:
+    - getInventory(characterId, userId) - returns full inventory with stats
+    - getInventoryItem(inventoryId, characterId, userId) - returns single item
+    - getEquippedItems(characterId, userId) - returns only equipped items
+    - getInventoryByType(characterId, userId, type) - filters by item type
+    - hasItem(characterId, itemId) - checks if character has item
+    - getInventoryCount(characterId) - returns totalItems and uniqueItems
+  - parseInventoryItem() handles JSON stats parsing (string or object)
+  - calculateInventoryStats() computes totals for weight, value, and type breakdown
+  - Routes are mounted at /api/inventory (character ID is path param, not query param)
+  - Tests run on port 3990 to avoid conflicts
+  - This begins Phase 4: Inventory & Items!
+---

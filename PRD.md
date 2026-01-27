@@ -96,7 +96,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 4: Inventory & Items
 
 ### Inventory System
-- [ ] Create inventory retrieval service (GET /api/inventory)
+- [x] Create inventory retrieval service (GET /api/inventory)
 - [ ] Add inventory slot management (position-based storage)
 - [ ] Create "take" command to pick up items from location
 - [ ] Create "drop" command to place items in location
