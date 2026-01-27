@@ -99,7 +99,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create inventory retrieval service (GET /api/inventory)
 - [x] Add inventory slot management (position-based storage)
 - [x] Create "take" command to pick up items from location
-- [ ] Create "drop" command to place items in location
+- [x] Create "drop" command to place items in location
 - [ ] Add weight calculation for inventory limits
 - [ ] Create "inventory" command to display player items
 - [ ] Add item stacking logic for identical items

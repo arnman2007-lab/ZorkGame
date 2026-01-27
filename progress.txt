@@ -1926,3 +1926,60 @@
   - If new item, it gets assigned to first available slot
   - Tests use same pattern as other test files (custom test() and asyncTest() functions)
 ---
+
+## Iteration 62 - Create "drop" command to place items in location
+- What was implemented:
+  - Created drop command module: server/commands/dropCommand.js
+  - Command parsing and validation:
+    - isDropCommand() - checks if input is a drop command
+    - parseDropCommand() - parses command to extract target
+    - DROP_ALIASES: drop, discard, toss, throw, leave, put
+    - DROP_PREFIXES: "drop ", "discard ", "toss ", "throw ", "leave ", "put down ", "put "
+    - DROP_ALL_TARGETS: all, everything, *
+  - Core drop functions:
+    - executeDrop(characterId, targetName, options) - drop a single item by name
+    - executeDropAll(characterId, options) - drop all unequipped items from inventory
+    - executeDropCommand(characterId, input, options) - parse and execute
+    - findItemInInventory(characterId, targetName) - find item by name (exact/partial match)
+    - dropItemToGround(characterId, inventoryId, locationId, quantity) - low-level transfer
+  - Features:
+    - Takes items from inventory table and adds to location_items table
+    - Supports item stacking (adds to existing ground stack if same item)
+    - Cannot drop equipped items (must unequip first)
+    - Partial quantity support (drop some, keep rest in inventory)
+    - Uses database transaction for atomicity
+    - Tracks dropped_by_character_id for attribution
+  - Formatting functions:
+    - formatDropMessage(result) - "You drop [item]."
+    - formatDropAllMessage(results) - list of items dropped
+    - formatDropResult(result) - formatted text output
+  - Alias management: addDropAlias(), addDropPrefix(), getDropAliases(), getDropPrefixes()
+  - Created comprehensive tests: tests/dropCommand.test.js (86 tests)
+
+- Files changed:
+  - server/commands/dropCommand.js (new)
+  - tests/dropCommand.test.js (new - 86 tests)
+  - package.json (added test:dropCommand script to test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Drop command is at server/commands/dropCommand.js
+  - Import: const dropCommand = require('./commands/dropCommand')
+  - Key functions:
+    - isDropCommand(input) - checks if input is a drop command
+    - parseDropCommand(input) - parses command, returns { isDrop, hasTarget, target, isAll }
+    - executeDropCommand(characterId, input) - main entry point
+    - executeDrop(characterId, targetName) - drop single item
+    - executeDropAll(characterId) - drop all unequipped items
+    - dropItemToGround(characterId, inventoryId, locationId, quantity) - low-level transfer
+  - Pattern follows takeCommand structure exactly (reverse operation)
+  - "drop all" / "discard everything" / "toss *" triggers executeDropAll
+  - Items are found by exact match first, then partial match
+  - Uses playerPositionService.getCharacterLocationId() to get current location
+  - Cannot drop equipped items - returns ITEM_EQUIPPED error
+  - Drops only unequipped items for "drop all"
+  - Database transaction ensures atomicity (either item moves or nothing changes)
+  - If item exists on ground, quantity is added to existing stack
+  - If new on ground, creates new location_items entry with dropped_by_character_id
+  - Tests use same pattern as other test files (custom test() and asyncTest() functions)
+---
