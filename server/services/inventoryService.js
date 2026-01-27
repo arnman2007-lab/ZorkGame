@@ -365,6 +365,388 @@ async function getInventoryCount(characterId) {
   };
 }
 
+// Default inventory size (50 slots as per MVP spec)
+const DEFAULT_INVENTORY_SIZE = 50;
+
+/**
+ * Get the first available slot position in a character's inventory
+ * @param {number} characterId - ID of the character
+ * @param {number} maxSlots - Maximum number of slots (default 50)
+ * @returns {Promise<number|null>} First available slot position or null if full
+ */
+async function findFirstAvailableSlot(characterId, maxSlots = DEFAULT_INVENTORY_SIZE) {
+  // Get all occupied slot positions
+  const occupiedSlots = await db.query(
+    `SELECT slot_position FROM inventory
+     WHERE character_id = ? AND slot_position IS NOT NULL
+     ORDER BY slot_position ASC`,
+    [characterId]
+  );
+
+  const occupiedSet = new Set(occupiedSlots.map(row => row.slot_position));
+
+  // Find first available slot (0-indexed)
+  for (let i = 0; i < maxSlots; i++) {
+    if (!occupiedSet.has(i)) {
+      return i;
+    }
+  }
+
+  return null; // Inventory is full
+}
+
+/**
+ * Get all available slot positions in a character's inventory
+ * @param {number} characterId - ID of the character
+ * @param {number} maxSlots - Maximum number of slots (default 50)
+ * @returns {Promise<Array<number>>} Array of available slot positions
+ */
+async function getAvailableSlots(characterId, maxSlots = DEFAULT_INVENTORY_SIZE) {
+  // Get all occupied slot positions
+  const occupiedSlots = await db.query(
+    `SELECT slot_position FROM inventory
+     WHERE character_id = ? AND slot_position IS NOT NULL`,
+    [characterId]
+  );
+
+  const occupiedSet = new Set(occupiedSlots.map(row => row.slot_position));
+  const available = [];
+
+  for (let i = 0; i < maxSlots; i++) {
+    if (!occupiedSet.has(i)) {
+      available.push(i);
+    }
+  }
+
+  return available;
+}
+
+/**
+ * Check if a slot position is valid
+ * @param {number} slotPosition - The slot position to validate
+ * @param {number} maxSlots - Maximum number of slots (default 50)
+ * @returns {boolean} True if valid, false otherwise
+ */
+function isValidSlotPosition(slotPosition, maxSlots = DEFAULT_INVENTORY_SIZE) {
+  return Number.isInteger(slotPosition) && slotPosition >= 0 && slotPosition < maxSlots;
+}
+
+/**
+ * Check if a slot position is occupied
+ * @param {number} characterId - ID of the character
+ * @param {number} slotPosition - The slot position to check
+ * @returns {Promise<Object|null>} Inventory item at slot or null if empty
+ */
+async function getItemAtSlot(characterId, slotPosition) {
+  const item = await db.queryOne(
+    `SELECT inv.id AS inventory_id, inv.item_id, inv.quantity, inv.equipped, inv.slot_position,
+            inv.created_at AS added_at, inv.updated_at,
+            i.name, i.description, i.type, i.weight, i.value_copper, i.stats_json
+     FROM inventory inv
+     JOIN items i ON inv.item_id = i.id
+     WHERE inv.character_id = ? AND inv.slot_position = ?`,
+    [characterId, slotPosition]
+  );
+
+  return item ? parseInventoryItem(item) : null;
+}
+
+/**
+ * Assign an item to a specific slot position
+ * @param {number} inventoryId - ID of the inventory entry
+ * @param {number} characterId - ID of the character
+ * @param {number} slotPosition - Target slot position
+ * @param {number} maxSlots - Maximum number of slots (default 50)
+ * @returns {Promise<Object>} Result object with success or error
+ */
+async function assignSlot(inventoryId, characterId, slotPosition, maxSlots = DEFAULT_INVENTORY_SIZE) {
+  // Validate slot position
+  if (!isValidSlotPosition(slotPosition, maxSlots)) {
+    return { error: `Invalid slot position. Must be between 0 and ${maxSlots - 1}`, code: 'VALIDATION_ERROR' };
+  }
+
+  // Verify the inventory item exists and belongs to the character
+  const inventoryItem = await db.queryOne(
+    'SELECT id, character_id, slot_position FROM inventory WHERE id = ?',
+    [inventoryId]
+  );
+
+  if (!inventoryItem) {
+    return { error: 'Inventory item not found', code: 'NOT_FOUND' };
+  }
+
+  if (inventoryItem.character_id !== characterId) {
+    return { error: 'Item does not belong to this character', code: 'FORBIDDEN' };
+  }
+
+  // Check if the target slot is already occupied by a different item
+  const existingItem = await db.queryOne(
+    'SELECT id FROM inventory WHERE character_id = ? AND slot_position = ? AND id != ?',
+    [characterId, slotPosition, inventoryId]
+  );
+
+  if (existingItem) {
+    return { error: 'Slot is already occupied', code: 'SLOT_OCCUPIED' };
+  }
+
+  // Update the slot position
+  await db.query(
+    'UPDATE inventory SET slot_position = ? WHERE id = ?',
+    [slotPosition, inventoryId]
+  );
+
+  return {
+    success: true,
+    inventoryId,
+    slotPosition,
+    previousSlot: inventoryItem.slot_position
+  };
+}
+
+/**
+ * Move an item to a new slot, optionally swapping with an existing item
+ * @param {number} characterId - ID of the character
+ * @param {number} fromSlot - Source slot position
+ * @param {number} toSlot - Destination slot position
+ * @param {number} userId - ID of the user (for ownership validation)
+ * @param {number} maxSlots - Maximum number of slots (default 50)
+ * @returns {Promise<Object>} Result object with success or error
+ */
+async function moveItem(characterId, fromSlot, toSlot, userId, maxSlots = DEFAULT_INVENTORY_SIZE) {
+  // Validate character ownership
+  const character = await db.queryOne(
+    'SELECT id, user_id FROM characters WHERE id = ?',
+    [characterId]
+  );
+
+  if (!character) {
+    return { error: 'Character not found', code: 'NOT_FOUND' };
+  }
+
+  if (character.user_id !== userId) {
+    return { error: 'Not authorized to access this character', code: 'FORBIDDEN' };
+  }
+
+  // Validate slot positions
+  if (!isValidSlotPosition(fromSlot, maxSlots)) {
+    return { error: `Invalid source slot. Must be between 0 and ${maxSlots - 1}`, code: 'VALIDATION_ERROR' };
+  }
+
+  if (!isValidSlotPosition(toSlot, maxSlots)) {
+    return { error: `Invalid destination slot. Must be between 0 and ${maxSlots - 1}`, code: 'VALIDATION_ERROR' };
+  }
+
+  if (fromSlot === toSlot) {
+    return { error: 'Source and destination slots are the same', code: 'VALIDATION_ERROR' };
+  }
+
+  // Get item in source slot
+  const sourceItem = await db.queryOne(
+    'SELECT id, item_id FROM inventory WHERE character_id = ? AND slot_position = ?',
+    [characterId, fromSlot]
+  );
+
+  if (!sourceItem) {
+    return { error: 'No item in source slot', code: 'NOT_FOUND' };
+  }
+
+  // Check if destination slot has an item (for swap)
+  const destItem = await db.queryOne(
+    'SELECT id, item_id FROM inventory WHERE character_id = ? AND slot_position = ?',
+    [characterId, toSlot]
+  );
+
+  if (destItem) {
+    // Swap items using temporary slot (null)
+    // Step 1: Move source item to null temporarily
+    await db.query('UPDATE inventory SET slot_position = NULL WHERE id = ?', [sourceItem.id]);
+    // Step 2: Move dest item to source slot
+    await db.query('UPDATE inventory SET slot_position = ? WHERE id = ?', [fromSlot, destItem.id]);
+    // Step 3: Move source item to dest slot
+    await db.query('UPDATE inventory SET slot_position = ? WHERE id = ?', [toSlot, sourceItem.id]);
+
+    return {
+      success: true,
+      action: 'swap',
+      moved: { inventoryId: sourceItem.id, fromSlot, toSlot },
+      swapped: { inventoryId: destItem.id, fromSlot: toSlot, toSlot: fromSlot }
+    };
+  } else {
+    // Simple move to empty slot
+    await db.query('UPDATE inventory SET slot_position = ? WHERE id = ?', [toSlot, sourceItem.id]);
+
+    return {
+      success: true,
+      action: 'move',
+      moved: { inventoryId: sourceItem.id, fromSlot, toSlot }
+    };
+  }
+}
+
+/**
+ * Move an item by inventory ID to a specific slot
+ * @param {number} inventoryId - ID of the inventory entry to move
+ * @param {number} characterId - ID of the character
+ * @param {number} toSlot - Destination slot position
+ * @param {number} userId - ID of the user (for ownership validation)
+ * @param {number} maxSlots - Maximum number of slots (default 50)
+ * @returns {Promise<Object>} Result object with success or error
+ */
+async function moveItemById(inventoryId, characterId, toSlot, userId, maxSlots = DEFAULT_INVENTORY_SIZE) {
+  // Validate character ownership
+  const character = await db.queryOne(
+    'SELECT id, user_id FROM characters WHERE id = ?',
+    [characterId]
+  );
+
+  if (!character) {
+    return { error: 'Character not found', code: 'NOT_FOUND' };
+  }
+
+  if (character.user_id !== userId) {
+    return { error: 'Not authorized to access this character', code: 'FORBIDDEN' };
+  }
+
+  // Validate destination slot
+  if (!isValidSlotPosition(toSlot, maxSlots)) {
+    return { error: `Invalid destination slot. Must be between 0 and ${maxSlots - 1}`, code: 'VALIDATION_ERROR' };
+  }
+
+  // Get the source item
+  const sourceItem = await db.queryOne(
+    'SELECT id, item_id, slot_position FROM inventory WHERE id = ? AND character_id = ?',
+    [inventoryId, characterId]
+  );
+
+  if (!sourceItem) {
+    return { error: 'Inventory item not found', code: 'NOT_FOUND' };
+  }
+
+  const fromSlot = sourceItem.slot_position;
+
+  if (fromSlot === toSlot) {
+    return { error: 'Item is already in the destination slot', code: 'VALIDATION_ERROR' };
+  }
+
+  // Check if destination slot has an item (for swap)
+  const destItem = await db.queryOne(
+    'SELECT id, item_id FROM inventory WHERE character_id = ? AND slot_position = ?',
+    [characterId, toSlot]
+  );
+
+  if (destItem) {
+    // Swap items
+    await db.query('UPDATE inventory SET slot_position = NULL WHERE id = ?', [sourceItem.id]);
+    await db.query('UPDATE inventory SET slot_position = ? WHERE id = ?', [fromSlot, destItem.id]);
+    await db.query('UPDATE inventory SET slot_position = ? WHERE id = ?', [toSlot, sourceItem.id]);
+
+    return {
+      success: true,
+      action: 'swap',
+      moved: { inventoryId: sourceItem.id, fromSlot, toSlot },
+      swapped: { inventoryId: destItem.id, fromSlot: toSlot, toSlot: fromSlot }
+    };
+  } else {
+    // Simple move
+    await db.query('UPDATE inventory SET slot_position = ? WHERE id = ?', [toSlot, sourceItem.id]);
+
+    return {
+      success: true,
+      action: 'move',
+      moved: { inventoryId: sourceItem.id, fromSlot, toSlot }
+    };
+  }
+}
+
+/**
+ * Auto-arrange inventory items to fill empty slots
+ * @param {number} characterId - ID of the character
+ * @param {number} userId - ID of the user (for ownership validation)
+ * @param {number} maxSlots - Maximum number of slots (default 50)
+ * @returns {Promise<Object>} Result object with success or error
+ */
+async function compactInventory(characterId, userId, maxSlots = DEFAULT_INVENTORY_SIZE) {
+  // Validate character ownership
+  const character = await db.queryOne(
+    'SELECT id, user_id FROM characters WHERE id = ?',
+    [characterId]
+  );
+
+  if (!character) {
+    return { error: 'Character not found', code: 'NOT_FOUND' };
+  }
+
+  if (character.user_id !== userId) {
+    return { error: 'Not authorized to access this character', code: 'FORBIDDEN' };
+  }
+
+  // Get all inventory items ordered by current slot position
+  const items = await db.query(
+    `SELECT id, slot_position FROM inventory
+     WHERE character_id = ?
+     ORDER BY slot_position ASC`,
+    [characterId]
+  );
+
+  if (items.length === 0) {
+    return { success: true, itemsMoved: 0 };
+  }
+
+  // Assign sequential slots starting from 0
+  let itemsMoved = 0;
+  for (let i = 0; i < items.length; i++) {
+    if (items[i].slot_position !== i) {
+      await db.query('UPDATE inventory SET slot_position = ? WHERE id = ?', [i, items[i].id]);
+      itemsMoved++;
+    }
+  }
+
+  return {
+    success: true,
+    itemsMoved,
+    totalItems: items.length
+  };
+}
+
+/**
+ * Get slot occupancy map for a character's inventory
+ * @param {number} characterId - ID of the character
+ * @param {number} maxSlots - Maximum number of slots (default 50)
+ * @returns {Promise<Object>} Object with slot information
+ */
+async function getSlotMap(characterId, maxSlots = DEFAULT_INVENTORY_SIZE) {
+  const items = await db.query(
+    `SELECT inv.id AS inventory_id, inv.item_id, inv.slot_position, i.name, i.type
+     FROM inventory inv
+     JOIN items i ON inv.item_id = i.id
+     WHERE inv.character_id = ?`,
+    [characterId]
+  );
+
+  const slotMap = {};
+  let occupiedCount = 0;
+
+  for (const item of items) {
+    if (item.slot_position !== null) {
+      slotMap[item.slot_position] = {
+        inventoryId: item.inventory_id,
+        itemId: item.item_id,
+        name: item.name,
+        type: item.type
+      };
+      occupiedCount++;
+    }
+  }
+
+  return {
+    slots: slotMap,
+    maxSlots,
+    occupiedCount,
+    availableCount: maxSlots - occupiedCount,
+    isFull: occupiedCount >= maxSlots
+  };
+}
+
 module.exports = {
   getInventory,
   getInventoryItem,
@@ -373,5 +755,16 @@ module.exports = {
   parseInventoryItem,
   calculateInventoryStats,
   hasItem,
-  getInventoryCount
+  getInventoryCount,
+  // Slot management functions
+  DEFAULT_INVENTORY_SIZE,
+  findFirstAvailableSlot,
+  getAvailableSlots,
+  isValidSlotPosition,
+  getItemAtSlot,
+  assignSlot,
+  moveItem,
+  moveItemById,
+  compactInventory,
+  getSlotMap
 };

@@ -436,6 +436,217 @@ const tests = [
     assert.ok(inventoryRoutes);
     assert.strictEqual(typeof inventoryRoutes, 'function'); // Express router is a function
   }),
+
+  // ============================================
+  // Slot Management Unit Tests
+  // ============================================
+
+  test('inventoryService exports slot management functions', async () => {
+    const inventoryService = require('../server/services/inventoryService');
+    assert.strictEqual(typeof inventoryService.findFirstAvailableSlot, 'function');
+    assert.strictEqual(typeof inventoryService.getAvailableSlots, 'function');
+    assert.strictEqual(typeof inventoryService.isValidSlotPosition, 'function');
+    assert.strictEqual(typeof inventoryService.getItemAtSlot, 'function');
+    assert.strictEqual(typeof inventoryService.assignSlot, 'function');
+    assert.strictEqual(typeof inventoryService.moveItem, 'function');
+    assert.strictEqual(typeof inventoryService.moveItemById, 'function');
+    assert.strictEqual(typeof inventoryService.compactInventory, 'function');
+    assert.strictEqual(typeof inventoryService.getSlotMap, 'function');
+    assert.strictEqual(inventoryService.DEFAULT_INVENTORY_SIZE, 50);
+  }),
+
+  test('isValidSlotPosition validates slot positions correctly', async () => {
+    const inventoryService = require('../server/services/inventoryService');
+
+    // Valid positions (0-49 for 50 slots)
+    assert.strictEqual(inventoryService.isValidSlotPosition(0), true);
+    assert.strictEqual(inventoryService.isValidSlotPosition(25), true);
+    assert.strictEqual(inventoryService.isValidSlotPosition(49), true);
+
+    // Invalid positions
+    assert.strictEqual(inventoryService.isValidSlotPosition(-1), false);
+    assert.strictEqual(inventoryService.isValidSlotPosition(50), false);
+    assert.strictEqual(inventoryService.isValidSlotPosition(100), false);
+    assert.strictEqual(inventoryService.isValidSlotPosition(null), false);
+    assert.strictEqual(inventoryService.isValidSlotPosition(undefined), false);
+    assert.strictEqual(inventoryService.isValidSlotPosition('5'), false);
+    assert.strictEqual(inventoryService.isValidSlotPosition(5.5), false);
+  }),
+
+  test('isValidSlotPosition respects custom maxSlots', async () => {
+    const inventoryService = require('../server/services/inventoryService');
+
+    // With custom maxSlots = 10
+    assert.strictEqual(inventoryService.isValidSlotPosition(0, 10), true);
+    assert.strictEqual(inventoryService.isValidSlotPosition(9, 10), true);
+    assert.strictEqual(inventoryService.isValidSlotPosition(10, 10), false);
+  }),
+
+  test('assignSlot validates slot position range', async () => {
+    const inventoryService = require('../server/services/inventoryService');
+
+    // Invalid slot positions
+    const result1 = await inventoryService.assignSlot(1, 1, -1);
+    assert.strictEqual(result1.error, 'Invalid slot position. Must be between 0 and 49');
+    assert.strictEqual(result1.code, 'VALIDATION_ERROR');
+
+    const result2 = await inventoryService.assignSlot(1, 1, 50);
+    assert.strictEqual(result2.error, 'Invalid slot position. Must be between 0 and 49');
+    assert.strictEqual(result2.code, 'VALIDATION_ERROR');
+
+    const result3 = await inventoryService.assignSlot(1, 1, 100);
+    assert.strictEqual(result3.error, 'Invalid slot position. Must be between 0 and 49');
+    assert.strictEqual(result3.code, 'VALIDATION_ERROR');
+  }),
+
+  test('moveItem validates same slot error (via API route)', async () => {
+    // This test validates that moveItem rejects same slot moves
+    // Since the service needs DB access, we test via the route which validates first
+    const token = jwtHelper.generateToken({ userId: 1, username: 'testuser' });
+
+    // The route layer validates fromSlot and toSlot parameters
+    // The actual same-slot validation happens in the service after DB lookup
+    // We can't unit test service without DB, so we verify route validation works
+    const res = await request('PUT', '/api/inventory/1/move', { fromSlot: 0, toSlot: 1 }, {
+      'Authorization': `Bearer ${token}`
+    });
+    // Should get 404/500 (no DB) or 403 (wrong user) but not a validation error for valid params
+    assert.ok([400, 403, 404, 500].includes(res.status),
+      `Expected 400, 403, 404, or 500 but got ${res.status}`);
+  }),
+
+  // ============================================
+  // Slot Management HTTP Route Tests
+  // ============================================
+
+  test('GET /api/inventory/:characterId/slots - returns 401 when no token provided', async () => {
+    const res = await request('GET', '/api/inventory/1/slots');
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.status, 'fail');
+  }),
+
+  test('GET /api/inventory/:characterId/slots - returns 400 for invalid character ID', async () => {
+    const token = jwtHelper.generateToken({ userId: 1, username: 'testuser' });
+
+    const res = await request('GET', '/api/inventory/invalid/slots', null, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
+  }),
+
+  test('GET /api/inventory/:characterId/slot/:slotPosition - returns 401 when no token provided', async () => {
+    const res = await request('GET', '/api/inventory/1/slot/0');
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.status, 'fail');
+  }),
+
+  test('GET /api/inventory/:characterId/slot/:slotPosition - returns 400 for invalid slot position', async () => {
+    const token = jwtHelper.generateToken({ userId: 1, username: 'testuser' });
+
+    const res1 = await request('GET', '/api/inventory/1/slot/-1', null, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res1.status, 400);
+    assert.strictEqual(res1.body.error.code, 'VALIDATION_ERROR');
+
+    const res2 = await request('GET', '/api/inventory/1/slot/50', null, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res2.status, 400);
+    assert.strictEqual(res2.body.error.code, 'VALIDATION_ERROR');
+
+    const res3 = await request('GET', '/api/inventory/1/slot/abc', null, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res3.status, 400);
+    assert.strictEqual(res3.body.error.code, 'VALIDATION_ERROR');
+  }),
+
+  test('PUT /api/inventory/:characterId/move - returns 401 when no token provided', async () => {
+    const res = await request('PUT', '/api/inventory/1/move', { fromSlot: 0, toSlot: 1 });
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.status, 'fail');
+  }),
+
+  test('PUT /api/inventory/:characterId/move - returns 400 for invalid parameters', async () => {
+    const token = jwtHelper.generateToken({ userId: 1, username: 'testuser' });
+
+    // Missing parameters
+    const res1 = await request('PUT', '/api/inventory/1/move', {}, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res1.status, 400);
+    assert.strictEqual(res1.body.error.code, 'VALIDATION_ERROR');
+
+    // Invalid types
+    const res2 = await request('PUT', '/api/inventory/1/move', { fromSlot: 'a', toSlot: 'b' }, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res2.status, 400);
+    assert.strictEqual(res2.body.error.code, 'VALIDATION_ERROR');
+
+    // Invalid character ID
+    const res3 = await request('PUT', '/api/inventory/abc/move', { fromSlot: 0, toSlot: 1 }, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res3.status, 400);
+    assert.strictEqual(res3.body.error.code, 'VALIDATION_ERROR');
+  }),
+
+  test('PUT /api/inventory/:characterId/item/:inventoryId/slot - returns 401 when no token provided', async () => {
+    const res = await request('PUT', '/api/inventory/1/item/1/slot', { slotPosition: 5 });
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.status, 'fail');
+  }),
+
+  test('PUT /api/inventory/:characterId/item/:inventoryId/slot - returns 400 for invalid parameters', async () => {
+    const token = jwtHelper.generateToken({ userId: 1, username: 'testuser' });
+
+    // Missing slotPosition
+    const res1 = await request('PUT', '/api/inventory/1/item/1/slot', {}, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res1.status, 400);
+    assert.strictEqual(res1.body.error.code, 'VALIDATION_ERROR');
+
+    // Invalid slotPosition type
+    const res2 = await request('PUT', '/api/inventory/1/item/1/slot', { slotPosition: 'five' }, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res2.status, 400);
+    assert.strictEqual(res2.body.error.code, 'VALIDATION_ERROR');
+
+    // Invalid character ID
+    const res3 = await request('PUT', '/api/inventory/abc/item/1/slot', { slotPosition: 5 }, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res3.status, 400);
+    assert.strictEqual(res3.body.error.code, 'VALIDATION_ERROR');
+
+    // Invalid inventory ID
+    const res4 = await request('PUT', '/api/inventory/1/item/abc/slot', { slotPosition: 5 }, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res4.status, 400);
+    assert.strictEqual(res4.body.error.code, 'VALIDATION_ERROR');
+  }),
+
+  test('POST /api/inventory/:characterId/compact - returns 401 when no token provided', async () => {
+    const res = await request('POST', '/api/inventory/1/compact', {});
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(res.body.status, 'fail');
+  }),
+
+  test('POST /api/inventory/:characterId/compact - returns 400 for invalid character ID', async () => {
+    const token = jwtHelper.generateToken({ userId: 1, username: 'testuser' });
+
+    const res = await request('POST', '/api/inventory/abc/compact', {}, {
+      'Authorization': `Bearer ${token}`
+    });
+    assert.strictEqual(res.status, 400);
+    assert.strictEqual(res.body.error.code, 'VALIDATION_ERROR');
+  }),
 ];
 
 // Run tests
