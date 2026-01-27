@@ -1832,3 +1832,97 @@
   - Tests run on port 3990 to avoid conflicts
   - This begins Phase 4: Inventory & Items!
 ---
+
+## Iteration 60 - Add inventory slot management (position-based storage)
+- What was implemented:
+  - Added slot management functions to server/services/inventoryService.js:
+    - DEFAULT_INVENTORY_SIZE constant (50 slots as per MVP spec)
+    - findFirstAvailableSlot(characterId, maxSlots) - finds first empty slot
+    - getAvailableSlots(characterId, maxSlots) - returns array of all available slots
+    - isValidSlotPosition(slotPosition, maxSlots) - validates slot is 0-49
+    - getItemAtSlot(characterId, slotPosition) - gets item at specific slot
+    - assignSlot(inventoryId, characterId, slotPosition, maxSlots) - assigns item to slot
+    - moveItem(characterId, fromSlot, toSlot, userId, maxSlots) - moves/swaps items by slot
+    - moveItemById(inventoryId, characterId, toSlot, userId, maxSlots) - moves item by ID
+    - compactInventory(characterId, userId, maxSlots) - auto-arranges to fill gaps
+    - getSlotMap(characterId, maxSlots) - returns full slot occupancy map
+  - Added API endpoints to server/routes/inventory.js:
+    - GET /api/inventory/:characterId/slots - get slot map with occupancy info
+    - GET /api/inventory/:characterId/slot/:slotPosition - get item at specific slot
+    - PUT /api/inventory/:characterId/move - move/swap items (body: fromSlot, toSlot)
+    - PUT /api/inventory/:characterId/item/:inventoryId/slot - move by ID (body: slotPosition)
+    - POST /api/inventory/:characterId/compact - auto-arrange inventory
+  - Added 15 new tests for slot management functionality (38 total tests)
+
+- Files changed:
+  - server/services/inventoryService.js (added slot management functions)
+  - server/routes/inventory.js (added slot management endpoints)
+  - tests/inventoryService.test.js (added 15 new tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Inventory has 50 slots (0-49), configurable via DEFAULT_INVENTORY_SIZE
+  - slot_position column already has UNIQUE constraint per character in DB schema
+  - Swap operations use 3-step approach: set source to null, update dest, set source
+  - getSlotMap returns { slots: {}, maxSlots, occupiedCount, availableCount, isFull }
+  - moveItem/moveItemById auto-detect if swap needed based on destination occupancy
+  - compactInventory reorders all items to sequential slots starting from 0
+  - isValidSlotPosition does pure validation (no DB) - useful for route validation
+  - All slot management routes require authentication and character ownership
+---
+
+## Iteration 61 - Create "take" command to pick up items from location
+- What was implemented:
+  - Created take command module: server/commands/takeCommand.js
+  - Command parsing and validation:
+    - isTakeCommand() - checks if input is a take command
+    - parseTakeCommand() - parses command to extract target
+    - TAKE_ALIASES: take, get, grab, pickup, pick, collect, loot
+    - TAKE_PREFIXES: "take ", "get ", "grab ", "pickup ", "pick up ", "collect ", "loot "
+    - TAKE_ALL_TARGETS: all, everything, *
+  - Core take functions:
+    - executeTake(characterId, targetName, options) - take a single item by name
+    - executeTakeAll(characterId, options) - take all items from location
+    - executeTakeCommand(characterId, input, options) - parse and execute
+    - findItemAtLocation(locationId, targetName) - find item by name (exact/partial match)
+    - takeItemFromGround(characterId, locationItemId, quantity) - low-level transfer
+  - Features:
+    - Takes items from location_items table and adds to inventory table
+    - Supports item stacking (adds to existing stack if same item)
+    - Auto-assigns first available inventory slot for new items
+    - Returns "inventory full" error when no slots available
+    - Partial quantity support (take some, leave rest on ground)
+    - Uses database transaction for atomicity
+  - Formatting functions:
+    - formatTakeMessage(result) - "You pick up [item]."
+    - formatTakeAllMessage(results) - list of items taken
+    - formatTakeResult(result) - formatted text output
+  - Alias management: addTakeAlias(), addTakePrefix(), getTakeAliases(), getTakePrefixes()
+  - Created comprehensive tests: tests/takeCommand.test.js (104 tests)
+
+- Files changed:
+  - server/commands/takeCommand.js (new)
+  - tests/takeCommand.test.js (new - 104 tests)
+  - package.json (added test:takeCommand script to test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Take command is at server/commands/takeCommand.js
+  - Import: const takeCommand = require('./commands/takeCommand')
+  - Key functions:
+    - isTakeCommand(input) - checks if input is a take command
+    - parseTakeCommand(input) - parses command, returns { isTake, hasTarget, target, isAll }
+    - executeTakeCommand(characterId, input) - main entry point
+    - executeTake(characterId, targetName) - take single item
+    - executeTakeAll(characterId) - take all items from ground
+    - takeItemFromGround(characterId, locationItemId, quantity) - low-level transfer
+  - Pattern follows lookCommand and examineCommand structure
+  - "take all" / "get everything" / "loot *" triggers executeTakeAll
+  - Items are found by exact match first, then partial match
+  - Uses visibilityService.getVisibleItems() to find items at location
+  - Uses inventoryService.findFirstAvailableSlot() to find empty slot
+  - Database transaction ensures atomicity (either item moves or nothing changes)
+  - If item exists in inventory, quantity is added to existing stack
+  - If new item, it gets assigned to first available slot
+  - Tests use same pattern as other test files (custom test() and asyncTest() functions)
+---
