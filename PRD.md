@@ -88,7 +88,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add player position tracking in memory
 - [x] Create room occupancy tracker (who's in each location)
 - [x] Add player action queue system
-- [ ] Create state sync service (memory to database)
+- [x] Create state sync service (memory to database)
 - [ ] Add graceful shutdown handler (save all states)
 
 ---
