@@ -368,6 +368,9 @@ async function getInventoryCount(characterId) {
 // Default inventory size (50 slots as per MVP spec)
 const DEFAULT_INVENTORY_SIZE = 50;
 
+// Default max carry weight (in arbitrary weight units)
+const DEFAULT_MAX_CARRY_WEIGHT = 100.0;
+
 /**
  * Get the first available slot position in a character's inventory
  * @param {number} characterId - ID of the character
@@ -747,6 +750,122 @@ async function getSlotMap(characterId, maxSlots = DEFAULT_INVENTORY_SIZE) {
   };
 }
 
+/**
+ * Calculate the total weight of a character's inventory
+ * @param {number} characterId - ID of the character
+ * @returns {Promise<Object>} Object with totalWeight and maxWeight
+ */
+async function getInventoryWeight(characterId) {
+  const result = await db.queryOne(
+    `SELECT COALESCE(SUM(i.weight * inv.quantity), 0) AS total_weight
+     FROM inventory inv
+     JOIN items i ON inv.item_id = i.id
+     WHERE inv.character_id = ?`,
+    [characterId]
+  );
+
+  const totalWeight = parseFloat(result.total_weight) || 0;
+
+  return {
+    totalWeight: Math.round(totalWeight * 100) / 100, // Round to 2 decimal places
+    maxWeight: DEFAULT_MAX_CARRY_WEIGHT,
+    remainingCapacity: Math.round((DEFAULT_MAX_CARRY_WEIGHT - totalWeight) * 100) / 100,
+    percentUsed: Math.round((totalWeight / DEFAULT_MAX_CARRY_WEIGHT) * 10000) / 100,
+    isOverweight: totalWeight > DEFAULT_MAX_CARRY_WEIGHT
+  };
+}
+
+/**
+ * Check if adding an item would exceed weight limit
+ * @param {number} characterId - ID of the character
+ * @param {number} itemWeight - Weight of the item to add (single unit)
+ * @param {number} quantity - Number of items to add (default 1)
+ * @param {number} maxWeight - Optional custom max weight limit
+ * @returns {Promise<Object>} Object with canCarry and weight details
+ */
+async function canCarryItem(characterId, itemWeight, quantity = 1, maxWeight = DEFAULT_MAX_CARRY_WEIGHT) {
+  const weightInfo = await getInventoryWeight(characterId);
+  const addedWeight = parseFloat(itemWeight) * quantity;
+  const newTotalWeight = weightInfo.totalWeight + addedWeight;
+
+  return {
+    canCarry: newTotalWeight <= maxWeight,
+    currentWeight: weightInfo.totalWeight,
+    addedWeight: Math.round(addedWeight * 100) / 100,
+    newTotalWeight: Math.round(newTotalWeight * 100) / 100,
+    maxWeight,
+    excessWeight: newTotalWeight > maxWeight
+      ? Math.round((newTotalWeight - maxWeight) * 100) / 100
+      : 0
+  };
+}
+
+/**
+ * Check if adding an item by ID would exceed weight limit
+ * @param {number} characterId - ID of the character
+ * @param {number} itemId - ID of the item in the items table
+ * @param {number} quantity - Number of items to add (default 1)
+ * @param {number} maxWeight - Optional custom max weight limit
+ * @returns {Promise<Object>} Object with canCarry and weight details
+ */
+async function canCarryItemById(characterId, itemId, quantity = 1, maxWeight = DEFAULT_MAX_CARRY_WEIGHT) {
+  // Get the item's weight
+  const item = await db.queryOne(
+    'SELECT weight, name FROM items WHERE id = ?',
+    [itemId]
+  );
+
+  if (!item) {
+    return {
+      canCarry: false,
+      error: 'Item not found',
+      errorCode: 'ITEM_NOT_FOUND'
+    };
+  }
+
+  const result = await canCarryItem(characterId, item.weight, quantity, maxWeight);
+  return {
+    ...result,
+    itemName: item.name,
+    itemWeight: parseFloat(item.weight)
+  };
+}
+
+/**
+ * Get detailed weight breakdown by item type
+ * @param {number} characterId - ID of the character
+ * @returns {Promise<Object>} Weight breakdown by type
+ */
+async function getWeightBreakdown(characterId) {
+  const items = await db.query(
+    `SELECT i.type, COALESCE(SUM(i.weight * inv.quantity), 0) AS type_weight, SUM(inv.quantity) AS item_count
+     FROM inventory inv
+     JOIN items i ON inv.item_id = i.id
+     WHERE inv.character_id = ?
+     GROUP BY i.type`,
+    [characterId]
+  );
+
+  const breakdown = {};
+  let totalWeight = 0;
+
+  for (const row of items) {
+    const typeWeight = parseFloat(row.type_weight) || 0;
+    breakdown[row.type] = {
+      weight: Math.round(typeWeight * 100) / 100,
+      count: parseInt(row.item_count, 10)
+    };
+    totalWeight += typeWeight;
+  }
+
+  return {
+    breakdown,
+    totalWeight: Math.round(totalWeight * 100) / 100,
+    maxWeight: DEFAULT_MAX_CARRY_WEIGHT,
+    remainingCapacity: Math.round((DEFAULT_MAX_CARRY_WEIGHT - totalWeight) * 100) / 100
+  };
+}
+
 module.exports = {
   getInventory,
   getInventoryItem,
@@ -766,5 +885,11 @@ module.exports = {
   moveItem,
   moveItemById,
   compactInventory,
-  getSlotMap
+  getSlotMap,
+  // Weight management functions
+  DEFAULT_MAX_CARRY_WEIGHT,
+  getInventoryWeight,
+  canCarryItem,
+  canCarryItemById,
+  getWeightBreakdown
 };

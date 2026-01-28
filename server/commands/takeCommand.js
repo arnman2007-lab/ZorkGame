@@ -199,6 +199,22 @@ async function takeItemFromGround(characterId, locationItemId, quantity = null) 
     };
   }
 
+  // Check if the item would exceed weight limit
+  const weightCheck = await inventoryService.canCarryItem(
+    characterId,
+    locationItem.weight,
+    quantityToTake
+  );
+
+  if (!weightCheck.canCarry) {
+    return {
+      success: false,
+      error: `That would be too heavy to carry. You need ${weightCheck.addedWeight} capacity but only have ${Math.round((weightCheck.maxWeight - weightCheck.currentWeight) * 100) / 100} remaining.`,
+      errorCode: 'TOO_HEAVY',
+      weightDetails: weightCheck
+    };
+  }
+
   // Check if character already has this item in inventory (for potential stacking)
   const existingInventoryItem = await db.queryOne(
     'SELECT id, quantity FROM inventory WHERE character_id = ? AND item_id = ?',
