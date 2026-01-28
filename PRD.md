@@ -105,7 +105,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add item stacking logic for identical items
 
 ### Item Management
-- [ ] Create item spawning service (admin/quest rewards)
+- [x] Create item spawning service (admin/quest rewards)
 - [ ] Add item properties parser (stats, effects, requirements)
 - [ ] Create equipment system (equip/unequip items)
 - [ ] Add equipment slot validation (weapon, armor, accessory slots)
