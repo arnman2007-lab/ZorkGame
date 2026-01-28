@@ -1718,6 +1718,49 @@ function testItemEffectsRequirementsMigrationSchema() {
     console.log('  - requirements_json is JSON type: PASSED');
 }
 
+function testEquipmentSlotsMigrationFileExists() {
+    console.log('Testing equipment slots migration file exists...');
+    const filePath = path.join(migrationsDir, '025_add_equipment_slots.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('025_add_equipment_slots.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testEquipmentSlotsMigrationSchema() {
+    console.log('Testing equipment slots migration schema...');
+    const filePath = path.join(migrationsDir, '025_add_equipment_slots.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check ALTER TABLE statement
+    if (!sql.includes('alter table')) {
+        throw new Error('Missing ALTER TABLE statement');
+    }
+    if (!sql.includes('inventory')) {
+        throw new Error('Should alter inventory table');
+    }
+    console.log('  - ALTER TABLE inventory statement: PASSED');
+
+    // Check equipment_slot column
+    if (!sql.includes('equipment_slot')) {
+        throw new Error('Missing equipment_slot column');
+    }
+    console.log('  - equipment_slot column: PASSED');
+
+    // Check column type is VARCHAR
+    if (!/equipment_slot\s+varchar/i.test(fullSql)) {
+        throw new Error('equipment_slot should be VARCHAR type');
+    }
+    console.log('  - equipment_slot is VARCHAR type: PASSED');
+
+    // Check index creation
+    if (!sql.includes('create index') && !sql.includes('add index')) {
+        throw new Error('Missing index creation for equipment_slot');
+    }
+    console.log('  - Index on equipment_slot: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1770,6 +1813,8 @@ function runTests() {
         testItemMaxStackSizeMigrationSchema();
         testItemEffectsRequirementsMigrationFileExists();
         testItemEffectsRequirementsMigrationSchema();
+        testEquipmentSlotsMigrationFileExists();
+        testEquipmentSlotsMigrationSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {

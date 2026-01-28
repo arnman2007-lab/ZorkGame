@@ -2195,3 +2195,60 @@
   - Effects have chance, duration, cooldown, interval properties
   - This parser will be used by the equipment system (next task)
 ---
+
+## Iteration 68 - Create equipment system (equip/unequip items)
+- What was implemented:
+  - Created database migration 025_add_equipment_slots.sql
+  - Added equipment_slot column to inventory table (VARCHAR(20), DEFAULT NULL)
+  - Added index idx_equipment_slot for quick lookups
+  - Created equipment service module: server/services/equipmentService.js
+  - EQUIPMENT_SLOTS constants: main_hand, off_hand, head, chest, hands, legs, feet, neck, ring_1, ring_2, back, waist (12 slots)
+  - SLOT_DISPLAY_NAMES for human-readable slot names
+  - ITEM_TYPE_TO_SLOTS mapping for item types to allowed slots
+  - TWO_HANDED_TYPES for weapons that occupy both main_hand and off_hand
+  - Helper functions: isValidSlot, getSlotDisplayName, getSlotsForItemType, canEquipInSlot, isTwoHanded
+  - Core functions: getItemInSlot, getAllEquippedItems, canEquipItem, equipItem, unequipItem, getEquipmentSummary
+  - Search functions: findEquippableItem, findEquippedItem
+  - Created equip command module: server/commands/equipCommand.js
+  - EQUIP_ALIASES: equip, wear, wield, don, put on
+  - UNEQUIP_ALIASES: unequip, remove, doff, take off, unwield
+  - SLOT_ALIASES for natural language slot references (e.g., "main hand" -> main_hand)
+  - Parse functions: isEquipCommand, isUnequipCommand, isEquipmentCommand, parseEquipCommand, parseUnequipCommand, parseSlotFromTarget
+  - Execute functions: executeEquip, executeUnequip, executeEquipmentCommand
+  - Format functions: formatEquipResult, formatUnequipResult, formatEquipmentSummary
+  - Created comprehensive tests: tests/equipmentService.test.js (104 tests)
+
+- Files changed:
+  - database/migrations/025_add_equipment_slots.sql (new)
+  - server/services/equipmentService.js (new)
+  - server/commands/equipCommand.js (new)
+  - tests/equipmentService.test.js (new - 104 tests)
+  - tests/schema.test.js (added migration validation tests)
+  - package.json (added test:equipmentService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Equipment service is at server/services/equipmentService.js
+  - Import: const equipmentService = require('./services/equipmentService')
+  - Equip command is at server/commands/equipCommand.js
+  - Import: const equipCommand = require('./commands/equipCommand')
+  - Key service functions:
+    - equipItem(characterId, inventoryId, targetSlot, userId) - equip an item
+    - unequipItem(characterId, slotOrInventoryId, userId) - unequip by slot or inventory ID
+    - getEquipmentSummary(characterId) - get all equipped items with combined stats
+    - findEquippableItem(characterId, itemName) - find item by name in inventory
+    - findEquippedItem(characterId, itemName) - find equipped item by name
+    - canEquipItem(characterId, item, targetSlot) - check if character can equip item
+  - Key command functions:
+    - isEquipCommand(input), isUnequipCommand(input), isEquipmentCommand(input) - detect commands
+    - parseEquipCommand(input), parseUnequipCommand(input) - parse commands
+    - executeEquip(characterId, targetName, options) - execute equip
+    - executeUnequip(characterId, target, options) - execute unequip
+    - executeEquipmentCommand(characterId, input, options) - auto-detect and execute
+  - Equipment slots track where items are equipped in the inventory table's equipment_slot column
+  - Equipping auto-swaps if slot is occupied (returns both equipped and unequipped item info)
+  - Two-handed weapons clear off_hand when equipped to main_hand
+  - Supports natural language commands: "equip sword in main hand", "wear helmet"
+  - Uses itemPropertiesParser for requirement checking (level, class, race, stats, quests)
+  - This completes the "Create equipment system" task, next is "Add equipment slot validation"
+---
