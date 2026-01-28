@@ -1983,3 +1983,215 @@
   - If new on ground, creates new location_items entry with dropped_by_character_id
   - Tests use same pattern as other test files (custom test() and asyncTest() functions)
 ---
+
+## Iteration 63 - Add weight calculation for inventory limits
+- What was implemented:
+  - Added weight calculation constants and functions to server/services/inventoryService.js
+  - DEFAULT_MAX_CARRY_WEIGHT constant (100.0) defines max weight capacity
+  - Weight management functions:
+    - getInventoryWeight(characterId) - returns totalWeight, maxWeight, remainingCapacity, percentUsed, isOverweight
+    - canCarryItem(characterId, itemWeight, quantity, maxWeight) - checks if item can be added without exceeding limit
+    - canCarryItemById(characterId, itemId, quantity, maxWeight) - same but looks up item weight by ID
+    - getWeightBreakdown(characterId) - returns weight breakdown by item type
+  - Updated takeCommand.js to check weight limits before picking up items
+  - Returns TOO_HEAVY error code when item exceeds weight capacity
+  - Created comprehensive test file: tests/inventoryWeight.test.js (39 tests)
+
+- Files changed:
+  - server/services/inventoryService.js (added weight functions and constant)
+  - server/commands/takeCommand.js (added weight check in takeItemFromGround)
+  - tests/inventoryWeight.test.js (new - 39 tests)
+  - package.json (added test:inventoryWeight script to test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Weight functions are in server/services/inventoryService.js
+  - Import: const { canCarryItem, getInventoryWeight } = require('./services/inventoryService')
+  - Key functions:
+    - getInventoryWeight(characterId) - get current weight info
+    - canCarryItem(characterId, itemWeight, quantity) - check before adding item
+    - canCarryItemById(characterId, itemId, quantity) - check with item ID lookup
+    - getWeightBreakdown(characterId) - detailed breakdown by item type
+  - Default max carry weight is 100.0 (can be customized per call)
+  - Weight check happens in takeItemFromGround() after slot availability check
+  - Error code for weight exceeded is 'TOO_HEAVY'
+  - Weight values are rounded to 2 decimal places for display
+  - Tests follow same pattern as other test files (custom test() and asyncTest() functions)
+---
+
+## Iteration 64 - Create "inventory" command to display player items
+- What was implemented:
+  - Created inventory command module: server/commands/inventoryCommand.js
+  - Command parsing and validation:
+    - isInventoryCommand() - checks if input is an inventory command
+    - parseInventoryCommand() - parses command to extract subcommand and options
+    - INVENTORY_ALIASES: inventory, inv, i, items, bag, backpack, carrying, possessions
+    - INVENTORY_PREFIXES: "inventory ", "inv ", "i "
+  - Subcommand types:
+    - ALL: default, shows all items with equipped items grouped at top
+    - EQUIPPED: shows only equipped items
+    - WEIGHT: shows weight breakdown by item type
+    - TYPE: filter by item type (e.g., "inv weapon", "i potions")
+  - Subcommand aliases:
+    - worn/wearing/gear/equipment -> equipped
+    - encumbrance/capacity -> weight
+    - all/everything -> all (explicit)
+  - Core execution functions:
+    - executeInventory(characterId, userId, options) - main executor with subcommand routing
+    - executeFullInventory() - full inventory with slots and weight info
+    - executeEquippedInventory() - equipped items only
+    - executeWeightInventory() - weight breakdown by type
+    - executeTypeFilteredInventory() - filter by item type
+  - Formatting functions:
+    - formatInventoryResult() - formats any subcommand result for text output
+    - formatInventoryItem() - formats single item with slot, quantity, equipped status
+    - formatCurrency() - converts copper to gold/silver/copper display
+  - Known item types for filtering: weapon, armor, consumable, material, key, quest, misc, tool, scroll, potion
+  - Created comprehensive tests: tests/inventoryCommand.test.js (140 tests)
+
+- Files changed:
+  - server/commands/inventoryCommand.js (new)
+  - tests/inventoryCommand.test.js (new - 140 tests)
+  - package.json (added test:inventoryCommand script to test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Inventory command is at server/commands/inventoryCommand.js
+  - Import: const inventoryCommand = require('./commands/inventoryCommand')
+  - Key functions:
+    - isInventoryCommand(input) - checks if input is an inventory command
+    - parseInventoryCommand(input) - parses command, returns { isInventory, subcommand, itemType }
+    - executeInventoryCommand(characterId, userId, input) - main entry point
+    - executeInventory(characterId, userId, options) - execute with explicit options
+    - formatInventoryResult(result) - format result for text output
+  - SUBCOMMAND_TYPES: ALL, EQUIPPED, WEIGHT, TYPE
+  - Uses inventoryService for data retrieval (getInventory, getEquippedItems, getWeightBreakdown, getInventoryByType)
+  - Supports plural forms of item types (e.g., "weapons" -> "weapon")
+  - formatInventoryItem uses slot position padding ([00], [05], [15])
+  - Currency conversion: 100 copper = 1 silver, 10000 copper = 1 gold
+  - Follows same pattern as lookCommand, examineCommand, takeCommand, dropCommand
+---
+
+## Iteration 65 - Add item stacking logic for identical items
+- What was implemented:
+  - Created database migration 023_add_item_max_stack_size.sql
+  - Added max_stack_size column to items table (INT UNSIGNED, DEFAULT 1)
+  - Items with max_stack_size=1 cannot stack (weapons, armor, unique items)
+  - Items with max_stack_size>1 can stack up to that limit (potions, materials)
+  - Added stacking service functions to server/services/inventoryService.js:
+    - getStackableInfo(itemId) - get max_stack_size and stackability for an item
+    - canStackItems(itemId1, itemId2) - check if two items can stack together
+    - findStackWithRoom(characterId, itemId, quantityNeeded) - find existing stack with capacity
+    - addItemToInventory(characterId, itemId, quantity) - add items with proper stacking logic
+    - splitStack(characterId, inventoryId, splitQuantity) - split a stack into a new stack
+    - mergeStacks(characterId, sourceId, targetId) - merge two stacks of same item
+    - autoStackInventory(characterId) - consolidate all stacks in inventory
+  - Created comprehensive test file: tests/itemStacking.test.js (21 tests)
+
+- Files changed:
+  - database/migrations/023_add_item_max_stack_size.sql (new)
+  - server/services/inventoryService.js (added stacking functions)
+  - tests/itemStacking.test.js (new - 21 tests)
+  - tests/schema.test.js (added migration validation tests)
+  - package.json (added test:itemStacking script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Stacking functions are in server/services/inventoryService.js
+  - Import: const { addItemToInventory, splitStack, mergeStacks } = require('./services/inventoryService')
+  - Key functions:
+    - addItemToInventory(characterId, itemId, quantity) - use this when giving items to players
+    - splitStack(characterId, inventoryId, quantity) - use for partial transfers
+    - mergeStacks(characterId, sourceId, targetId) - use for manual stack consolidation
+    - autoStackInventory(characterId) - use for "organize inventory" command
+  - DEFAULT_MAX_STACK_SIZE = 1 (items non-stackable by default)
+  - takeCommand.js already had basic stacking (adds to existing stack)
+  - dropCommand.js already had basic stacking (stacks on ground)
+  - New functions provide more control: splitting, manual merging, auto-consolidation
+  - Tests handle database unavailability gracefully (unit tests work without DB)
+  - Stack operations use transactions for atomicity
+---
+
+## Iteration 66 - Create item spawning service (admin/quest rewards)
+- What was implemented:
+  - Created item spawning service module: server/services/itemSpawningService.js
+  - SPAWN_SOURCES constants: ADMIN, QUEST_REWARD, NPC_LOOT, SYSTEM, SHOP, CRAFT, TRADE
+  - SPAWN_TARGETS constants: INVENTORY, GROUND
+  - Item lookup functions: getItemById, getItemByName, searchItems, itemExists, getAllItems, getItemTypes
+  - Single item spawn functions: spawnToInventory (uses inventoryService.addItemToInventory), spawnToLocation
+  - Multiple item spawn functions: spawnMultipleToInventory, spawnMultipleToLocation
+  - High-level spawn functions: grantQuestReward, adminSpawn
+  - Weight checking (optional), source tracking for auditing
+  - Item stacking support for stackable items spawned to ground
+  - Created comprehensive tests: tests/itemSpawningService.test.js (81 tests)
+
+- Files changed:
+  - server/services/itemSpawningService.js (new)
+  - tests/itemSpawningService.test.js (new - 81 tests)
+  - package.json (added test:itemSpawningService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Item spawning service is at server/services/itemSpawningService.js
+  - Import: const itemSpawningService = require('./services/itemSpawningService')
+  - Key functions:
+    - spawnToInventory(characterId, itemId, quantity, options) - spawn items to character inventory
+    - spawnToLocation(locationId, itemId, quantity, options) - spawn items on ground
+    - spawnMultipleToInventory(characterId, items, options) - batch spawn to inventory
+    - grantQuestReward(characterId, questId, { items, currency }) - grant quest rewards
+    - adminSpawn(adminUserId, { target, targetId, item, quantity }) - admin spawn command
+    - getItemById(itemId), getItemByName(itemName) - item lookup helpers
+    - searchItems(searchTerm, limit) - partial name search
+  - Options for spawning:
+    - source: SPAWN_SOURCES constant for tracking
+    - sourceId: related ID (quest ID, admin user ID, etc.)
+    - checkWeight: boolean (default true for inventory, false for admin/quest spawns)
+    - expiresAt: Date for location spawns (item decay)
+  - Uses inventoryService.addItemToInventory for inventory spawning (handles stacking)
+  - Admin spawns can use item name (string) or item ID (number)
+  - Quest rewards bypass weight limits but inventory slot limits still apply
+  - Tests handle database unavailability gracefully (unit tests work without DB)
+  - This begins the Item Management section of Phase 4!
+---
+
+## Iteration 67 - Add item properties parser (stats, effects, requirements)
+- What was implemented:
+  - Created database migration 024_add_item_effects_requirements.sql
+  - Added effects_json column to items table (JSON, DEFAULT NULL)
+  - Added requirements_json column to items table (JSON, DEFAULT NULL)
+  - Created item properties parser service: server/services/itemPropertiesParser.js
+  - Stats parsing: parseStats, getStat, combineStats
+  - Effects parsing: parseEffect, parseEffects, getEffectsByTrigger, hasEffectType
+  - Requirements parsing: parseRequirements, checkRequirements, hasRequirements
+  - Full item parsing: parseItemProperties
+  - Formatting functions: formatStats, formatEffects, formatRequirements, formatEffectDescription
+  - Constants: STAT_TYPES, EFFECT_TYPES, EFFECT_TRIGGERS, DAMAGE_TYPES
+  - Created comprehensive tests: tests/itemPropertiesParser.test.js (93 tests)
+
+- Files changed:
+  - database/migrations/024_add_item_effects_requirements.sql (new)
+  - server/services/itemPropertiesParser.js (new)
+  - tests/itemPropertiesParser.test.js (new - 93 tests)
+  - tests/schema.test.js (added migration validation tests)
+  - package.json (added test:itemPropertiesParser script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Item properties parser is at server/services/itemPropertiesParser.js
+  - Import: const itemPropertiesParser = require('./services/itemPropertiesParser')
+  - Key functions:
+    - parseItemProperties(item) - parse all properties from item object (stats_json, effects_json, requirements_json)
+    - parseStats(statsJson) - parse stats JSON, returns { success, stats, warnings, errors }
+    - parseEffects(effectsJson) - parse effects JSON by trigger (onEquip, onUse, passive, etc.)
+    - parseRequirements(requirementsJson) - parse requirements (level, class, race, skills, stats, quest)
+    - checkRequirements(requirements, character, options) - check if character meets requirements
+    - formatStats(stats), formatEffects(effects), formatRequirements(requirements) - format for display
+  - Stats support: strength, agility, intelligence, wisdom, constitution, charisma, attack, defense, etc.
+  - Effects support: buff, debuff, heal, damage, mana_restore, regen, poison, stun, shield, etc.
+  - Effect triggers: onEquip, onUnequip, onUse, onHit, onAttacked, passive
+  - Requirements support: level, class[], race[], skills[], stats{}, quests[]
+  - Uses examineCommand.js pattern for JSON parsing/validation
+  - Stats can be negative (for cursed items)
+  - Effects have chance, duration, cooldown, interval properties
+  - This parser will be used by the equipment system (next task)
+---

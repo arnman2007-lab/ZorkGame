@@ -1670,6 +1670,54 @@ function testItemMaxStackSizeMigrationSchema() {
     console.log('  - INDEX on max_stack_size column: PASSED');
 }
 
+function testItemEffectsRequirementsMigrationFileExists() {
+    console.log('Testing item effects/requirements migration file exists...');
+    const filePath = path.join(migrationsDir, '024_add_item_effects_requirements.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('024_add_item_effects_requirements.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testItemEffectsRequirementsMigrationSchema() {
+    console.log('Testing item effects/requirements migration schema...');
+    const filePath = path.join(migrationsDir, '024_add_item_effects_requirements.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check ALTER TABLE statement
+    if (!sql.includes('alter table')) {
+        throw new Error('Missing ALTER TABLE statement');
+    }
+    if (!sql.includes('items')) {
+        throw new Error('Should alter items table');
+    }
+    console.log('  - ALTER TABLE items statement: PASSED');
+
+    // Check effects_json column
+    if (!sql.includes('effects_json')) {
+        throw new Error('Missing effects_json column');
+    }
+    console.log('  - effects_json column: PASSED');
+
+    // Check requirements_json column
+    if (!sql.includes('requirements_json')) {
+        throw new Error('Missing requirements_json column');
+    }
+    console.log('  - requirements_json column: PASSED');
+
+    // Check column types are JSON
+    if (!/effects_json\s+json/i.test(fullSql)) {
+        throw new Error('effects_json should be JSON type');
+    }
+    console.log('  - effects_json is JSON type: PASSED');
+
+    if (!/requirements_json\s+json/i.test(fullSql)) {
+        throw new Error('requirements_json should be JSON type');
+    }
+    console.log('  - requirements_json is JSON type: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1720,6 +1768,8 @@ function runTests() {
         testCharacterLastSavedMigrationSchema();
         testItemMaxStackSizeMigrationFileExists();
         testItemMaxStackSizeMigrationSchema();
+        testItemEffectsRequirementsMigrationFileExists();
+        testItemEffectsRequirementsMigrationSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
