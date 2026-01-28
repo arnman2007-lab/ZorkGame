@@ -814,6 +814,526 @@ test('item type to slot mappings cover common equipment', () => {
 });
 
 // ==========================================
+// Equipment Category Constants Tests
+// ==========================================
+
+console.log('\n--- Equipment Category Constants Tests ---');
+
+test('equipmentService exports EQUIPMENT_CATEGORIES constant', () => {
+  assert(typeof equipmentService.EQUIPMENT_CATEGORIES === 'object');
+  assertEqual(equipmentService.EQUIPMENT_CATEGORIES.WEAPON, 'weapon');
+  assertEqual(equipmentService.EQUIPMENT_CATEGORIES.ARMOR, 'armor');
+  assertEqual(equipmentService.EQUIPMENT_CATEGORIES.ACCESSORY, 'accessory');
+});
+
+test('equipmentService exports SLOT_CATEGORIES constant', () => {
+  assert(typeof equipmentService.SLOT_CATEGORIES === 'object');
+  assertEqual(equipmentService.SLOT_CATEGORIES.main_hand, 'weapon');
+  assertEqual(equipmentService.SLOT_CATEGORIES.chest, 'armor');
+  assertEqual(equipmentService.SLOT_CATEGORIES.neck, 'accessory');
+});
+
+test('equipmentService exports ITEM_TYPE_CATEGORIES constant', () => {
+  assert(typeof equipmentService.ITEM_TYPE_CATEGORIES === 'object');
+  assertEqual(equipmentService.ITEM_TYPE_CATEGORIES.sword, 'weapon');
+  assertEqual(equipmentService.ITEM_TYPE_CATEGORIES.armor, 'armor');
+  assertEqual(equipmentService.ITEM_TYPE_CATEGORIES.ring, 'accessory');
+});
+
+test('equipmentService exports WEAPON_SUBTYPES constant', () => {
+  assert(typeof equipmentService.WEAPON_SUBTYPES === 'object');
+  assertEqual(equipmentService.WEAPON_SUBTYPES.MELEE, 'melee');
+  assertEqual(equipmentService.WEAPON_SUBTYPES.RANGED, 'ranged');
+  assertEqual(equipmentService.WEAPON_SUBTYPES.MAGIC, 'magic');
+  assertEqual(equipmentService.WEAPON_SUBTYPES.SHIELD, 'shield');
+});
+
+test('equipmentService exports ARMOR_WEIGHT_CLASSES constant', () => {
+  assert(typeof equipmentService.ARMOR_WEIGHT_CLASSES === 'object');
+  assertEqual(equipmentService.ARMOR_WEIGHT_CLASSES.CLOTH, 'cloth');
+  assertEqual(equipmentService.ARMOR_WEIGHT_CLASSES.LIGHT, 'light');
+  assertEqual(equipmentService.ARMOR_WEIGHT_CLASSES.MEDIUM, 'medium');
+  assertEqual(equipmentService.ARMOR_WEIGHT_CLASSES.HEAVY, 'heavy');
+});
+
+// ==========================================
+// getSlotCategory Tests
+// ==========================================
+
+console.log('\n--- getSlotCategory Tests ---');
+
+test('getSlotCategory returns weapon for weapon slots', () => {
+  assertEqual(equipmentService.getSlotCategory('main_hand'), 'weapon');
+  assertEqual(equipmentService.getSlotCategory('off_hand'), 'weapon');
+});
+
+test('getSlotCategory returns armor for armor slots', () => {
+  assertEqual(equipmentService.getSlotCategory('head'), 'armor');
+  assertEqual(equipmentService.getSlotCategory('chest'), 'armor');
+  assertEqual(equipmentService.getSlotCategory('hands'), 'armor');
+  assertEqual(equipmentService.getSlotCategory('legs'), 'armor');
+  assertEqual(equipmentService.getSlotCategory('feet'), 'armor');
+});
+
+test('getSlotCategory returns accessory for accessory slots', () => {
+  assertEqual(equipmentService.getSlotCategory('neck'), 'accessory');
+  assertEqual(equipmentService.getSlotCategory('ring_1'), 'accessory');
+  assertEqual(equipmentService.getSlotCategory('ring_2'), 'accessory');
+  assertEqual(equipmentService.getSlotCategory('back'), 'accessory');
+  assertEqual(equipmentService.getSlotCategory('waist'), 'accessory');
+});
+
+test('getSlotCategory is case-insensitive', () => {
+  assertEqual(equipmentService.getSlotCategory('MAIN_HAND'), 'weapon');
+  assertEqual(equipmentService.getSlotCategory('Main_Hand'), 'weapon');
+});
+
+test('getSlotCategory returns null for invalid slots', () => {
+  assertEqual(equipmentService.getSlotCategory('invalid'), null);
+  assertEqual(equipmentService.getSlotCategory(null), null);
+  assertEqual(equipmentService.getSlotCategory(undefined), null);
+});
+
+// ==========================================
+// getItemCategory Tests
+// ==========================================
+
+console.log('\n--- getItemCategory Tests ---');
+
+test('getItemCategory returns weapon for weapon types', () => {
+  assertEqual(equipmentService.getItemCategory('sword'), 'weapon');
+  assertEqual(equipmentService.getItemCategory('dagger'), 'weapon');
+  assertEqual(equipmentService.getItemCategory('bow'), 'weapon');
+  assertEqual(equipmentService.getItemCategory('staff'), 'weapon');
+  assertEqual(equipmentService.getItemCategory('shield'), 'weapon');
+});
+
+test('getItemCategory returns armor for armor types', () => {
+  assertEqual(equipmentService.getItemCategory('armor'), 'armor');
+  assertEqual(equipmentService.getItemCategory('helmet'), 'armor');
+  assertEqual(equipmentService.getItemCategory('boots'), 'armor');
+  assertEqual(equipmentService.getItemCategory('gloves'), 'armor');
+  assertEqual(equipmentService.getItemCategory('robe'), 'armor');
+});
+
+test('getItemCategory returns accessory for accessory types', () => {
+  assertEqual(equipmentService.getItemCategory('ring'), 'accessory');
+  assertEqual(equipmentService.getItemCategory('necklace'), 'accessory');
+  assertEqual(equipmentService.getItemCategory('amulet'), 'accessory');
+  assertEqual(equipmentService.getItemCategory('cloak'), 'accessory');
+  assertEqual(equipmentService.getItemCategory('belt'), 'accessory');
+});
+
+test('getItemCategory is case-insensitive', () => {
+  assertEqual(equipmentService.getItemCategory('SWORD'), 'weapon');
+  assertEqual(equipmentService.getItemCategory('Sword'), 'weapon');
+});
+
+test('getItemCategory returns null for non-equippable types', () => {
+  assertEqual(equipmentService.getItemCategory('potion'), null);
+  assertEqual(equipmentService.getItemCategory('scroll'), null);
+  assertEqual(equipmentService.getItemCategory('food'), null);
+  assertEqual(equipmentService.getItemCategory(null), null);
+});
+
+// ==========================================
+// getWeaponSubtype Tests
+// ==========================================
+
+console.log('\n--- getWeaponSubtype Tests ---');
+
+test('getWeaponSubtype returns melee for melee weapons', () => {
+  assertEqual(equipmentService.getWeaponSubtype('sword'), 'melee');
+  assertEqual(equipmentService.getWeaponSubtype('dagger'), 'melee');
+  assertEqual(equipmentService.getWeaponSubtype('axe'), 'melee');
+  assertEqual(equipmentService.getWeaponSubtype('mace'), 'melee');
+});
+
+test('getWeaponSubtype returns ranged for ranged weapons', () => {
+  assertEqual(equipmentService.getWeaponSubtype('bow'), 'ranged');
+});
+
+test('getWeaponSubtype returns magic for magic weapons', () => {
+  assertEqual(equipmentService.getWeaponSubtype('staff'), 'magic');
+  assertEqual(equipmentService.getWeaponSubtype('wand'), 'magic');
+});
+
+test('getWeaponSubtype returns shield for shields', () => {
+  assertEqual(equipmentService.getWeaponSubtype('shield'), 'shield');
+});
+
+test('getWeaponSubtype returns null for non-weapons', () => {
+  assertEqual(equipmentService.getWeaponSubtype('armor'), null);
+  assertEqual(equipmentService.getWeaponSubtype('ring'), null);
+  assertEqual(equipmentService.getWeaponSubtype(null), null);
+});
+
+// ==========================================
+// getArmorWeightClass Tests
+// ==========================================
+
+console.log('\n--- getArmorWeightClass Tests ---');
+
+test('getArmorWeightClass returns cloth for cloth armor', () => {
+  assertEqual(equipmentService.getArmorWeightClass('robe'), 'cloth');
+  assertEqual(equipmentService.getArmorWeightClass('hood'), 'cloth');
+  assertEqual(equipmentService.getArmorWeightClass('shoes'), 'cloth');
+});
+
+test('getArmorWeightClass returns light for light armor', () => {
+  assertEqual(equipmentService.getArmorWeightClass('leather'), 'light');
+  assertEqual(equipmentService.getArmorWeightClass('boots'), 'light');
+  assertEqual(equipmentService.getArmorWeightClass('gloves'), 'light');
+});
+
+test('getArmorWeightClass returns medium for medium armor', () => {
+  assertEqual(equipmentService.getArmorWeightClass('chainmail'), 'medium');
+  assertEqual(equipmentService.getArmorWeightClass('helmet'), 'medium');
+});
+
+test('getArmorWeightClass returns heavy for heavy armor', () => {
+  assertEqual(equipmentService.getArmorWeightClass('armor'), 'heavy');
+  assertEqual(equipmentService.getArmorWeightClass('gauntlets'), 'heavy');
+  assertEqual(equipmentService.getArmorWeightClass('greaves'), 'heavy');
+});
+
+test('getArmorWeightClass returns null for non-armor', () => {
+  assertEqual(equipmentService.getArmorWeightClass('sword'), null);
+  assertEqual(equipmentService.getArmorWeightClass('ring'), null);
+  assertEqual(equipmentService.getArmorWeightClass(null), null);
+});
+
+// ==========================================
+// isWeapon, isArmor, isAccessory Tests
+// ==========================================
+
+console.log('\n--- Category Check Functions Tests ---');
+
+test('isWeapon returns true for weapon types', () => {
+  assert(equipmentService.isWeapon('sword') === true);
+  assert(equipmentService.isWeapon('dagger') === true);
+  assert(equipmentService.isWeapon('bow') === true);
+  assert(equipmentService.isWeapon('shield') === true);
+});
+
+test('isWeapon returns false for non-weapons', () => {
+  assert(equipmentService.isWeapon('armor') === false);
+  assert(equipmentService.isWeapon('ring') === false);
+  assert(equipmentService.isWeapon('potion') === false);
+});
+
+test('isArmor returns true for armor types', () => {
+  assert(equipmentService.isArmor('armor') === true);
+  assert(equipmentService.isArmor('helmet') === true);
+  assert(equipmentService.isArmor('boots') === true);
+});
+
+test('isArmor returns false for non-armor', () => {
+  assert(equipmentService.isArmor('sword') === false);
+  assert(equipmentService.isArmor('ring') === false);
+  assert(equipmentService.isArmor('potion') === false);
+});
+
+test('isAccessory returns true for accessory types', () => {
+  assert(equipmentService.isAccessory('ring') === true);
+  assert(equipmentService.isAccessory('necklace') === true);
+  assert(equipmentService.isAccessory('cloak') === true);
+});
+
+test('isAccessory returns false for non-accessories', () => {
+  assert(equipmentService.isAccessory('sword') === false);
+  assert(equipmentService.isAccessory('armor') === false);
+  assert(equipmentService.isAccessory('potion') === false);
+});
+
+test('isEquippable returns true for equippable types', () => {
+  assert(equipmentService.isEquippable('sword') === true);
+  assert(equipmentService.isEquippable('armor') === true);
+  assert(equipmentService.isEquippable('ring') === true);
+});
+
+test('isEquippable returns false for non-equippable types', () => {
+  assert(equipmentService.isEquippable('potion') === false);
+  assert(equipmentService.isEquippable('scroll') === false);
+  assert(equipmentService.isEquippable(null) === false);
+});
+
+// ==========================================
+// validateEquipmentSlot Tests
+// ==========================================
+
+console.log('\n--- validateEquipmentSlot Tests ---');
+
+test('validateEquipmentSlot validates sword in main_hand', () => {
+  const result = equipmentService.validateEquipmentSlot('sword', 'main_hand');
+  assert(result.isValid === true);
+  assertEqual(result.itemCategory, 'weapon');
+  assertEqual(result.slotCategory, 'weapon');
+});
+
+test('validateEquipmentSlot validates armor in chest', () => {
+  const result = equipmentService.validateEquipmentSlot('armor', 'chest');
+  assert(result.isValid === true);
+  assertEqual(result.itemCategory, 'armor');
+  assertEqual(result.slotCategory, 'armor');
+});
+
+test('validateEquipmentSlot validates ring in ring_1 and ring_2', () => {
+  const result1 = equipmentService.validateEquipmentSlot('ring', 'ring_1');
+  assert(result1.isValid === true);
+
+  const result2 = equipmentService.validateEquipmentSlot('ring', 'ring_2');
+  assert(result2.isValid === true);
+});
+
+test('validateEquipmentSlot rejects helmet in chest slot', () => {
+  const result = equipmentService.validateEquipmentSlot('helmet', 'chest');
+  assert(result.isValid === false);
+  assertEqual(result.errorCode, 'WRONG_SLOT');
+  assert(result.error.includes('helmet'));
+  assert(result.suggestion !== null);
+});
+
+test('validateEquipmentSlot rejects sword in head slot', () => {
+  const result = equipmentService.validateEquipmentSlot('sword', 'head');
+  assert(result.isValid === false);
+  assertEqual(result.errorCode, 'WRONG_SLOT');
+  assert(result.suggestion !== null);
+});
+
+test('validateEquipmentSlot rejects ring in main_hand slot', () => {
+  const result = equipmentService.validateEquipmentSlot('ring', 'main_hand');
+  assert(result.isValid === false);
+  assertEqual(result.errorCode, 'WRONG_SLOT');
+});
+
+test('validateEquipmentSlot rejects non-equippable items', () => {
+  const result = equipmentService.validateEquipmentSlot('potion', 'main_hand');
+  assert(result.isValid === false);
+  assertEqual(result.errorCode, 'NOT_EQUIPPABLE');
+  assert(result.error.includes('cannot be equipped'));
+});
+
+test('validateEquipmentSlot rejects invalid slot names', () => {
+  const result = equipmentService.validateEquipmentSlot('sword', 'pocket');
+  assert(result.isValid === false);
+  assertEqual(result.errorCode, 'UNKNOWN_SLOT');
+});
+
+test('validateEquipmentSlot handles null/undefined inputs', () => {
+  let result = equipmentService.validateEquipmentSlot(null, 'main_hand');
+  assert(result.isValid === false);
+  assertEqual(result.errorCode, 'INVALID_ITEM_TYPE');
+
+  result = equipmentService.validateEquipmentSlot('sword', null);
+  assert(result.isValid === false);
+  assertEqual(result.errorCode, 'INVALID_SLOT');
+});
+
+test('validateEquipmentSlot is case-insensitive', () => {
+  const result = equipmentService.validateEquipmentSlot('SWORD', 'MAIN_HAND');
+  assert(result.isValid === true);
+});
+
+test('validateEquipmentSlot includes valid slots in result', () => {
+  const result = equipmentService.validateEquipmentSlot('sword', 'main_hand');
+  assert(Array.isArray(result.validSlots));
+  assertIncludes(result.validSlots, 'main_hand');
+  assertIncludes(result.validSlots, 'off_hand');
+});
+
+// ==========================================
+// getSlotsForCategory Tests
+// ==========================================
+
+console.log('\n--- getSlotsForCategory Tests ---');
+
+test('getSlotsForCategory returns weapon slots', () => {
+  const slots = equipmentService.getSlotsForCategory('weapon');
+  assertIncludes(slots, 'main_hand');
+  assertIncludes(slots, 'off_hand');
+  assertEqual(slots.length, 2);
+});
+
+test('getSlotsForCategory returns armor slots', () => {
+  const slots = equipmentService.getSlotsForCategory('armor');
+  assertIncludes(slots, 'head');
+  assertIncludes(slots, 'chest');
+  assertIncludes(slots, 'hands');
+  assertIncludes(slots, 'legs');
+  assertIncludes(slots, 'feet');
+  assertEqual(slots.length, 5);
+});
+
+test('getSlotsForCategory returns accessory slots', () => {
+  const slots = equipmentService.getSlotsForCategory('accessory');
+  assertIncludes(slots, 'neck');
+  assertIncludes(slots, 'ring_1');
+  assertIncludes(slots, 'ring_2');
+  assertIncludes(slots, 'back');
+  assertIncludes(slots, 'waist');
+  assertEqual(slots.length, 5);
+});
+
+test('getSlotsForCategory is case-insensitive', () => {
+  const slots = equipmentService.getSlotsForCategory('WEAPON');
+  assertIncludes(slots, 'main_hand');
+});
+
+test('getSlotsForCategory returns empty array for invalid category', () => {
+  assertLength(equipmentService.getSlotsForCategory('invalid'), 0);
+  assertLength(equipmentService.getSlotsForCategory(null), 0);
+});
+
+// ==========================================
+// getItemTypesForCategory Tests
+// ==========================================
+
+console.log('\n--- getItemTypesForCategory Tests ---');
+
+test('getItemTypesForCategory returns weapon types', () => {
+  const types = equipmentService.getItemTypesForCategory('weapon');
+  assertIncludes(types, 'sword');
+  assertIncludes(types, 'dagger');
+  assertIncludes(types, 'bow');
+  assertIncludes(types, 'shield');
+  assert(types.length > 5);
+});
+
+test('getItemTypesForCategory returns armor types', () => {
+  const types = equipmentService.getItemTypesForCategory('armor');
+  assertIncludes(types, 'armor');
+  assertIncludes(types, 'helmet');
+  assertIncludes(types, 'boots');
+  assertIncludes(types, 'gloves');
+  assert(types.length > 5);
+});
+
+test('getItemTypesForCategory returns accessory types', () => {
+  const types = equipmentService.getItemTypesForCategory('accessory');
+  assertIncludes(types, 'ring');
+  assertIncludes(types, 'necklace');
+  assertIncludes(types, 'cloak');
+  assertIncludes(types, 'belt');
+  assert(types.length > 5);
+});
+
+test('getItemTypesForCategory returns empty array for invalid category', () => {
+  assertLength(equipmentService.getItemTypesForCategory('invalid'), 0);
+  assertLength(equipmentService.getItemTypesForCategory(null), 0);
+});
+
+// ==========================================
+// validateEquipmentSet Tests
+// ==========================================
+
+console.log('\n--- validateEquipmentSet Tests ---');
+
+test('validateEquipmentSet validates empty set', () => {
+  const result = equipmentService.validateEquipmentSet({});
+  assert(result.isValid === true);
+  assertLength(result.conflicts, 0);
+});
+
+test('validateEquipmentSet validates valid equipment set', () => {
+  const result = equipmentService.validateEquipmentSet({
+    main_hand: 'sword',
+    chest: 'armor',
+    head: 'helmet',
+    ring_1: 'ring'
+  });
+  assert(result.isValid === true);
+  assertLength(result.conflicts, 0);
+});
+
+test('validateEquipmentSet detects two-handed weapon conflict', () => {
+  const result = equipmentService.validateEquipmentSet({
+    main_hand: 'staff',
+    off_hand: 'shield'
+  });
+  assert(result.isValid === false);
+  assert(result.conflicts.length > 0);
+  assertEqual(result.conflicts[0].type, 'TWO_HANDED_CONFLICT');
+});
+
+test('validateEquipmentSet detects invalid slot assignment', () => {
+  const result = equipmentService.validateEquipmentSet({
+    main_hand: 'helmet'  // helmet should not go in main_hand
+  });
+  assert(result.isValid === false);
+  assert(result.conflicts.length > 0);
+  assertEqual(result.conflicts[0].type, 'INVALID_SLOT');
+});
+
+test('validateEquipmentSet handles null input', () => {
+  const result = equipmentService.validateEquipmentSet(null);
+  assert(result.isValid === true);  // null is treated as empty, which is valid
+});
+
+// ==========================================
+// getEquipmentSlotBreakdown Tests
+// ==========================================
+
+console.log('\n--- getEquipmentSlotBreakdown Tests ---');
+
+test('getEquipmentSlotBreakdown returns all categories', () => {
+  const breakdown = equipmentService.getEquipmentSlotBreakdown();
+  assert(breakdown.weapon !== undefined);
+  assert(breakdown.armor !== undefined);
+  assert(breakdown.accessory !== undefined);
+});
+
+test('getEquipmentSlotBreakdown weapon category has correct slots', () => {
+  const breakdown = equipmentService.getEquipmentSlotBreakdown();
+  assertEqual(breakdown.weapon.category, 'weapon');
+  assertEqual(breakdown.weapon.displayName, 'Weapon Slots');
+  assert(breakdown.weapon.slots.length === 2);
+  assert(breakdown.weapon.slots.some(s => s.slot === 'main_hand'));
+  assert(breakdown.weapon.slots.some(s => s.slot === 'off_hand'));
+});
+
+test('getEquipmentSlotBreakdown armor category has correct slots', () => {
+  const breakdown = equipmentService.getEquipmentSlotBreakdown();
+  assertEqual(breakdown.armor.category, 'armor');
+  assert(breakdown.armor.slots.length === 5);
+  assert(breakdown.armor.slots.some(s => s.slot === 'head'));
+  assert(breakdown.armor.slots.some(s => s.slot === 'chest'));
+});
+
+test('getEquipmentSlotBreakdown accessory category has correct slots', () => {
+  const breakdown = equipmentService.getEquipmentSlotBreakdown();
+  assertEqual(breakdown.accessory.category, 'accessory');
+  assert(breakdown.accessory.slots.length === 5);
+  assert(breakdown.accessory.slots.some(s => s.slot === 'ring_1'));
+  assert(breakdown.accessory.slots.some(s => s.slot === 'neck'));
+});
+
+// ==========================================
+// getSlotSuggestions Tests
+// ==========================================
+
+console.log('\n--- getSlotSuggestions Tests ---');
+
+test('getSlotSuggestions returns suggestions for sword', () => {
+  const suggestions = equipmentService.getSlotSuggestions('sword');
+  assert(suggestions.length > 0);
+  assert(suggestions.some(s => s.slot === 'main_hand'));
+  assert(suggestions[0].displayName !== undefined);
+});
+
+test('getSlotSuggestions returns suggestions for ring', () => {
+  const suggestions = equipmentService.getSlotSuggestions('ring');
+  assertEqual(suggestions.length, 2);
+  assert(suggestions.some(s => s.slot === 'ring_1'));
+  assert(suggestions.some(s => s.slot === 'ring_2'));
+});
+
+test('getSlotSuggestions returns empty for non-equippable', () => {
+  const suggestions = equipmentService.getSlotSuggestions('potion');
+  assertLength(suggestions, 0);
+});
+
+// ==========================================
 // Print Summary
 // ==========================================
 

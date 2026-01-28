@@ -85,6 +85,129 @@ const ITEM_TYPE_TO_SLOTS = {
 const TWO_HANDED_TYPES = ['staff', 'bow', 'two_handed_sword', 'two_handed_axe'];
 
 // ============================================
+// Equipment Category Constants
+// ============================================
+
+// Equipment categories for validation
+const EQUIPMENT_CATEGORIES = {
+  WEAPON: 'weapon',
+  ARMOR: 'armor',
+  ACCESSORY: 'accessory'
+};
+
+// Slot categories - which slots belong to which category
+const SLOT_CATEGORIES = {
+  main_hand: EQUIPMENT_CATEGORIES.WEAPON,
+  off_hand: EQUIPMENT_CATEGORIES.WEAPON,  // Can also hold shields
+  head: EQUIPMENT_CATEGORIES.ARMOR,
+  chest: EQUIPMENT_CATEGORIES.ARMOR,
+  hands: EQUIPMENT_CATEGORIES.ARMOR,
+  legs: EQUIPMENT_CATEGORIES.ARMOR,
+  feet: EQUIPMENT_CATEGORIES.ARMOR,
+  neck: EQUIPMENT_CATEGORIES.ACCESSORY,
+  ring_1: EQUIPMENT_CATEGORIES.ACCESSORY,
+  ring_2: EQUIPMENT_CATEGORIES.ACCESSORY,
+  back: EQUIPMENT_CATEGORIES.ACCESSORY,
+  waist: EQUIPMENT_CATEGORIES.ACCESSORY
+};
+
+// Item types mapped to their equipment category
+const ITEM_TYPE_CATEGORIES = {
+  // Weapons
+  weapon: EQUIPMENT_CATEGORIES.WEAPON,
+  sword: EQUIPMENT_CATEGORIES.WEAPON,
+  dagger: EQUIPMENT_CATEGORIES.WEAPON,
+  axe: EQUIPMENT_CATEGORIES.WEAPON,
+  mace: EQUIPMENT_CATEGORIES.WEAPON,
+  staff: EQUIPMENT_CATEGORIES.WEAPON,
+  wand: EQUIPMENT_CATEGORIES.WEAPON,
+  bow: EQUIPMENT_CATEGORIES.WEAPON,
+  two_handed_sword: EQUIPMENT_CATEGORIES.WEAPON,
+  two_handed_axe: EQUIPMENT_CATEGORIES.WEAPON,
+  shield: EQUIPMENT_CATEGORIES.WEAPON,  // Shields go in off_hand (weapon category slot)
+
+  // Armor
+  helmet: EQUIPMENT_CATEGORIES.ARMOR,
+  hat: EQUIPMENT_CATEGORIES.ARMOR,
+  crown: EQUIPMENT_CATEGORIES.ARMOR,
+  hood: EQUIPMENT_CATEGORIES.ARMOR,
+  armor: EQUIPMENT_CATEGORIES.ARMOR,
+  robe: EQUIPMENT_CATEGORIES.ARMOR,
+  chainmail: EQUIPMENT_CATEGORIES.ARMOR,
+  leather: EQUIPMENT_CATEGORIES.ARMOR,
+  gloves: EQUIPMENT_CATEGORIES.ARMOR,
+  gauntlets: EQUIPMENT_CATEGORIES.ARMOR,
+  bracers: EQUIPMENT_CATEGORIES.ARMOR,
+  pants: EQUIPMENT_CATEGORIES.ARMOR,
+  leggings: EQUIPMENT_CATEGORIES.ARMOR,
+  greaves: EQUIPMENT_CATEGORIES.ARMOR,
+  boots: EQUIPMENT_CATEGORIES.ARMOR,
+  shoes: EQUIPMENT_CATEGORIES.ARMOR,
+  sandals: EQUIPMENT_CATEGORIES.ARMOR,
+
+  // Accessories
+  necklace: EQUIPMENT_CATEGORIES.ACCESSORY,
+  amulet: EQUIPMENT_CATEGORIES.ACCESSORY,
+  pendant: EQUIPMENT_CATEGORIES.ACCESSORY,
+  ring: EQUIPMENT_CATEGORIES.ACCESSORY,
+  cloak: EQUIPMENT_CATEGORIES.ACCESSORY,
+  cape: EQUIPMENT_CATEGORIES.ACCESSORY,
+  belt: EQUIPMENT_CATEGORIES.ACCESSORY,
+  sash: EQUIPMENT_CATEGORIES.ACCESSORY
+};
+
+// Weapon subtypes for more specific validation
+const WEAPON_SUBTYPES = {
+  MELEE: 'melee',
+  RANGED: 'ranged',
+  MAGIC: 'magic',
+  SHIELD: 'shield'
+};
+
+// Map weapon types to subtypes
+const WEAPON_TYPE_SUBTYPES = {
+  sword: WEAPON_SUBTYPES.MELEE,
+  dagger: WEAPON_SUBTYPES.MELEE,
+  axe: WEAPON_SUBTYPES.MELEE,
+  mace: WEAPON_SUBTYPES.MELEE,
+  two_handed_sword: WEAPON_SUBTYPES.MELEE,
+  two_handed_axe: WEAPON_SUBTYPES.MELEE,
+  bow: WEAPON_SUBTYPES.RANGED,
+  staff: WEAPON_SUBTYPES.MAGIC,
+  wand: WEAPON_SUBTYPES.MAGIC,
+  shield: WEAPON_SUBTYPES.SHIELD
+};
+
+// Armor weight classes
+const ARMOR_WEIGHT_CLASSES = {
+  CLOTH: 'cloth',
+  LIGHT: 'light',
+  MEDIUM: 'medium',
+  HEAVY: 'heavy'
+};
+
+// Map armor types to weight classes
+const ARMOR_TYPE_WEIGHT_CLASSES = {
+  robe: ARMOR_WEIGHT_CLASSES.CLOTH,
+  hood: ARMOR_WEIGHT_CLASSES.CLOTH,
+  hat: ARMOR_WEIGHT_CLASSES.CLOTH,
+  shoes: ARMOR_WEIGHT_CLASSES.CLOTH,
+  sandals: ARMOR_WEIGHT_CLASSES.CLOTH,
+  leather: ARMOR_WEIGHT_CLASSES.LIGHT,
+  bracers: ARMOR_WEIGHT_CLASSES.LIGHT,
+  boots: ARMOR_WEIGHT_CLASSES.LIGHT,
+  gloves: ARMOR_WEIGHT_CLASSES.LIGHT,
+  chainmail: ARMOR_WEIGHT_CLASSES.MEDIUM,
+  helmet: ARMOR_WEIGHT_CLASSES.MEDIUM,
+  leggings: ARMOR_WEIGHT_CLASSES.MEDIUM,
+  armor: ARMOR_WEIGHT_CLASSES.HEAVY,
+  gauntlets: ARMOR_WEIGHT_CLASSES.HEAVY,
+  greaves: ARMOR_WEIGHT_CLASSES.HEAVY,
+  crown: ARMOR_WEIGHT_CLASSES.LIGHT,
+  pants: ARMOR_WEIGHT_CLASSES.LIGHT
+};
+
+// ============================================
 // Helper Functions
 // ============================================
 
@@ -141,6 +264,316 @@ function canEquipInSlot(itemType, slot) {
 function isTwoHanded(itemType) {
   if (!itemType) return false;
   return TWO_HANDED_TYPES.includes(itemType.toLowerCase());
+}
+
+// ============================================
+// Equipment Slot Validation Functions
+// ============================================
+
+/**
+ * Get the equipment category for a slot
+ * @param {string} slot - Equipment slot
+ * @returns {string|null} Category name or null if invalid
+ */
+function getSlotCategory(slot) {
+  if (!slot || typeof slot !== 'string') {
+    return null;
+  }
+  return SLOT_CATEGORIES[slot.toLowerCase()] || null;
+}
+
+/**
+ * Get the equipment category for an item type
+ * @param {string} itemType - Item type
+ * @returns {string|null} Category name or null if not equippable
+ */
+function getItemCategory(itemType) {
+  if (!itemType || typeof itemType !== 'string') {
+    return null;
+  }
+  return ITEM_TYPE_CATEGORIES[itemType.toLowerCase()] || null;
+}
+
+/**
+ * Get the weapon subtype (melee, ranged, magic, shield)
+ * @param {string} itemType - Item type
+ * @returns {string|null} Weapon subtype or null
+ */
+function getWeaponSubtype(itemType) {
+  if (!itemType || typeof itemType !== 'string') {
+    return null;
+  }
+  return WEAPON_TYPE_SUBTYPES[itemType.toLowerCase()] || null;
+}
+
+/**
+ * Get the armor weight class
+ * @param {string} itemType - Item type
+ * @returns {string|null} Armor weight class or null
+ */
+function getArmorWeightClass(itemType) {
+  if (!itemType || typeof itemType !== 'string') {
+    return null;
+  }
+  return ARMOR_TYPE_WEIGHT_CLASSES[itemType.toLowerCase()] || null;
+}
+
+/**
+ * Check if an item type is a weapon
+ * @param {string} itemType - Item type
+ * @returns {boolean} True if weapon
+ */
+function isWeapon(itemType) {
+  return getItemCategory(itemType) === EQUIPMENT_CATEGORIES.WEAPON;
+}
+
+/**
+ * Check if an item type is armor
+ * @param {string} itemType - Item type
+ * @returns {boolean} True if armor
+ */
+function isArmor(itemType) {
+  return getItemCategory(itemType) === EQUIPMENT_CATEGORIES.ARMOR;
+}
+
+/**
+ * Check if an item type is an accessory
+ * @param {string} itemType - Item type
+ * @returns {boolean} True if accessory
+ */
+function isAccessory(itemType) {
+  return getItemCategory(itemType) === EQUIPMENT_CATEGORIES.ACCESSORY;
+}
+
+/**
+ * Check if an item type is equippable at all
+ * @param {string} itemType - Item type
+ * @returns {boolean} True if equippable
+ */
+function isEquippable(itemType) {
+  return getItemCategory(itemType) !== null;
+}
+
+/**
+ * Validate if an item can be equipped in a specific slot
+ * Returns detailed validation result with error information
+ * @param {string} itemType - Item type
+ * @param {string} slot - Target slot
+ * @returns {Object} Validation result with isValid, error, and suggestion
+ */
+function validateEquipmentSlot(itemType, slot) {
+  const result = {
+    isValid: true,
+    error: null,
+    errorCode: null,
+    suggestion: null,
+    itemCategory: null,
+    slotCategory: null,
+    validSlots: []
+  };
+
+  // Validate inputs
+  if (!itemType || typeof itemType !== 'string') {
+    result.isValid = false;
+    result.error = 'Invalid item type';
+    result.errorCode = 'INVALID_ITEM_TYPE';
+    return result;
+  }
+
+  if (!slot || typeof slot !== 'string') {
+    result.isValid = false;
+    result.error = 'Invalid equipment slot';
+    result.errorCode = 'INVALID_SLOT';
+    return result;
+  }
+
+  const normalizedItemType = itemType.toLowerCase();
+  const normalizedSlot = slot.toLowerCase();
+
+  // Check if slot is valid
+  if (!isValidSlot(normalizedSlot)) {
+    result.isValid = false;
+    result.error = `'${slot}' is not a valid equipment slot`;
+    result.errorCode = 'UNKNOWN_SLOT';
+    return result;
+  }
+
+  // Get categories
+  result.itemCategory = getItemCategory(normalizedItemType);
+  result.slotCategory = getSlotCategory(normalizedSlot);
+
+  // Check if item is equippable
+  if (!result.itemCategory) {
+    result.isValid = false;
+    result.error = `Items of type '${itemType}' cannot be equipped`;
+    result.errorCode = 'NOT_EQUIPPABLE';
+    return result;
+  }
+
+  // Get valid slots for this item type
+  result.validSlots = getSlotsForItemType(normalizedItemType);
+
+  // Check if item can go in this specific slot
+  if (!result.validSlots.includes(normalizedSlot)) {
+    result.isValid = false;
+
+    // Build helpful error message
+    const slotDisplayName = getSlotDisplayName(normalizedSlot);
+    const itemCategoryDisplay = result.itemCategory.charAt(0).toUpperCase() + result.itemCategory.slice(1);
+
+    if (result.validSlots.length > 0) {
+      const validSlotNames = result.validSlots.map(s => getSlotDisplayName(s)).join(', ');
+      result.error = `${itemCategoryDisplay} type '${itemType}' cannot be equipped in ${slotDisplayName}`;
+      result.suggestion = `Try equipping in: ${validSlotNames}`;
+      result.errorCode = 'WRONG_SLOT';
+    } else {
+      result.error = `Items of type '${itemType}' cannot be equipped in ${slotDisplayName}`;
+      result.errorCode = 'INCOMPATIBLE_SLOT';
+    }
+
+    return result;
+  }
+
+  return result;
+}
+
+/**
+ * Get all slots that belong to a specific category
+ * @param {string} category - Equipment category (weapon, armor, accessory)
+ * @returns {Array<string>} Array of slot names
+ */
+function getSlotsForCategory(category) {
+  if (!category || typeof category !== 'string') {
+    return [];
+  }
+
+  const normalizedCategory = category.toLowerCase();
+  const slots = [];
+
+  for (const [slot, slotCategory] of Object.entries(SLOT_CATEGORIES)) {
+    if (slotCategory === normalizedCategory) {
+      slots.push(slot);
+    }
+  }
+
+  return slots;
+}
+
+/**
+ * Get all item types that belong to a specific category
+ * @param {string} category - Equipment category (weapon, armor, accessory)
+ * @returns {Array<string>} Array of item type names
+ */
+function getItemTypesForCategory(category) {
+  if (!category || typeof category !== 'string') {
+    return [];
+  }
+
+  const normalizedCategory = category.toLowerCase();
+  const types = [];
+
+  for (const [type, typeCategory] of Object.entries(ITEM_TYPE_CATEGORIES)) {
+    if (typeCategory === normalizedCategory) {
+      types.push(type);
+    }
+  }
+
+  return types;
+}
+
+/**
+ * Validate a complete equipment set to check for conflicts
+ * @param {Object} equipment - Object with slot names as keys and item types as values
+ * @returns {Object} Validation result with conflicts array
+ */
+function validateEquipmentSet(equipment) {
+  const result = {
+    isValid: true,
+    conflicts: [],
+    warnings: []
+  };
+
+  if (!equipment || typeof equipment !== 'object') {
+    return result;
+  }
+
+  // Check for two-handed weapon conflicts
+  const mainHandType = equipment.main_hand;
+  const offHandType = equipment.off_hand;
+
+  if (mainHandType && isTwoHanded(mainHandType) && offHandType) {
+    result.isValid = false;
+    result.conflicts.push({
+      type: 'TWO_HANDED_CONFLICT',
+      message: `Two-handed ${mainHandType} in main hand prevents using off hand`,
+      slots: ['main_hand', 'off_hand']
+    });
+  }
+
+  // Validate each slot
+  for (const [slot, itemType] of Object.entries(equipment)) {
+    if (!itemType) continue;
+
+    const validation = validateEquipmentSlot(itemType, slot);
+    if (!validation.isValid) {
+      result.isValid = false;
+      result.conflicts.push({
+        type: 'INVALID_SLOT',
+        message: validation.error,
+        slot,
+        itemType,
+        suggestion: validation.suggestion
+      });
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Get a detailed breakdown of all equipment slots and their categories
+ * @returns {Object} Slots organized by category
+ */
+function getEquipmentSlotBreakdown() {
+  return {
+    weapon: {
+      category: EQUIPMENT_CATEGORIES.WEAPON,
+      displayName: 'Weapon Slots',
+      slots: getSlotsForCategory(EQUIPMENT_CATEGORIES.WEAPON).map(slot => ({
+        slot,
+        displayName: getSlotDisplayName(slot)
+      }))
+    },
+    armor: {
+      category: EQUIPMENT_CATEGORIES.ARMOR,
+      displayName: 'Armor Slots',
+      slots: getSlotsForCategory(EQUIPMENT_CATEGORIES.ARMOR).map(slot => ({
+        slot,
+        displayName: getSlotDisplayName(slot)
+      }))
+    },
+    accessory: {
+      category: EQUIPMENT_CATEGORIES.ACCESSORY,
+      displayName: 'Accessory Slots',
+      slots: getSlotsForCategory(EQUIPMENT_CATEGORIES.ACCESSORY).map(slot => ({
+        slot,
+        displayName: getSlotDisplayName(slot)
+      }))
+    }
+  };
+}
+
+/**
+ * Get valid slot suggestions for an item type with display names
+ * @param {string} itemType - Item type
+ * @returns {Array<Object>} Array of {slot, displayName} objects
+ */
+function getSlotSuggestions(itemType) {
+  const slots = getSlotsForItemType(itemType);
+  return slots.map(slot => ({
+    slot,
+    displayName: getSlotDisplayName(slot)
+  }));
 }
 
 /**
@@ -772,6 +1205,13 @@ module.exports = {
   SLOT_DISPLAY_NAMES,
   ITEM_TYPE_TO_SLOTS,
   TWO_HANDED_TYPES,
+  EQUIPMENT_CATEGORIES,
+  SLOT_CATEGORIES,
+  ITEM_TYPE_CATEGORIES,
+  WEAPON_SUBTYPES,
+  WEAPON_TYPE_SUBTYPES,
+  ARMOR_WEIGHT_CLASSES,
+  ARMOR_TYPE_WEIGHT_CLASSES,
 
   // Helper functions
   isValidSlot,
@@ -780,6 +1220,24 @@ module.exports = {
   canEquipInSlot,
   isTwoHanded,
   parseEquipmentItem,
+
+  // Equipment category functions
+  getSlotCategory,
+  getItemCategory,
+  getWeaponSubtype,
+  getArmorWeightClass,
+  isWeapon,
+  isArmor,
+  isAccessory,
+  isEquippable,
+
+  // Slot validation functions
+  validateEquipmentSlot,
+  getSlotsForCategory,
+  getItemTypesForCategory,
+  validateEquipmentSet,
+  getEquipmentSlotBreakdown,
+  getSlotSuggestions,
 
   // Core functions
   getItemInSlot,
