@@ -1621,6 +1621,55 @@ function testCharacterLastSavedMigrationSchema() {
     console.log('  - INDEX on last_saved_at column: PASSED');
 }
 
+function testItemMaxStackSizeMigrationFileExists() {
+    console.log('Testing item max_stack_size migration file exists...');
+    const filePath = path.join(migrationsDir, '023_add_item_max_stack_size.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('023_add_item_max_stack_size.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testItemMaxStackSizeMigrationSchema() {
+    console.log('Testing item max_stack_size migration schema...');
+    const filePath = path.join(migrationsDir, '023_add_item_max_stack_size.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check ALTER TABLE statement
+    if (!sql.includes('alter table')) {
+        throw new Error('Missing ALTER TABLE statement');
+    }
+    if (!sql.includes('items')) {
+        throw new Error('Should alter items table');
+    }
+    console.log('  - ALTER TABLE items statement: PASSED');
+
+    // Check max_stack_size column
+    if (!sql.includes('max_stack_size')) {
+        throw new Error('Missing max_stack_size column');
+    }
+    console.log('  - max_stack_size column: PASSED');
+
+    // Check column type is INT UNSIGNED
+    if (!/max_stack_size\s+int\s+unsigned/i.test(fullSql)) {
+        throw new Error('max_stack_size should be INT UNSIGNED type');
+    }
+    console.log('  - max_stack_size is INT UNSIGNED type: PASSED');
+
+    // Check DEFAULT 1
+    if (!sql.includes('default 1')) {
+        throw new Error('max_stack_size should have DEFAULT 1');
+    }
+    console.log('  - max_stack_size has DEFAULT 1: PASSED');
+
+    // Check index on max_stack_size
+    if (!sql.includes('idx_max_stack_size') && !(sql.includes('index') && sql.includes('max_stack_size'))) {
+        throw new Error('Missing INDEX on max_stack_size column');
+    }
+    console.log('  - INDEX on max_stack_size column: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1669,6 +1718,8 @@ function runTests() {
         testLocationItemsTableSchema();
         testCharacterLastSavedMigrationFileExists();
         testCharacterLastSavedMigrationSchema();
+        testItemMaxStackSizeMigrationFileExists();
+        testItemMaxStackSizeMigrationSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {

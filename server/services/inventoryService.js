@@ -866,6 +866,591 @@ async function getWeightBreakdown(characterId) {
   };
 }
 
+// ==========================================
+// Item Stacking Functions
+// ==========================================
+
+// Default max stack size for items without explicit setting
+const DEFAULT_MAX_STACK_SIZE = 1;
+
+/**
+ * Get stacking info for an item
+ * @param {number} itemId - ID of the item
+ * @returns {Promise<Object>} Object with max_stack_size and isStackable
+ */
+async function getStackableInfo(itemId) {
+  const item = await db.queryOne(
+    'SELECT id, name, max_stack_size FROM items WHERE id = ?',
+    [itemId]
+  );
+
+  if (!item) {
+    return {
+      error: 'Item not found',
+      errorCode: 'ITEM_NOT_FOUND'
+    };
+  }
+
+  const maxStackSize = item.max_stack_size || DEFAULT_MAX_STACK_SIZE;
+
+  return {
+    itemId: item.id,
+    itemName: item.name,
+    maxStackSize,
+    isStackable: maxStackSize > 1
+  };
+}
+
+/**
+ * Check if two items can be stacked together
+ * Items can stack if they have the same item_id and the item is stackable
+ * @param {number} itemId1 - First item ID
+ * @param {number} itemId2 - Second item ID
+ * @returns {Promise<Object>} Object with canStack boolean and details
+ */
+async function canStackItems(itemId1, itemId2) {
+  // Items must be the same type to stack
+  if (itemId1 !== itemId2) {
+    return {
+      canStack: false,
+      reason: 'Items are different types'
+    };
+  }
+
+  const stackInfo = await getStackableInfo(itemId1);
+
+  if (stackInfo.error) {
+    return {
+      canStack: false,
+      reason: stackInfo.error
+    };
+  }
+
+  if (!stackInfo.isStackable) {
+    return {
+      canStack: false,
+      reason: 'This item type cannot be stacked',
+      maxStackSize: stackInfo.maxStackSize
+    };
+  }
+
+  return {
+    canStack: true,
+    maxStackSize: stackInfo.maxStackSize,
+    itemName: stackInfo.itemName
+  };
+}
+
+/**
+ * Find existing stack of an item in character's inventory that has room
+ * @param {number} characterId - ID of the character
+ * @param {number} itemId - ID of the item to find
+ * @param {number} quantityNeeded - How many need to fit (for checking capacity)
+ * @returns {Promise<Object|null>} Inventory entry with room or null
+ */
+async function findStackWithRoom(characterId, itemId, quantityNeeded = 1) {
+  const stackInfo = await getStackableInfo(itemId);
+
+  if (stackInfo.error || !stackInfo.isStackable) {
+    return null;
+  }
+
+  // Find inventory entries for this item that aren't full
+  const stacks = await db.query(
+    `SELECT id, quantity, slot_position
+     FROM inventory
+     WHERE character_id = ? AND item_id = ? AND equipped = FALSE
+     ORDER BY slot_position ASC`,
+    [characterId, itemId]
+  );
+
+  for (const stack of stacks) {
+    const remainingCapacity = stackInfo.maxStackSize - stack.quantity;
+    if (remainingCapacity >= quantityNeeded) {
+      return {
+        inventoryId: stack.id,
+        currentQuantity: stack.quantity,
+        maxStackSize: stackInfo.maxStackSize,
+        remainingCapacity,
+        slotPosition: stack.slot_position
+      };
+    }
+  }
+
+  // Check if any stack has partial room
+  for (const stack of stacks) {
+    const remainingCapacity = stackInfo.maxStackSize - stack.quantity;
+    if (remainingCapacity > 0) {
+      return {
+        inventoryId: stack.id,
+        currentQuantity: stack.quantity,
+        maxStackSize: stackInfo.maxStackSize,
+        remainingCapacity,
+        slotPosition: stack.slot_position,
+        partialFit: true
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Add items to inventory with proper stacking logic
+ * @param {number} characterId - ID of the character
+ * @param {number} itemId - ID of the item to add
+ * @param {number} quantity - Number of items to add
+ * @param {Object} [options] - Additional options
+ * @param {number} [options.maxSlots] - Max inventory slots
+ * @returns {Promise<Object>} Result with details about how items were added
+ */
+async function addItemToInventory(characterId, itemId, quantity = 1, options = {}) {
+  const maxSlots = options.maxSlots || DEFAULT_INVENTORY_SIZE;
+
+  if (quantity <= 0) {
+    return {
+      success: false,
+      error: 'Invalid quantity',
+      errorCode: 'INVALID_QUANTITY'
+    };
+  }
+
+  const stackInfo = await getStackableInfo(itemId);
+
+  if (stackInfo.error) {
+    return {
+      success: false,
+      error: stackInfo.error,
+      errorCode: stackInfo.errorCode
+    };
+  }
+
+  const results = {
+    added: [],
+    totalAdded: 0,
+    slotsUsed: 0
+  };
+
+  let remainingToAdd = quantity;
+
+  // If item is stackable, try to add to existing stacks first
+  if (stackInfo.isStackable) {
+    while (remainingToAdd > 0) {
+      const existingStack = await findStackWithRoom(characterId, itemId, 1);
+
+      if (!existingStack) {
+        break; // No more existing stacks with room
+      }
+
+      const canAdd = Math.min(remainingToAdd, existingStack.remainingCapacity);
+
+      await db.query(
+        'UPDATE inventory SET quantity = quantity + ? WHERE id = ?',
+        [canAdd, existingStack.inventoryId]
+      );
+
+      results.added.push({
+        inventoryId: existingStack.inventoryId,
+        slotPosition: existingStack.slotPosition,
+        quantityAdded: canAdd,
+        action: 'stacked'
+      });
+
+      results.totalAdded += canAdd;
+      remainingToAdd -= canAdd;
+    }
+  }
+
+  // Create new stacks for remaining items
+  while (remainingToAdd > 0) {
+    const availableSlot = await findFirstAvailableSlot(characterId, maxSlots);
+
+    if (availableSlot === null) {
+      if (results.totalAdded === 0) {
+        return {
+          success: false,
+          error: 'Inventory is full',
+          errorCode: 'INVENTORY_FULL'
+        };
+      }
+      // Partial success - added some items
+      return {
+        success: true,
+        partial: true,
+        ...results,
+        remainingItems: remainingToAdd,
+        warning: `Only ${results.totalAdded} of ${quantity} items could be added - inventory is full`
+      };
+    }
+
+    const stackSize = Math.min(remainingToAdd, stackInfo.maxStackSize);
+
+    const insertResult = await db.query(
+      `INSERT INTO inventory (character_id, item_id, quantity, equipped, slot_position)
+       VALUES (?, ?, ?, FALSE, ?)`,
+      [characterId, itemId, stackSize, availableSlot]
+    );
+
+    results.added.push({
+      inventoryId: insertResult.insertId,
+      slotPosition: availableSlot,
+      quantityAdded: stackSize,
+      action: 'created'
+    });
+
+    results.totalAdded += stackSize;
+    results.slotsUsed++;
+    remainingToAdd -= stackSize;
+  }
+
+  return {
+    success: true,
+    ...results,
+    itemName: stackInfo.itemName,
+    maxStackSize: stackInfo.maxStackSize
+  };
+}
+
+/**
+ * Split a stack into a new stack
+ * @param {number} characterId - ID of the character
+ * @param {number} inventoryId - ID of the inventory entry to split
+ * @param {number} splitQuantity - Number of items to split off
+ * @param {number} [targetSlot] - Optional specific slot for new stack
+ * @returns {Promise<Object>} Result with new stack info
+ */
+async function splitStack(characterId, inventoryId, splitQuantity, targetSlot = null) {
+  if (splitQuantity <= 0) {
+    return {
+      success: false,
+      error: 'Invalid split quantity',
+      errorCode: 'INVALID_QUANTITY'
+    };
+  }
+
+  // Get the source inventory item
+  const sourceItem = await db.queryOne(
+    `SELECT inv.id, inv.item_id, inv.quantity, inv.equipped, inv.slot_position,
+            i.name, i.max_stack_size
+     FROM inventory inv
+     JOIN items i ON inv.item_id = i.id
+     WHERE inv.id = ? AND inv.character_id = ?`,
+    [inventoryId, characterId]
+  );
+
+  if (!sourceItem) {
+    return {
+      success: false,
+      error: 'Inventory item not found',
+      errorCode: 'NOT_FOUND'
+    };
+  }
+
+  if (sourceItem.equipped) {
+    return {
+      success: false,
+      error: 'Cannot split equipped items',
+      errorCode: 'ITEM_EQUIPPED'
+    };
+  }
+
+  if (splitQuantity >= sourceItem.quantity) {
+    return {
+      success: false,
+      error: 'Cannot split entire stack - use move instead',
+      errorCode: 'INVALID_QUANTITY'
+    };
+  }
+
+  // Find a slot for the new stack
+  let newSlot = targetSlot;
+  if (newSlot === null) {
+    newSlot = await findFirstAvailableSlot(characterId);
+  } else {
+    // Validate target slot is empty
+    const existingItem = await getItemAtSlot(characterId, newSlot);
+    if (existingItem) {
+      return {
+        success: false,
+        error: 'Target slot is occupied',
+        errorCode: 'SLOT_OCCUPIED'
+      };
+    }
+  }
+
+  if (newSlot === null) {
+    return {
+      success: false,
+      error: 'No available inventory slot for split stack',
+      errorCode: 'INVENTORY_FULL'
+    };
+  }
+
+  // Use transaction
+  await db.query('START TRANSACTION');
+
+  try {
+    // Reduce source stack
+    await db.query(
+      'UPDATE inventory SET quantity = quantity - ? WHERE id = ?',
+      [splitQuantity, inventoryId]
+    );
+
+    // Create new stack
+    const insertResult = await db.query(
+      `INSERT INTO inventory (character_id, item_id, quantity, equipped, slot_position)
+       VALUES (?, ?, ?, FALSE, ?)`,
+      [characterId, sourceItem.item_id, splitQuantity, newSlot]
+    );
+
+    await db.query('COMMIT');
+
+    return {
+      success: true,
+      sourceInventoryId: inventoryId,
+      sourceNewQuantity: sourceItem.quantity - splitQuantity,
+      newInventoryId: insertResult.insertId,
+      newSlotPosition: newSlot,
+      splitQuantity,
+      itemName: sourceItem.name
+    };
+  } catch (error) {
+    await db.query('ROLLBACK');
+    return {
+      success: false,
+      error: 'Failed to split stack',
+      errorCode: 'SPLIT_FAILED',
+      details: error.message
+    };
+  }
+}
+
+/**
+ * Merge two stacks of the same item
+ * @param {number} characterId - ID of the character
+ * @param {number} sourceInventoryId - ID of the stack to merge from (will be reduced/removed)
+ * @param {number} targetInventoryId - ID of the stack to merge into
+ * @returns {Promise<Object>} Result with merge details
+ */
+async function mergeStacks(characterId, sourceInventoryId, targetInventoryId) {
+  if (sourceInventoryId === targetInventoryId) {
+    return {
+      success: false,
+      error: 'Cannot merge a stack with itself',
+      errorCode: 'INVALID_OPERATION'
+    };
+  }
+
+  // Get both inventory items
+  const [sourceItem, targetItem] = await Promise.all([
+    db.queryOne(
+      `SELECT inv.id, inv.item_id, inv.quantity, inv.equipped, inv.slot_position,
+              i.name, i.max_stack_size
+       FROM inventory inv
+       JOIN items i ON inv.item_id = i.id
+       WHERE inv.id = ? AND inv.character_id = ?`,
+      [sourceInventoryId, characterId]
+    ),
+    db.queryOne(
+      `SELECT inv.id, inv.item_id, inv.quantity, inv.equipped, inv.slot_position,
+              i.name, i.max_stack_size
+       FROM inventory inv
+       JOIN items i ON inv.item_id = i.id
+       WHERE inv.id = ? AND inv.character_id = ?`,
+      [targetInventoryId, characterId]
+    )
+  ]);
+
+  if (!sourceItem) {
+    return {
+      success: false,
+      error: 'Source inventory item not found',
+      errorCode: 'SOURCE_NOT_FOUND'
+    };
+  }
+
+  if (!targetItem) {
+    return {
+      success: false,
+      error: 'Target inventory item not found',
+      errorCode: 'TARGET_NOT_FOUND'
+    };
+  }
+
+  // Check items are the same type
+  if (sourceItem.item_id !== targetItem.item_id) {
+    return {
+      success: false,
+      error: 'Cannot merge different item types',
+      errorCode: 'DIFFERENT_ITEMS'
+    };
+  }
+
+  // Check neither is equipped
+  if (sourceItem.equipped || targetItem.equipped) {
+    return {
+      success: false,
+      error: 'Cannot merge equipped items',
+      errorCode: 'ITEM_EQUIPPED'
+    };
+  }
+
+  // Check if items are stackable
+  const maxStackSize = sourceItem.max_stack_size || DEFAULT_MAX_STACK_SIZE;
+  if (maxStackSize <= 1) {
+    return {
+      success: false,
+      error: 'This item type cannot be stacked',
+      errorCode: 'NOT_STACKABLE'
+    };
+  }
+
+  // Calculate how many can be merged
+  const targetRemainingCapacity = maxStackSize - targetItem.quantity;
+
+  if (targetRemainingCapacity <= 0) {
+    return {
+      success: false,
+      error: 'Target stack is already full',
+      errorCode: 'STACK_FULL'
+    };
+  }
+
+  const quantityToMerge = Math.min(sourceItem.quantity, targetRemainingCapacity);
+
+  // Use transaction
+  await db.query('START TRANSACTION');
+
+  try {
+    // Add to target stack
+    await db.query(
+      'UPDATE inventory SET quantity = quantity + ? WHERE id = ?',
+      [quantityToMerge, targetInventoryId]
+    );
+
+    // Reduce or remove source stack
+    if (quantityToMerge >= sourceItem.quantity) {
+      await db.query('DELETE FROM inventory WHERE id = ?', [sourceInventoryId]);
+    } else {
+      await db.query(
+        'UPDATE inventory SET quantity = quantity - ? WHERE id = ?',
+        [quantityToMerge, sourceInventoryId]
+      );
+    }
+
+    await db.query('COMMIT');
+
+    return {
+      success: true,
+      sourceInventoryId,
+      targetInventoryId,
+      quantityMerged: quantityToMerge,
+      sourceRemoved: quantityToMerge >= sourceItem.quantity,
+      sourceRemainingQuantity: Math.max(0, sourceItem.quantity - quantityToMerge),
+      targetNewQuantity: targetItem.quantity + quantityToMerge,
+      itemName: sourceItem.name
+    };
+  } catch (error) {
+    await db.query('ROLLBACK');
+    return {
+      success: false,
+      error: 'Failed to merge stacks',
+      errorCode: 'MERGE_FAILED',
+      details: error.message
+    };
+  }
+}
+
+/**
+ * Auto-stack all items in inventory (merge same items where possible)
+ * @param {number} characterId - ID of the character
+ * @returns {Promise<Object>} Result with merge statistics
+ */
+async function autoStackInventory(characterId) {
+  // Get all stackable items grouped by item_id
+  const stackableItems = await db.query(
+    `SELECT inv.id, inv.item_id, inv.quantity, inv.slot_position,
+            i.name, i.max_stack_size
+     FROM inventory inv
+     JOIN items i ON inv.item_id = i.id
+     WHERE inv.character_id = ?
+       AND inv.equipped = FALSE
+       AND i.max_stack_size > 1
+     ORDER BY inv.item_id, inv.slot_position ASC`,
+    [characterId]
+  );
+
+  if (stackableItems.length === 0) {
+    return {
+      success: true,
+      mergeOperations: 0,
+      slotsFreed: 0,
+      message: 'No stackable items to consolidate'
+    };
+  }
+
+  // Group by item_id
+  const itemGroups = {};
+  for (const item of stackableItems) {
+    if (!itemGroups[item.item_id]) {
+      itemGroups[item.item_id] = [];
+    }
+    itemGroups[item.item_id].push(item);
+  }
+
+  let mergeOperations = 0;
+  let slotsFreed = 0;
+
+  // For each item type with multiple stacks, try to consolidate
+  for (const itemId in itemGroups) {
+    const stacks = itemGroups[itemId];
+    if (stacks.length <= 1) continue;
+
+    const maxStackSize = stacks[0].max_stack_size;
+
+    // Try to merge from later stacks into earlier ones
+    for (let i = stacks.length - 1; i > 0; i--) {
+      const sourceStack = stacks[i];
+      if (sourceStack.quantity <= 0) continue;
+
+      // Try to merge into earlier stacks
+      for (let j = 0; j < i; j++) {
+        const targetStack = stacks[j];
+        const targetCapacity = maxStackSize - targetStack.quantity;
+
+        if (targetCapacity <= 0) continue;
+
+        const mergeResult = await mergeStacks(characterId, sourceStack.id, targetStack.id);
+
+        if (mergeResult.success) {
+          mergeOperations++;
+
+          // Update our tracking arrays
+          targetStack.quantity = mergeResult.targetNewQuantity;
+          sourceStack.quantity = mergeResult.sourceRemainingQuantity;
+
+          if (mergeResult.sourceRemoved) {
+            slotsFreed++;
+          }
+
+          if (sourceStack.quantity <= 0) {
+            break; // Source stack is empty, move to next
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    success: true,
+    mergeOperations,
+    slotsFreed,
+    message: slotsFreed > 0
+      ? `Consolidated items: ${mergeOperations} merge operations, freed ${slotsFreed} inventory slots`
+      : 'No items could be consolidated'
+  };
+}
+
 module.exports = {
   getInventory,
   getInventoryItem,
@@ -891,5 +1476,14 @@ module.exports = {
   getInventoryWeight,
   canCarryItem,
   canCarryItemById,
-  getWeightBreakdown
+  getWeightBreakdown,
+  // Item stacking functions
+  DEFAULT_MAX_STACK_SIZE,
+  getStackableInfo,
+  canStackItems,
+  findStackWithRoom,
+  addItemToInventory,
+  splitStack,
+  mergeStacks,
+  autoStackInventory
 };

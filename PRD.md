@@ -102,7 +102,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create "drop" command to place items in location
 - [x] Add weight calculation for inventory limits
 - [x] Create "inventory" command to display player items
-- [ ] Add item stacking logic for identical items
+- [x] Add item stacking logic for identical items
 
 ### Item Management
 - [ ] Create item spawning service (admin/quest rewards)
