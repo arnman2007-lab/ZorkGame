@@ -2252,3 +2252,98 @@
   - Uses itemPropertiesParser for requirement checking (level, class, race, stats, quests)
   - This completes the "Create equipment system" task, next is "Add equipment slot validation"
 ---
+
+## Iteration 69 - Add equipment slot validation (weapon, armor, accessory slots)
+- What was implemented:
+  - Added equipment category constants: EQUIPMENT_CATEGORIES, SLOT_CATEGORIES, ITEM_TYPE_CATEGORIES
+  - Added weapon subtypes (WEAPON_SUBTYPES, WEAPON_TYPE_SUBTYPES): melee, ranged, magic, shield
+  - Added armor weight classes (ARMOR_WEIGHT_CLASSES, ARMOR_TYPE_WEIGHT_CLASSES): cloth, light, medium, heavy
+  - Added category getter functions: getSlotCategory, getItemCategory, getWeaponSubtype, getArmorWeightClass
+  - Added category check functions: isWeapon, isArmor, isAccessory, isEquippable
+  - Added detailed validation function: validateEquipmentSlot - returns validation result with errorCode, suggestion
+  - Added category query functions: getSlotsForCategory, getItemTypesForCategory
+  - Added set validation: validateEquipmentSet - checks for two-handed conflicts and invalid slot assignments
+  - Added utility functions: getEquipmentSlotBreakdown, getSlotSuggestions
+  - Added 65 new tests (169 total in equipmentService.test.js)
+
+- Files changed:
+  - server/services/equipmentService.js (added category constants and validation functions)
+  - tests/equipmentService.test.js (added 65 new tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Equipment slot validation is in server/services/equipmentService.js
+  - Key functions:
+    - getSlotCategory(slot) - returns 'weapon', 'armor', or 'accessory'
+    - getItemCategory(itemType) - returns category or null for non-equippable
+    - isWeapon(type), isArmor(type), isAccessory(type), isEquippable(type) - boolean checks
+    - validateEquipmentSlot(itemType, slot) - detailed validation with error info and suggestions
+    - validateEquipmentSet(equipment) - validates complete equipment set for conflicts
+    - getSlotsForCategory(category) - returns all slots for a category
+    - getItemTypesForCategory(category) - returns all item types for a category
+    - getWeaponSubtype(type) - returns 'melee', 'ranged', 'magic', or 'shield'
+    - getArmorWeightClass(type) - returns 'cloth', 'light', 'medium', or 'heavy'
+  - Slot categories: weapon (main_hand, off_hand), armor (head, chest, hands, legs, feet), accessory (neck, ring_1, ring_2, back, waist)
+  - validateEquipmentSlot returns { isValid, error, errorCode, suggestion, itemCategory, slotCategory, validSlots }
+  - validateEquipmentSet returns { isValid, conflicts[], warnings[] }
+  - Two-handed weapons (staff, bow, two_handed_sword, two_handed_axe) create conflicts when off_hand is occupied
+  - Error codes: INVALID_ITEM_TYPE, INVALID_SLOT, UNKNOWN_SLOT, NOT_EQUIPPABLE, WRONG_SLOT, INCOMPATIBLE_SLOT
+---
+
+## Iteration 70 - Create item use system (consume potions, read scrolls)
+- What was implemented:
+  - Created item use service module: server/services/itemUseService.js
+  - USABLE_ITEM_TYPES: consumable, potion, scroll, food, drink, elixir, tonic, medicine, bandage
+  - SINGLE_USE_TYPES: scroll, potion, elixir, tonic, medicine, bandage (consumed on use)
+  - CHARGED_TYPES: wand, staff, artifact (placeholder for future charge system)
+  - Type check functions: isUsableType, isSingleUseType, hasOnUseEffects
+  - Cooldown system: checkCooldown, setCooldown, clearCooldowns, getCooldownRemaining, clearItemCooldown
+  - Item lookup: findUsableItem (by name with partial match), getItemByInventoryId, getUsableItems
+  - Effect application: applyEffect (handles heal, mana_restore, buff, debuff, damage, shield, regen, poison, teleport)
+  - applyAllEffects combines multiple effects, tracks health/mana changes, respects effect chance
+  - canUseItem validates item usability (type, equipped status, requirements, cooldown)
+  - useItem core function: validates, applies effects, updates character, handles cooldown, consumes item
+  - useItemByName convenience wrapper for name-based usage
+  - consumeItem reduces quantity or removes item from inventory
+  - Created use command module: server/commands/useCommand.js
+  - USE_ALIASES: use, consume, drink, eat, read, apply, quaff
+  - USE_PREFIXES: use, consume, drink, eat, read, apply, quaff (with trailing space)
+  - Parse functions: isUseCommand, parseUseCommand, parseQuantityFromTarget
+  - Execute functions: executeUse, executeUseCommand
+  - Format functions: formatUseResult, formatUsableItemsList, formatEffectDescriptions
+  - Alias management: addUseAlias, addUsePrefix, getUseAliases, getUsePrefixes
+  - Created comprehensive tests: tests/itemUseService.test.js (89 tests)
+
+- Files changed:
+  - server/services/itemUseService.js (new - core item use service)
+  - server/commands/useCommand.js (new - use command parser and executor)
+  - tests/itemUseService.test.js (new - 89 tests)
+  - package.json (added test:itemUseService script and itemUseService to main test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Item use service is at server/services/itemUseService.js
+  - Import: const itemUseService = require('./services/itemUseService')
+  - Use command is at server/commands/useCommand.js
+  - Import: const useCommand = require('./commands/useCommand')
+  - Key service functions:
+    - useItem(characterId, inventoryId, userId) - use item by inventory ID
+    - useItemByName(characterId, itemName, userId) - use item by name (partial match)
+    - canUseItem(item, character, options) - check if item can be used
+    - getUsableItems(characterId) - get all usable items in inventory
+    - applyEffect(effect, character) - apply single effect
+    - applyAllEffects(effects, character) - apply multiple effects
+    - checkCooldown(characterId, itemId) - check item cooldown status
+  - Key command functions:
+    - isUseCommand(input) - detect if input is a use command
+    - parseUseCommand(input) - parse use command (returns target, quantity)
+    - executeUseCommand(characterId, input, options) - execute full use command
+    - formatUseResult(result) - format result for display
+    - formatUsableItemsList(items) - format list of usable items
+  - Effects JSON structure uses "onUse" trigger for consumable effects
+  - Effect types supported: heal, mana_restore, buff, debuff, damage, shield, regen, poison, teleport
+  - Cooldowns are in-memory (Map) - will need persistence for production
+  - Single-use items are consumed automatically, non-single-use items persist
+  - Effect chance (0-100%) is respected during effect application
+  - This completes "Create item use system" task, next is "Add item decay/durability system"
+---
