@@ -2347,3 +2347,51 @@
   - Effect chance (0-100%) is respected during effect application
   - This completes "Create item use system" task, next is "Add item decay/durability system"
 ---
+
+## Iteration 71 - Add item decay/durability system
+- What was implemented:
+  - Created database migration 026_add_item_durability.sql
+  - Added max_durability and durability_loss_rate columns to items table
+  - Added current_durability and durability_initialized columns to inventory table
+  - Added index idx_durability for finding items needing repair
+  - Created durability service module: server/services/durabilityService.js
+  - DURABILITY_THRESHOLDS constants: PERFECT (100), GOOD (75), FAIR (50), POOR (25), BROKEN (0)
+  - DURABLE_ITEM_TYPES: all equipment (weapons, armor, accessories)
+  - DURABILITY_TRIGGERS: combat_attack, combat_defend, combat_block, item_use, time_decay
+  - Helper functions: canHaveDurability, calculateDurabilityPercent, getCondition, isBroken, calculateDurabilityLoss
+  - Item parsing: parseItemWithDurability - parses inventory item with full durability info
+  - Query functions: getItemDurability, getEquippedItemsDurability, getItemsNeedingRepair
+  - Modification functions: initializeDurability, reduceDurability, reduceCombatAttackDurability, reduceCombatDefendDurability, reduceCombatBlockDurability
+  - Repair functions: repairItem, repairItemPartial, repairAllEquipped
+  - Formatting functions: formatDurability (e.g., "50/100 (Fair)"), formatDurabilityBar (visual bar)
+  - Created comprehensive tests: tests/durabilityService.test.js (70 tests)
+
+- Files changed:
+  - database/migrations/026_add_item_durability.sql (new)
+  - server/services/durabilityService.js (new)
+  - tests/durabilityService.test.js (new - 70 tests)
+  - tests/schema.test.js (added migration validation tests)
+  - package.json (added test:durabilityService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Durability service is at server/services/durabilityService.js
+  - Import: const durabilityService = require('./services/durabilityService')
+  - Key service functions:
+    - getItemDurability(characterId, inventoryId) - get item durability info
+    - getEquippedItemsDurability(characterId) - get all equipped items with durability
+    - getItemsNeedingRepair(characterId, threshold) - find items below threshold (default 25%)
+    - reduceDurability(characterId, inventoryId, amount, trigger) - reduce durability on item
+    - reduceCombatAttackDurability(characterId, baseLoss) - reduce weapon durability
+    - reduceCombatDefendDurability(characterId, baseLoss) - reduce armor durability
+    - reduceCombatBlockDurability(characterId, baseLoss) - reduce shield durability
+    - repairItem(characterId, inventoryId) - fully repair item
+    - repairItemPartial(characterId, inventoryId, amount) - partial repair
+    - repairAllEquipped(characterId) - repair all equipped items
+  - Durability is lazy-initialized (uninitialized items show max durability, init on first use)
+  - Indestructible items have NULL max_durability
+  - durability_loss_rate allows items to decay faster (>1.0) or slower (<1.0)
+  - Condition thresholds: perfect (100%), good (75%+), fair (50%+), poor (25%+), broken (0%)
+  - Combat system should call reduceCombatAttackDurability/reduceCombatDefendDurability/reduceCombatBlockDurability
+  - This completes "Add item decay/durability system" task, next is "Create loot drop generator for NPCs"
+---

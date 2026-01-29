@@ -1761,6 +1761,61 @@ function testEquipmentSlotsMigrationSchema() {
     console.log('  - Index on equipment_slot: PASSED');
 }
 
+function testItemDurabilityMigrationFileExists() {
+    console.log('Testing item durability migration file exists...');
+    const filePath = path.join(migrationsDir, '026_add_item_durability.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('026_add_item_durability.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testItemDurabilityMigrationSchema() {
+    console.log('Testing item durability migration schema...');
+    const filePath = path.join(migrationsDir, '026_add_item_durability.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check ALTER TABLE statements for items
+    if (!sql.includes('alter table')) {
+        throw new Error('Missing ALTER TABLE statement');
+    }
+    if (!sql.includes('items')) {
+        throw new Error('Should alter items table');
+    }
+    console.log('  - ALTER TABLE items statement: PASSED');
+
+    // Check max_durability column
+    if (!sql.includes('max_durability')) {
+        throw new Error('Missing max_durability column');
+    }
+    console.log('  - max_durability column: PASSED');
+
+    // Check durability_loss_rate column
+    if (!sql.includes('durability_loss_rate')) {
+        throw new Error('Missing durability_loss_rate column');
+    }
+    console.log('  - durability_loss_rate column: PASSED');
+
+    // Check current_durability column on inventory
+    if (!sql.includes('current_durability')) {
+        throw new Error('Missing current_durability column');
+    }
+    console.log('  - current_durability column: PASSED');
+
+    // Check durability_initialized column on inventory
+    if (!sql.includes('durability_initialized')) {
+        throw new Error('Missing durability_initialized column');
+    }
+    console.log('  - durability_initialized column: PASSED');
+
+    // Check index creation
+    if (!sql.includes('idx_durability')) {
+        throw new Error('Missing index for durability');
+    }
+    console.log('  - Index on durability: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1815,6 +1870,8 @@ function runTests() {
         testItemEffectsRequirementsMigrationSchema();
         testEquipmentSlotsMigrationFileExists();
         testEquipmentSlotsMigrationSchema();
+        testItemDurabilityMigrationFileExists();
+        testItemDurabilityMigrationSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
