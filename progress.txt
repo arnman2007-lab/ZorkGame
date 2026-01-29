@@ -2494,3 +2494,64 @@
   - Validation checks: valid IDs, not already in combat, both alive, same location, not safe zone, NPC hostile
   - This completes first task in Phase 5 "Turn-Based Combat Core", next is "Add combat state manager"
 ---
+
+## Iteration 74 - Add combat state manager (track active combats)
+- What was implemented:
+  - Created combat state manager module: server/services/combatStateManager.js
+  - Extended COMBAT_STATES: added WAITING_FOR_ACTION, PROCESSING_ACTION, PAUSED
+  - TURN_RESULTS constants: SUCCESS, NOT_YOUR_TURN, COMBAT_NOT_FOUND, COMBAT_ENDED, INVALID_ACTION
+  - END_REASONS constants: PLAYER_VICTORY, PLAYER_DEFEATED, PLAYER_FLED, NPC_FLED, TIMEOUT, DISCONNECT, ADMIN_END
+  - STATE_EVENTS: STATE_CHANGED, TURN_STARTED, TURN_ENDED, ACTION_QUEUED, ACTION_PROCESSED, HEALTH_CHANGED, MANA_CHANGED, COMBAT_TIMEOUT_WARNING
+  - COMBAT_CONFIG defaults: turnTimeoutMs=60000, maxTurns=100, timeoutWarningMs=10000, autoEndOnDisconnect=true
+  - State management: setCombatState, getCombatState, getStateHistory, recordStateChange
+  - Turn management: isParticipantTurn, isPlayerTurn, advanceTurn, getTurnInfo
+  - Action queue: queueAction, getPendingActions, markActionProcessed, clearActionQueue
+  - Participant updates: updateHealth, updateMana, getParticipantStats (with death detection)
+  - Combat log: addLogEntry, getCombatLog
+  - Configuration: getCombatConfig, setCombatConfig (per-combat overrides)
+  - Turn timers: startTurnTimer, clearTurnTimer, resetTurnTimer, getTurnTimeRemaining
+  - Combat lifecycle: endCombatWithReason, handlePlayerDisconnect
+  - Status functions: getCombatStatus, getAllCombatStatuses, formatCombatStatusDisplay
+  - Events: onStateEvent, offStateEvent, emitStateEvent
+  - Utilities: getStats, reset, initialize
+  - Created comprehensive tests: tests/combatStateManager.test.js (41 tests)
+
+- Files changed:
+  - server/services/combatStateManager.js (new - combat state manager service)
+  - tests/combatStateManager.test.js (new - 41 tests)
+  - package.json (added test:combatStateManager script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Combat state manager is at server/services/combatStateManager.js
+  - Import: const combatStateManager = require('./services/combatStateManager')
+  - Key service functions:
+    - setCombatState(combatId, newState, reason) - update combat state
+    - getCombatState(combatId) - get current state
+    - isPlayerTurn(combatId, characterId) - check if it's player's turn
+    - advanceTurn(combatId) - switch turns (auto-ends on maxTurns)
+    - updateHealth(combatId, participantType, newHealth) - update health (returns combatEnded on death)
+    - updateMana(combatId, participantType, newMana) - update mana
+    - queueAction(combatId, action) - queue an action for processing
+    - addLogEntry(combatId, entry) - add to combat log
+    - getCombatLog(combatId, limit) - get log entries
+    - getCombatConfig(combatId) - get config with defaults
+    - setCombatConfig(combatId, config) - set per-combat config overrides
+    - startTurnTimer(combatId) - start turn timeout timer
+    - endCombatWithReason(combatId, reason, result) - end combat properly
+    - handlePlayerDisconnect(characterId) - handle player disconnect
+    - getCombatStatus(combatId) - get full combat status
+    - getAllCombatStatuses() - get all active combats
+    - formatCombatStatusDisplay(combatId) - formatted ASCII combat display
+    - onStateEvent(event, callback) / offStateEvent(event, callback) - event listeners
+    - reset() - clear all state (for testing)
+    - initialize() - set up event listeners on initiation service
+  - Builds on top of combatInitiationService for actual combat storage
+  - Turn management: player goes first, turn number increments when returning to player
+  - Health/mana updates return { combatEnded: true, reason: ... } when participant dies
+  - Per-combat config overrides merge with defaults
+  - Turn timers auto-advance turn on timeout
+  - State history tracked for debugging
+  - This is the second task in Phase 5 "Turn-Based Combat Core"
+  - Next task: "Create turn order calculator (based on speed/agility)"
+---
