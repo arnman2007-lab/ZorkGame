@@ -2555,3 +2555,56 @@
   - This is the second task in Phase 5 "Turn-Based Combat Core"
   - Next task: "Create turn order calculator (based on speed/agility)"
 ---
+
+## Iteration 75 - Create turn order calculator (based on speed/agility)
+- What was implemented:
+  - Created turn order calculator module: server/services/turnOrderCalculator.js
+  - INITIATIVE_METHODS constants: SPEED_BASED, AGILITY_BASED, COMBINED, RANDOM_WEIGHTED
+  - TURN_ORDER_CONFIG defaults: method=speed_based, tieBreakFavorsPlayer=true, randomVariance=0.2, min/maxInitiative, levelBonus=0.5, initiatorBonus=2
+  - Core calculation: calculateRawInitiative(participant, method, options) - raw initiative from speed/agility
+  - Full initiative: calculateInitiative(participant, options) - with modifiers breakdown
+  - Turn order: determineTurnOrder(combat, options) - determines who goes first
+  - Turn order by ID: determineTurnOrderById(combatId, options) - lookup by combat ID
+  - Apply turn order: applyTurnOrder(combatId, options) - apply to combat instance
+  - Comparison: compareInitiative(p1, p2, options) - compare two participants
+  - Sorting: sortByInitiative(participants, options) - sort array by initiative
+  - Requirements: getRequiredInitiativeToGoFirst(opponent, options) - what speed needed to beat opponent
+  - Display: generateTurnOrderSummary, formatInitiativeDisplay
+  - Configuration: getConfig, setConfig
+  - Utilities: getStats, reset
+  - Created comprehensive tests: tests/turnOrderCalculator.test.js (51 tests)
+
+- Files changed:
+  - server/services/turnOrderCalculator.js (new - turn order calculator service)
+  - tests/turnOrderCalculator.test.js (new - 51 tests)
+  - package.json (added test:turnOrderCalculator script and to main test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Turn order calculator is at server/services/turnOrderCalculator.js
+  - Import: const turnOrderCalculator = require('./services/turnOrderCalculator')
+  - Key service functions:
+    - calculateRawInitiative(participant, method, options) - raw initiative from stats
+    - calculateInitiative(participant, options) - full initiative with modifiers breakdown
+    - determineTurnOrder(combat, options) - determine who goes first in combat
+    - determineTurnOrderById(combatId, options) - same but by combat ID
+    - applyTurnOrder(combatId, options) - apply turn order to combat instance
+    - compareInitiative(p1, p2, options) - compare two participants (-1, 0, 1)
+    - sortByInitiative(participants, options) - sort array by initiative descending
+    - getRequiredInitiativeToGoFirst(opponent) - what speed needed to go first
+    - formatInitiativeDisplay(initiativeResult) - display formatted initiative
+    - getConfig() / setConfig(config) - configuration management
+    - reset() - reset config to defaults (for testing)
+  - Initiative calculation factors:
+    - Base speed/agility stat (default 5 if missing)
+    - Level bonus (0.5 per level)
+    - Initiator bonus (+2 for combat initiator)
+    - Status effect modifiers
+    - Equipment bonuses
+    - Clamped to 1-100 range
+  - Tie-break: defaults to favoring player (configurable)
+  - Multiple calculation methods: speed_based (default), agility_based, combined, random_weighted
+  - Combat participant structure expected: { stats: { speed, agility }, level, characterName/npcName }
+  - This is the third task in Phase 5 "Turn-Based Combat Core"
+  - Next task: "Add attack command with damage calculation"
+---

@@ -120,7 +120,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Turn-Based Combat Core
 - [x] Create combat initiation system (player vs NPC)
 - [x] Add combat state manager (track active combats)
-- [ ] Create turn order calculator (based on speed/agility)
+- [x] Create turn order calculator (based on speed/agility)
 - [ ] Add attack command with damage calculation
 - [ ] Create defense/dodge mechanic
 - [ ] Add skill-based combat actions (weapon skills affect damage)
