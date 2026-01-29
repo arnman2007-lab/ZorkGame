@@ -118,7 +118,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 5: Combat System
 
 ### Turn-Based Combat Core
-- [ ] Create combat initiation system (player vs NPC)
+- [x] Create combat initiation system (player vs NPC)
 - [ ] Add combat state manager (track active combats)
 - [ ] Create turn order calculator (based on speed/agility)
 - [ ] Add attack command with damage calculation

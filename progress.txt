@@ -2395,3 +2395,102 @@
   - Combat system should call reduceCombatAttackDurability/reduceCombatDefendDurability/reduceCombatBlockDurability
   - This completes "Add item decay/durability system" task, next is "Create loot drop generator for NPCs"
 ---
+
+## Iteration 72 - Create loot drop generator for NPCs
+- What was implemented:
+  - Created loot drop service module: server/services/lootDropService.js
+  - RARITY_TIERS constant: common, uncommon, rare, epic, legendary
+  - RARITY_MODIFIERS: 1.0, 0.5, 0.2, 0.05, 0.01 for each tier
+  - DROP_RESULT_TYPES: item, currency, nothing
+  - Loot table parsing: parseLootTable (handles JSON strings, arrays, objects)
+  - Entry normalization: normalizeEntry (applies defaults, handles snake_case)
+  - Drop chance calculation: getEffectiveDropChance (applies rarity + modifiers)
+  - Random functions: rollQuantity, rollDrop
+  - Condition checking: checkConditions (minLevel, maxLevel, requiresQuest, firstKillOnly)
+  - Core generation: generateLoot (with maxDrops, guaranteedDrop options)
+  - Currency generation: generateCurrencyDrop
+  - NPC functions: getNpcById, getNpcLootConfig, generateNpcLoot
+  - Spawn functions: generateAndSpawnLoot, generateAndGrantLoot
+  - Builder functions: createLootEntry, createCurrencyConfig, createLootTable
+  - Utility functions: formatLootDrops, validateLootTable
+  - Created comprehensive tests: tests/lootDropService.test.js (77 tests)
+
+- Files changed:
+  - server/services/lootDropService.js (new - loot drop generator service)
+  - tests/lootDropService.test.js (new - 77 tests)
+  - package.json (added test:lootDropService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Loot drop service is at server/services/lootDropService.js
+  - Import: const lootDropService = require('./services/lootDropService')
+  - Key service functions:
+    - generateLoot(lootTable, options) - generate drops from loot table
+    - generateCurrencyDrop(currencyConfig, modifiers) - generate copper drops
+    - generateNpcLoot(npcId, options) - generate full loot for NPC
+    - generateAndSpawnLoot(npcId, locationId, options) - spawn loot at location
+    - generateAndGrantLoot(npcId, characterId, options) - grant loot to character
+    - createLootEntry(itemId, config) - create loot table entry
+    - createLootTable(entries, options) - create complete loot table config
+    - formatLootDrops(drops, currency) - format loot for display
+    - validateLootTable(lootTable) - validate loot table configuration
+  - Loot table entry structure: { itemId, dropChance, minQuantity, maxQuantity, rarity, conditions }
+  - Rarity affects drop chance via multiplier (common=1x, legendary=0.01x)
+  - Modifiers: { luck: number, bonusDropRate: number } affect final drop chance
+  - Context for conditions: { playerLevel, completedQuests, previousKills }
+  - NPC loot config stored in dialogue_json.loot or dialogue_json.lootTable
+  - BUG FIX: normalizeEntry must check !== undefined for dropChance to handle 0 values
+  - Combat system should call generateAndSpawnLoot after NPC defeat
+  - This completes Phase 4 "Item Management" section of the PRD
+---
+
+## Iteration 73 - Create combat initiation system (player vs NPC)
+- What was implemented:
+  - Created combat initiation service module: server/services/combatInitiationService.js
+  - COMBAT_STATES constants: INITIATING, ACTIVE, PLAYER_TURN, NPC_TURN, ENDING, COMPLETED
+  - INITIATION_RESULTS constants: SUCCESS, PLAYER_NOT_FOUND, NPC_NOT_FOUND, NPC_NOT_HOSTILE, NOT_SAME_LOCATION, ALREADY_IN_COMBAT, PLAYER_DEAD, NPC_DEAD, IN_SAFE_ZONE, INVALID_CHARACTER, INVALID_NPC
+  - PARTICIPANT_TYPES constants: PLAYER, NPC
+  - COMBAT_EVENTS constants: COMBAT_INITIATED, COMBAT_ENDED, COMBAT_STATE_CHANGED
+  - In-memory storage: activeCombats Map, characterCombatMap, npcCombatMap
+  - Query functions: getCharacterById, getNpcById, getLocationById
+  - Combat state functions: isCharacterInCombat, isNpcInCombat, getCharacterCombat, getNpcCombat, getCombatById
+  - Core functions: validateCombatInitiation, initiateCombat, endCombat
+  - Query functions: getActiveCombats, getActiveCombatCount, getCombatsAtLocation
+  - Event system: on, off, emitEvent
+  - Utility functions: getStats, reset, formatCombatStatus, formatCombatInitiationMessage, generateCombatId
+  - Created comprehensive tests: tests/combatInitiationService.test.js (59 tests)
+
+- Files changed:
+  - server/services/combatInitiationService.js (new - combat initiation service)
+  - tests/combatInitiationService.test.js (new - 59 tests)
+  - package.json (added test:combatInitiationService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Combat initiation service is at server/services/combatInitiationService.js
+  - Import: const combatInitiationService = require('./services/combatInitiationService')
+  - Key service functions:
+    - initiateCombat(characterId, npcId, options) - start combat between player and NPC
+    - endCombat(combatId, reason, result) - end a combat instance
+    - validateCombatInitiation(characterId, npcId) - check if combat can be started
+    - isCharacterInCombat(characterId) - check if player is in combat
+    - isNpcInCombat(npcId) - check if NPC is in combat
+    - getCharacterCombat(characterId) - get combat instance for player
+    - getNpcCombat(npcId) - get combat instance for NPC
+    - getCombatById(combatId) - get combat instance by ID
+    - getActiveCombats() - get all active combats
+    - getCombatsAtLocation(locationId) - get combats at a location
+    - on(event, callback) / off(event, callback) - event listeners
+    - formatCombatStatus(combatId) - format combat for display
+    - reset() - clear all combat state (for testing)
+  - Combat instance structure:
+    - id, state, locationId, startedAt, turn, currentTurn
+    - player: { characterId, characterName, type, level, currentHealth, maxHealth, currentMana, maxMana, stats }
+    - npc: { npcId, npcName, type, currentHealth, maxHealth, stats }
+    - log: array of combat log entries
+    - options: { allowFlee, ... }
+  - NPC combat stats from dialogue_json.combatStats or dialogue_json.stats (defaults provided)
+  - Player always goes first when initiating combat
+  - Validation checks: valid IDs, not already in combat, both alive, same location, not safe zone, NPC hostile
+  - This completes first task in Phase 5 "Turn-Based Combat Core", next is "Add combat state manager"
+---
