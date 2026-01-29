@@ -111,7 +111,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add equipment slot validation (weapon, armor, accessory slots)
 - [x] Create item use system (consume potions, read scrolls)
 - [x] Add item decay/durability system
-- [ ] Create loot drop generator for NPCs
+- [x] Create loot drop generator for NPCs
 
 ---
 
