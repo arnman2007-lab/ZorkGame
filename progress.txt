@@ -2921,3 +2921,57 @@
   - This completes the third task in "Combat Actions" section of Phase 5
   - Next task: "Create special ability system (class-based skills)"
 ---
+
+## Iteration 83 - Create special ability system (class-based skills)
+- What was implemented:
+  - Created specialAbilityService.js at server/services/specialAbilityService.js
+  - Created specialAbilityCommand.js at server/commands/specialAbilityCommand.js
+  - Full class-based special ability system with:
+    - 8 classes with 3 abilities each (Warrior, Mage, Rogue, Cleric, Ranger, Paladin, Necromancer, Bard, Monk)
+    - Ability types: DAMAGE, HEAL, BUFF, DEBUFF, DAMAGE_OVER_TIME, HEAL_OVER_TIME
+    - Damage types: PHYSICAL, MAGICAL, FIRE, ICE, LIGHTNING, HOLY, DARK, POISON
+    - Mana cost and cooldown management
+    - Level requirements for abilities
+    - Active effects (buffs/debuffs) with turn-based duration
+    - Damage/healing calculation with stat scaling (intelligence, wisdom, charisma)
+  - Command system supporting multiple aliases: ability, cast, spell, skill, special, ab
+  - Created comprehensive test suites (116 tests total)
+  - Added test scripts to package.json
+
+- Files changed:
+  - server/services/specialAbilityService.js (new)
+  - server/commands/specialAbilityCommand.js (new)
+  - tests/specialAbilityService.test.js (new)
+  - tests/specialAbilityCommand.test.js (new)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Key features of special ability system:
+  - CLASS_ABILITIES: Defines all abilities per class
+  - ABILITY_TYPES: damage, heal, buff, debuff, dot, hot
+  - Cooldown management: getCooldown, setCooldown, tickCooldowns, clearCooldowns
+  - Active effects: addActiveEffect, getActiveEffects, processEffectsOnTurnStart, getEffectModifiers
+  - Ability execution: useAbility(characterId, abilityName) - main entry point
+
+- Learnings for future iterations:
+  - Special ability service is at server/services/specialAbilityService.js
+  - Import: const specialAbilityService = require("./services/specialAbilityService")
+  - Special ability command is at server/commands/specialAbilityCommand.js
+  - Import: const specialAbilityCommand = require("./commands/specialAbilityCommand")
+  - Key functions for using abilities:
+    - specialAbilityService.useAbility(characterId, abilityIdOrName) - async, main entry point
+    - specialAbilityService.getClassAbilities(className) - get all abilities for a class
+    - specialAbilityService.getAvailableAbilities(className, level) - level-filtered abilities
+    - specialAbilityService.calculateAbilityDamage(ability, casterStats) - damage calculation
+    - specialAbilityService.calculateAbilityHealing(ability, casterStats) - healing calculation
+  - Command parsing:
+    - specialAbilityCommand.parseAbilityCommand(input) - parses "ability fireball", "cast heal", etc.
+    - specialAbilityCommand.executeAbilityCommand(characterId, input) - async, parse and execute
+    - specialAbilityCommand.executeAbilityList(characterId) - show available abilities
+    - specialAbilityCommand.executeAbilityUse(characterId, abilityName) - use specific ability
+  - Aliases: ability, cast, spell, skill, special, ab (followed by ability name)
+  - List commands: abilities, skills, spells, specials (shows available abilities)
+  - Effects are stored per combat and processed at turn start
+  - This is the fourth task in "Combat Actions" section of Phase 5
+  - Next task: "Add item usage during combat (potions, scrolls)"
+---
