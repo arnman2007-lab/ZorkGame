@@ -617,11 +617,23 @@ test('processAttack returns error for non-existent combat', () => {
   assertEqual(result.errorCode, 'COMBAT_NOT_FOUND');
 });
 
-test('executePlayerAttack returns error when not in combat', () => {
-  const result = damageCalculationService.executePlayerAttack(123456);
-  assertFalse(result.success);
-  assertEqual(result.errorCode, 'NOT_IN_COMBAT');
-});
+// executePlayerAttack is async - test placeholder (async tests run at end)
+const asyncTests = [];
+asyncTests.push((async () => {
+  const testName = 'executePlayerAttack returns error when not in combat';
+  try {
+    const result = await damageCalculationService.executePlayerAttack(123456);
+    assertFalse(result.success);
+    assertEqual(result.errorCode, 'NOT_IN_COMBAT');
+    passed++;
+    console.log(`✓ ${testName}`);
+  } catch (error) {
+    failed++;
+    failures.push({ name: testName, error: error.message });
+    console.log(`✗ ${testName}`);
+    console.log(`  Error: ${error.message}`);
+  }
+})());
 
 test('executeNpcAttack returns error when NPC not in combat', () => {
   const result = damageCalculationService.executeNpcAttack(123456);
@@ -714,16 +726,19 @@ test('formatDamageBreakdown handles missing breakdown', () => {
 // Results
 // ============================================
 
-console.log('\n===========================================');
-console.log(`Test Results: ${passed} passed, ${failed} failed`);
-console.log('===========================================\n');
+// Wait for async tests before printing results
+Promise.all(asyncTests).then(() => {
+  console.log('\n===========================================');
+  console.log(`Test Results: ${passed} passed, ${failed} failed`);
+  console.log('===========================================\n');
 
-if (failures.length > 0) {
-  console.log('Failed tests:');
-  failures.forEach(f => {
-    console.log(`  - ${f.name}: ${f.error}`);
-  });
-  console.log('');
-}
+  if (failures.length > 0) {
+    console.log('Failed tests:');
+    failures.forEach(f => {
+      console.log(`  - ${f.name}: ${f.error}`);
+    });
+    console.log('');
+  }
 
-process.exit(failed > 0 ? 1 : 0);
+  process.exit(failed > 0 ? 1 : 0);
+});

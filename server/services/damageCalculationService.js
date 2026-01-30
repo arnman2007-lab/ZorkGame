@@ -6,6 +6,7 @@
 const combatInitiationService = require('./combatInitiationService');
 const combatStateManager = require('./combatStateManager');
 const durabilityService = require('./durabilityService');
+const skillCombatService = require('./skillCombatService');
 
 // ============================================
 // Constants
@@ -144,6 +145,11 @@ function calculateHitChance(attacker, defender, options = {}) {
     hitChance -= 5; // Ranged slightly harder to hit
   } else if (options.attackType === ATTACK_TYPES.SPELL) {
     hitChance += 5; // Spells slightly easier to hit
+  }
+
+  // Apply skill bonus to hit chance
+  if (options.hitChanceBonus) {
+    hitChance += options.hitChanceBonus;
   }
 
   // Clamp between 5% and 99%
@@ -331,6 +337,11 @@ function calculateBaseDamage(attacker, options = {}) {
     baseDamage += options.weaponDamage;
   }
 
+  // Apply skill damage multiplier
+  if (options.skillDamageMultiplier && options.skillDamageMultiplier > 0) {
+    baseDamage *= options.skillDamageMultiplier;
+  }
+
   return Math.max(DAMAGE_CONFIG.minDamage, Math.floor(baseDamage));
 }
 
@@ -423,11 +434,13 @@ function calculateDamage(attacker, defender, options = {}) {
     return {
       damage: 0,
       hitResult,
+      skillInfo: options.skillInfo || null,
       breakdown: {
         baseDamage: 0,
         afterDefense: 0,
         afterLevel: 0,
-        finalDamage: 0
+        finalDamage: 0,
+        skillDamageMultiplier: options.skillDamageMultiplier || 1
       }
     };
   }
@@ -448,13 +461,15 @@ function calculateDamage(attacker, defender, options = {}) {
   return {
     damage: clampedDamage,
     hitResult,
+    skillInfo: options.skillInfo || null,
     breakdown: {
       baseDamage,
       afterDefense,
       afterLevel,
       finalDamage: clampedDamage,
       attackerAttack: getEffectiveAttack(attacker.stats || attacker, options),
-      defenderDefense: getEffectiveDefense(defender.stats || defender, options)
+      defenderDefense: getEffectiveDefense(defender.stats || defender, options),
+      skillDamageMultiplier: options.skillDamageMultiplier || 1
     }
   };
 }
@@ -610,9 +625,9 @@ function processAttack(combatId, attackerType, options = {}) {
  * Execute a player attack
  * @param {number} characterId - Character ID
  * @param {Object} options - Attack options
- * @returns {Object} Attack result
+ * @returns {Object|Promise<Object>} Attack result
  */
-function executePlayerAttack(characterId, options = {}) {
+async function executePlayerAttack(characterId, options = {}) {
   // Get combat for character
   const combat = combatInitiationService.getCharacterCombat(characterId);
   if (!combat) {
@@ -632,8 +647,56 @@ function executePlayerAttack(characterId, options = {}) {
     };
   }
 
+  // Get skill bonuses for the player's equipped weapon
+  let attackOptions = { ...options };
+  let skillBonuses = null;
+
+  try {
+    skillBonuses = await skillCombatService.getCharacterWeaponBonuses(characterId);
+    attackOptions = skillCombatService.applySkillBonusesToAttack(attackOptions, skillBonuses);
+  } catch (error) {
+    // Continue without skill bonuses if service fails
+  }
+
   // Process the attack
-  const attackResult = processAttack(combat.id, 'player', options);
+  const attackResult = processAttack(combat.id, 'player', attackOptions);
+
+  // Award skill experience if attack was successful
+  if (attackResult.success && skillBonuses) {
+    try {
+      const expResult = await skillCombatService.awardCombatSkillExp(
+        characterId,
+        attackResult,
+        combat.player.level || 1,
+        combat.npc.level || 1
+      );
+
+      if (expResult.success && expResult.expGained > 0) {
+        attackResult.skillExpGained = {
+          skillName: expResult.skillName,
+          expGained: expResult.expGained,
+          leveledUp: expResult.leveledUp,
+          newLevel: expResult.newLevel,
+          rankUp: expResult.rankUp,
+          newRankName: expResult.newRankName
+        };
+      }
+    } catch (error) {
+      // Continue without exp award if service fails
+    }
+  }
+
+  // Add skill info to result
+  if (skillBonuses) {
+    attackResult.skillInfo = {
+      skillName: skillBonuses.skillName,
+      skillLevel: skillBonuses.skillLevel,
+      rank: skillBonuses.rank,
+      rankName: skillBonuses.rankName,
+      weaponType: skillBonuses.weaponType,
+      weaponName: skillBonuses.weaponName
+    };
+  }
 
   // If attack successful and combat continues, advance turn
   if (attackResult.success && !attackResult.combatEnded) {
@@ -699,6 +762,19 @@ function formatAttackResult(result) {
     }
   }
 
+  // Add skill experience gain notification
+  if (result.skillExpGained) {
+    const skillExp = result.skillExpGained;
+    lines.push(`(+${skillExp.expGained} ${skillExp.skillName} exp)`);
+
+    if (skillExp.leveledUp) {
+      lines.push(`*** Your ${skillExp.skillName} skill increased to level ${skillExp.newLevel}! ***`);
+      if (skillExp.rankUp) {
+        lines.push(`*** You have reached ${skillExp.newRankName} rank! ***`);
+      }
+    }
+  }
+
   return lines.join('\n');
 }
 
@@ -726,6 +802,16 @@ function formatDamageBreakdown(result) {
 
   if (result.hitResult?.isCritical) {
     lines.push(`Critical Hit!`);
+  }
+
+  // Add skill info if present
+  if (result.skillInfo) {
+    lines.push('');
+    lines.push(`=== Weapon Skill ===`);
+    lines.push(`Skill: ${result.skillInfo.skillName} (${result.skillInfo.rankName})`);
+    if (b.skillDamageMultiplier && b.skillDamageMultiplier > 1) {
+      lines.push(`Skill Damage Bonus: x${b.skillDamageMultiplier.toFixed(2)}`);
+    }
   }
 
   return lines.join('\n');
