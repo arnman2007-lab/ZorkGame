@@ -2840,3 +2840,84 @@
   - This is the first task in "Combat Actions" section of Phase 5
   - Next task: "Create 'flee' command to escape combat"
 ---
+
+## Iteration 81 - Create "flee" command to escape combat
+- What was implemented:
+  - Created fleeCommand.js at server/commands/fleeCommand.js
+  - Full flee mechanics with chance-based escape system
+  - Flee aliases: flee, run, escape, retreat, bail, runaway
+  - Direction prefixes: flee [direction], run [direction], etc.
+  - Flee chance calculation based on agility, level, and health
+  - Failure damage mechanic (10% of max health on failed flee)
+  - Integration with combatStateManager.END_REASONS.PLAYER_FLED
+  - Created comprehensive test suite (59 tests passing)
+  - Added test:fleeCommand script to package.json
+
+- Files changed:
+  - server/commands/fleeCommand.js (new)
+  - tests/fleeCommand.test.js (new)
+  - package.json (added test script)
+  - PRD.md (marked task complete)
+
+- Key features of flee command (fleeCommand.js):
+  - FLEE_ALIASES: flee, run, escape, retreat, bail, runaway
+  - FLEE_PREFIXES: flee, run, escape, retreat (with trailing space for direction)
+  - FLEE_CONFIG: baseSuccessChance (50%), agilityBonus (2%/pt), levelPenalty (5%/lvl)
+  - Min/max flee chance: 10-90%
+  - Failure damage: 10% of max health
+  - Health bonus: +10% if > 50% health, -15% if < 25% health
+
+- Learnings for future iterations:
+  - Flee command is at server/commands/fleeCommand.js
+  - Import: const fleeCommand = require('./commands/fleeCommand')
+  - Key functions:
+    - isFleeCommand(input) - check if input is a flee command
+    - parseFleeCommand(input) - parse flee command with optional direction
+    - executeFlee(characterId, options) - async, execute flee attempt
+    - executeFleeCommand(characterId, input) - async, parse and execute
+    - calculateFleeChance(combat) - calculate success probability
+    - rollFleeSuccess(chance) - roll for flee success
+    - selectFleeDirection(exits, preferred) - pick escape direction
+    - formatFleeResult(result) - format flee result for display
+    - getFullFleeOutput(result) - full output with status
+  - Flee ends combat with combatStateManager.END_REASONS.PLAYER_FLED
+  - Failed flee advances turn and deals damage
+  - Uses locationService.getAvailableDirections() for valid exits
+  - Uses playerPositionTracker.getPosition() for character location
+  - This is the second task in "Combat Actions" section of Phase 5
+  - Next task: "Add 'defend' command for damage reduction" (already done, marked [x])
+  - Actual next task: "Create special ability system (class-based skills)"
+---
+
+## Iteration 82 - Add "defend" command for damage reduction
+- What was implemented:
+  - Verified that defendCommand.js was already fully implemented
+  - Ran defendCommand tests (45 tests all passing)
+  - The task was implemented in a previous iteration but wasn't marked complete in PRD.md
+  - Marked the task complete in PRD.md
+
+- Files changed:
+  - PRD.md (marked task complete)
+
+- Key features of defend command (defendCommand.js):
+  - DEFEND_ALIASES: defend, def, d, block, guard, brace, parry
+  - DEFENSE_ACTIONS: defend, dodge, block, parry
+  - DEFENSE_CONFIG: 
+    - defend: +15% dodge, +50% defense, +10% block, 25% damage reduction
+    - dodge: +30% dodge chance (no other bonuses)
+    - block: +25% defense, +25% block, 50% damage reduction (requires shield)
+    - parry: +5% dodge, 20% parry chance (future counter attack)
+  - executeDefend(characterId, options) - execute defend action during combat
+  - getDefenseState(combatId, participantType) - get active defense state
+  - clearDefenseState(combatId, participantType) - clear defense after use
+  - applyDefenseBonuses(defenseState) - extract bonuses for damage calculation
+
+- Learnings for future iterations:
+  - Defend command is at server/commands/defendCommand.js
+  - Import: const defendCommand = require('./commands/defendCommand')
+  - Defense state is stored in combat.defensiveStates[player|npc]
+  - Defense is consumed by the next attack (single use)
+  - Integrates with damageCalculationService.processAttack()
+  - This completes the third task in "Combat Actions" section of Phase 5
+  - Next task: "Create special ability system (class-based skills)"
+---
