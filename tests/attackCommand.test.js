@@ -64,6 +64,9 @@ function assertInRange(value, min, max, message = '') {
   }
 }
 
+// Array to collect async tests - defined early so tests can be added throughout
+const asyncTests = [];
+
 // ============================================
 // Damage Calculation Service Tests
 // ============================================
@@ -539,24 +542,24 @@ test('executeAttack returns error when not in combat', () => {
   assertTrue(result.error.includes('not in combat'));
 });
 
-// Test executeAttackCommand
-test('executeAttackCommand returns error for invalid character ID', () => {
-  const result = attackCommand.executeAttackCommand(null, 'attack');
+// Test executeAttackCommand (async)
+asyncTests.push(asyncTest('executeAttackCommand returns error for invalid character ID', async () => {
+  const result = await attackCommand.executeAttackCommand(null, 'attack');
   assertFalse(result.success);
   assertEqual(result.errorCode, 'INVALID_CHARACTER');
-});
+}));
 
-test('executeAttackCommand returns error when not in combat', () => {
-  const result = attackCommand.executeAttackCommand(999999, 'attack');
+asyncTests.push(asyncTest('executeAttackCommand returns error when not in combat', async () => {
+  const result = await attackCommand.executeAttackCommand(999999, 'attack');
   assertFalse(result.success);
   assertEqual(result.errorCode, 'NOT_IN_COMBAT');
-});
+}));
 
-test('executeAttackCommand returns error for invalid command', () => {
-  const result = attackCommand.executeAttackCommand(1, 'look');
+asyncTests.push(asyncTest('executeAttackCommand returns error for invalid command', async () => {
+  const result = await attackCommand.executeAttackCommand(1, 'look');
   assertFalse(result.success);
   assertEqual(result.errorCode, 'INVALID_COMMAND');
-});
+}));
 
 // Test formatting functions
 test('formatAttackResult returns string', () => {
@@ -617,8 +620,7 @@ test('processAttack returns error for non-existent combat', () => {
   assertEqual(result.errorCode, 'COMBAT_NOT_FOUND');
 });
 
-// executePlayerAttack is async - test placeholder (async tests run at end)
-const asyncTests = [];
+// executePlayerAttack is async - add to async tests array
 asyncTests.push((async () => {
   const testName = 'executePlayerAttack returns error when not in combat';
   try {

@@ -1,11 +1,15 @@
 /**
  * Attack Command
- * Parses and executes attack commands during combat
+ * Parses and executes attack commands during and outside of combat
+ * Supports initiating combat via "attack <target>" and attacking during combat
  */
 
 const combatInitiationService = require('../services/combatInitiationService');
 const combatStateManager = require('../services/combatStateManager');
 const damageCalculationService = require('../services/damageCalculationService');
+const visibilityService = require('../services/visibilityService');
+const playerPositionTracker = require('../services/playerPositionTracker');
+const db = require('../database');
 
 // ============================================
 // Command Aliases
@@ -124,6 +128,176 @@ function parseAttackCommand(input) {
 }
 
 // ============================================
+// Target Finding Functions
+// ============================================
+
+/**
+ * Get the player's current location ID
+ * @param {number} characterId - Character ID
+ * @returns {Promise<number|null>} Location ID or null
+ */
+async function getPlayerLocationId(characterId) {
+  // First try position tracker
+  const position = playerPositionTracker.getPosition(characterId);
+  if (position && position.locationId) {
+    return position.locationId;
+  }
+
+  // Fall back to database
+  const character = await db.queryOne(
+    `SELECT c.current_map, c.x_coord, c.y_coord
+     FROM characters c WHERE c.id = ?`,
+    [characterId]
+  );
+
+  if (!character || !character.current_map) {
+    return null;
+  }
+
+  const location = await db.queryOne(
+    `SELECT id FROM locations WHERE map_id = ? AND x_coord = ? AND y_coord = ?`,
+    [character.current_map, character.x_coord, character.y_coord]
+  );
+
+  return location?.id || null;
+}
+
+/**
+ * Find a hostile NPC at the player's location by name
+ * @param {number} locationId - Location ID
+ * @param {string} targetName - Name to search for
+ * @returns {Promise<Object|null>} NPC data or null
+ */
+async function findHostileNpcAtLocation(locationId, targetName) {
+  const npcs = await visibilityService.getVisibleNpcs(locationId);
+  const normalizedTarget = targetName.toLowerCase();
+
+  // Filter to only hostile NPCs
+  const hostileNpcs = npcs.filter(n => n.is_hostile);
+
+  // Try exact match first
+  let npc = hostileNpcs.find(n => n.name.toLowerCase() === normalizedTarget);
+
+  // Try partial match
+  if (!npc) {
+    npc = hostileNpcs.find(n => n.name.toLowerCase().includes(normalizedTarget));
+  }
+
+  // If no match among hostile, check if there's a matching friendly NPC (for error message)
+  if (!npc) {
+    const friendlyNpc = npcs.find(n =>
+      !n.is_hostile &&
+      (n.name.toLowerCase() === normalizedTarget || n.name.toLowerCase().includes(normalizedTarget))
+    );
+    if (friendlyNpc) {
+      return { ...friendlyNpc, isFriendlyMatch: true };
+    }
+  }
+
+  return npc || null;
+}
+
+/**
+ * Initiate combat with a target NPC
+ * @param {number} characterId - Character ID
+ * @param {string} targetName - Name of target to attack
+ * @returns {Promise<Object>} Combat initiation result
+ */
+async function initiateCombatWithTarget(characterId, targetName) {
+  // Get player's location
+  const locationId = await getPlayerLocationId(characterId);
+  if (!locationId) {
+    return {
+      success: false,
+      error: 'Unable to determine your location.',
+      errorCode: 'LOCATION_NOT_FOUND'
+    };
+  }
+
+  // Find the target NPC
+  const npc = await findHostileNpcAtLocation(locationId, targetName);
+
+  if (!npc) {
+    // Check for any NPC that matches (for better error message)
+    const npcs = await visibilityService.getVisibleNpcs(locationId);
+    if (npcs.length === 0) {
+      return {
+        success: false,
+        error: 'There is no one here to attack.',
+        errorCode: 'NO_TARGETS'
+      };
+    }
+    return {
+      success: false,
+      error: `You don't see "${targetName}" here.`,
+      errorCode: 'TARGET_NOT_FOUND'
+    };
+  }
+
+  // Check if this was a friendly NPC match
+  if (npc.isFriendlyMatch) {
+    return {
+      success: false,
+      error: `You cannot attack ${npc.name}. They are not hostile.`,
+      errorCode: 'NPC_NOT_HOSTILE'
+    };
+  }
+
+  // Check if NPC is already in combat
+  if (combatInitiationService.isNpcInCombat(npc.id)) {
+    return {
+      success: false,
+      error: `${npc.name} is already engaged in combat with someone else.`,
+      errorCode: 'NPC_IN_COMBAT'
+    };
+  }
+
+  // Initiate combat via the combat initiation service
+  const result = await combatInitiationService.initiateCombat(characterId, npc.id);
+
+  if (result.success) {
+    // Format the initiation message
+    return {
+      success: true,
+      combatInitiated: true,
+      combatId: result.combatId,
+      combat: result.combat,
+      targetName: npc.name,
+      message: result.message,
+      displayText: formatCombatInitiationResult(result, npc.name)
+    };
+  }
+
+  return result;
+}
+
+/**
+ * Format combat initiation result for display
+ * @param {Object} result - Combat initiation result
+ * @param {string} targetName - Target NPC name
+ * @returns {string} Formatted message
+ */
+function formatCombatInitiationResult(result, targetName) {
+  if (!result.success) {
+    return result.error || 'Failed to initiate combat.';
+  }
+
+  const combat = result.combat;
+  const lines = [
+    ``,
+    `*** COMBAT INITIATED ***`,
+    `You engage ${targetName} in combat!`,
+    ``,
+    `${combat.player.characterName}: ${combat.player.currentHealth}/${combat.player.maxHealth} HP`,
+    `${combat.npc.npcName}: ${combat.npc.currentHealth}/${combat.npc.maxHealth} HP`,
+    ``,
+    `It's your turn! Actions: attack, defend, flee, use <item>`
+  ];
+
+  return lines.join('\n');
+}
+
+// ============================================
 // Execute Functions
 // ============================================
 
@@ -131,7 +305,7 @@ function parseAttackCommand(input) {
  * Execute an attack during combat
  * @param {number} characterId - Character ID
  * @param {Object} options - Attack options
- * @returns {Object} Attack result
+ * @returns {Object|Promise<Object>} Attack result
  */
 function executeAttack(characterId, options = {}) {
   // Validate character ID
@@ -182,9 +356,9 @@ function executeAttack(characterId, options = {}) {
  * @param {number} characterId - Character ID
  * @param {string} input - Player input
  * @param {Object} options - Additional options
- * @returns {Object} Attack result
+ * @returns {Promise<Object>} Attack result
  */
-function executeAttackCommand(characterId, input, options = {}) {
+async function executeAttackCommand(characterId, input, options = {}) {
   // Validate character ID
   if (!characterId || typeof characterId !== 'number' || characterId <= 0) {
     return {
@@ -211,12 +385,7 @@ function executeAttackCommand(characterId, input, options = {}) {
   if (!combat) {
     // Not in combat - if target specified, try to initiate combat
     if (parsed.hasTarget && parsed.target) {
-      return {
-        success: false,
-        error: 'You are not in combat. Combat initiation via attack command is not yet implemented.',
-        errorCode: 'NOT_IN_COMBAT',
-        suggestion: `Use the "attack" command while in combat, or initiate combat first.`
-      };
+      return await initiateCombatWithTarget(characterId, parsed.target);
     }
 
     return {
@@ -367,9 +536,15 @@ module.exports = {
   executeAttack,
   executeAttackCommand,
 
+  // Combat initiation functions
+  initiateCombatWithTarget,
+  findHostileNpcAtLocation,
+  getPlayerLocationId,
+
   // Formatting functions
   formatAttackResult,
   formatCombatStatusAfterAttack,
+  formatCombatInitiationResult,
   getFullAttackOutput,
 
   // Alias management

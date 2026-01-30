@@ -2764,3 +2764,79 @@
   - Skills are tracked in the existing skills table (character_id, skill_name, skill_level, experience)
   - This completes the first task in "Turn-Based Combat Core" section, next is "Create combat result broadcaster"
 ---
+
+## Iteration 79 - Create combat result broadcaster (notify all players in room)
+- What was implemented:
+  - Combat result broadcaster module already existed at server/services/combatResultBroadcaster.js (untracked)
+  - Tests already existed at tests/combatResultBroadcaster.test.js (untracked)
+  - Added test script to package.json (test:combatResultBroadcaster and main test suite)
+  - All 57 tests pass
+
+- Files changed:
+  - server/services/combatResultBroadcaster.js (added to git)
+  - tests/combatResultBroadcaster.test.js (added to git)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Features of combat result broadcaster (combatResultBroadcaster.js):
+  - MESSAGE_TYPES: combat_started, combat_ended, attack_result, defend_action, flee_attempt, damage_dealt, health_changed, turn_changed, skill_used, item_used, combat_log_entry
+  - COMBAT_ROLES: attacker, defender, observer
+  - Configuration: broadcastToRoom, includeDetailedDamage, includeSkillInfo, logBroadcasts
+  - Message creators: createCombatStartedMessage, createCombatEndedMessage, createAttackResultMessage, createDefendActionMessage, createFleeAttemptMessage, createHealthChangedMessage, createTurnChangedMessage, createSkillUsedMessage, createItemUsedMessage, createCombatLogEntryMessage
+  - High-level broadcast functions: broadcastCombatStart, broadcastCombatEnd, broadcastAttackResult, broadcastDefendAction, broadcastFleeAttempt, broadcastHealthChange, broadcastTurnChange, broadcastSkillUsed, broadcastItemUsed, broadcastCombatLogEntry
+  - Formatting utilities: formatCombatSummary, formatParticipantDisplay
+  - Statistics tracking: totalBroadcasts, broadcastsByType, lastBroadcastTime
+  - Uses movementBroadcastService.broadcastToLocation for actual message delivery
+
+- Learnings for future iterations:
+  - Combat result broadcaster is at server/services/combatResultBroadcaster.js
+  - Import: const combatResultBroadcaster = require('./services/combatResultBroadcaster')
+  - Key broadcast functions take a combat object from combatInitiationService
+  - Combat object structure: { id, locationId, state, turn, currentTurn, initiator, player: { characterId, characterName, ... }, npc: { npcId, npcName, ... }, log }
+  - All messages include displayText for human-readable output
+  - Health status categories: healthy (76-100%), injured (51-75%), wounded (21-50%), critical (1-20%), defeated (0%)
+  - Broadcasts can be disabled globally with configure({ broadcastToRoom: false })
+  - This completes the "Turn-Based Combat Core" section of Phase 5
+  - Next task: "Add 'attack' command" from Combat Actions section
+---
+
+## Iteration 80 - Add "attack" command
+- What was implemented:
+  - Updated attackCommand.js to support combat initiation via "attack <target>"
+  - Added visibilityService and playerPositionTracker imports for target finding
+  - Added db import for location lookups
+  - Created getPlayerLocationId() - gets player's current location from position tracker or database
+  - Created findHostileNpcAtLocation() - finds hostile NPCs by name (exact or partial match)
+  - Created initiateCombatWithTarget() - validates and initiates combat with a named target
+  - Created formatCombatInitiationResult() - formats the combat start display text
+  - Updated executeAttackCommand() to be async and call initiateCombatWithTarget when not in combat
+  - Added new exports: initiateCombatWithTarget, findHostileNpcAtLocation, getPlayerLocationId, formatCombatInitiationResult
+  - Updated tests to handle async executeAttackCommand (moved asyncTests array declaration earlier)
+  - All 89 tests pass
+
+- Files changed:
+  - server/commands/attackCommand.js (updated - combat initiation via attack command)
+  - tests/attackCommand.test.js (updated - async test handling for executeAttackCommand)
+  - PRD.md (marked task complete)
+
+- Features of the attack command:
+  - "attack" (bare) - shows error when not in combat, prompts to use "attack <target>"
+  - "attack goblin" - finds hostile NPC by name at player's location and initiates combat
+  - "attack goblin" (while in combat) - validates target matches current opponent, then attacks
+  - Aliases: attack, atk, a, hit, strike, fight, kill, slay
+  - Error handling: NPC not found, NPC not hostile, NPC already in combat, location not found
+
+- Learnings for future iterations:
+  - Attack command is at server/commands/attackCommand.js
+  - Import: const attackCommand = require('./commands/attackCommand')
+  - Key functions for combat initiation:
+    - getPlayerLocationId(characterId) - async, returns location ID
+    - findHostileNpcAtLocation(locationId, targetName) - async, returns NPC object or null
+    - initiateCombatWithTarget(characterId, targetName) - async, returns combat initiation result
+  - executeAttackCommand is now async (returns Promise)
+  - Uses combatInitiationService.initiateCombat() for actual combat creation
+  - Uses visibilityService.getVisibleNpcs() to find NPCs at a location
+  - Combat initiation result includes combatInitiated: true flag and displayText
+  - This is the first task in "Combat Actions" section of Phase 5
+  - Next task: "Create 'flee' command to escape combat"
+---
