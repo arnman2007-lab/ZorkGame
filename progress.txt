@@ -2608,3 +2608,111 @@
   - This is the third task in Phase 5 "Turn-Based Combat Core"
   - Next task: "Add attack command with damage calculation"
 ---
+
+## Iteration 76 - Add attack command with damage calculation
+- What was implemented:
+  - Attack command and damage calculation already existed in the codebase (git status showed untracked files)
+  - Verified all 89 tests pass
+  - Added attackCommand.test.js to main test suite in package.json
+  - Marked task complete in PRD.md
+  - Committed all changes
+
+- Files changed:
+  - server/commands/attackCommand.js (existing, now committed)
+  - server/services/damageCalculationService.js (existing, now committed)
+  - tests/attackCommand.test.js (existing, now committed)
+  - package.json (updated to include attackCommand test)
+  - PRD.md (marked task complete)
+
+- Features of attack command (attackCommand.js):
+  - ATTACK_ALIASES: attack, atk, a, hit, strike, fight, kill, slay
+  - isAttackCommand(input) - checks if input is an attack command
+  - parseAttackCommand(input) - parses command, returns { isAttack, hasTarget, verb, target }
+  - executeAttack(characterId, options) - execute attack during combat
+  - executeAttackCommand(characterId, input, options) - parse and execute in one call
+  - formatAttackResult(result) - format result for display
+  - formatCombatStatusAfterAttack(result) - format status after attack
+  - getFullAttackOutput(result) - combines attack and status output
+  - Validates: character in combat, correct turn, target matches current opponent
+  - Alias management: addAttackAlias(), addAttackPrefix(), getAttackAliases(), getAttackPrefixes()
+
+- Features of damage calculation service (damageCalculationService.js):
+  - DAMAGE_TYPES: physical, magical, true, fire, ice, lightning, poison, holy, dark
+  - ATTACK_TYPES: melee, ranged, spell
+  - HIT_RESULTS: hit, miss, critical, glancing, blocked, dodged
+  - DEFAULT_STATS: attack (10), defense (5), critChance (5%), hitChance (95%), dodgeChance (5%)
+  - DAMAGE_CONFIG: baseVariance (10%), minDamage (1), maxDamage (9999), defenseReductionFactor (0.5)
+  - Stat calculation: getEffectiveAttack(), getEffectiveDefense()
+  - Chance calculation: calculateHitChance(), calculateCritChance(), calculateDodgeChance(), calculateBlockChance()
+  - Hit resolution: resolveHit() - returns hit/miss/critical/dodge/blocked
+  - Damage calculation: calculateBaseDamage(), applyDefenseReduction(), applyLevelModifier(), applyHitModifier()
+  - Full calculation: calculateDamage() - complete damage pipeline
+  - Combat integration: processAttack(), executePlayerAttack(), executeNpcAttack()
+  - Formatting: formatAttackResult(), formatDamageBreakdown()
+  - Configuration: getConfig(), setConfig(), resetConfig()
+
+- Learnings for future iterations:
+  - Attack command is at server/commands/attackCommand.js
+  - Import: const attackCommand = require('./commands/attackCommand')
+  - Damage calculation service is at server/services/damageCalculationService.js
+  - Import: const damageCalculationService = require('./services/damageCalculationService')
+  - Attack flow: executeAttackCommand -> parseAttackCommand -> executeAttack -> executePlayerAttack -> processAttack -> calculateDamage
+  - processAttack updates combat log, advances turn if combat continues
+  - Damage formula: base attack + strength/2 + weapon, reduced by defense * 0.5, modified by level diff (+/-5% per level, max 50%)
+  - Critical hits do 1.5x damage, blocked attacks do 25% damage, glancing blows do 50% damage
+  - TRUE damage type bypasses all defense
+  - Hit chance clamped to 5-99%, crit chance clamped to 0-75%, dodge clamped to 0-50%, block clamped to 0-60%
+  - Tests run on same pattern as other tests (custom test() and asyncTest() functions)
+  - This is the fourth task in Phase 5 "Turn-Based Combat Core"
+  - Next task: "Create defense/dodge mechanic"
+---
+
+## Iteration 77 - Create defense/dodge mechanic
+- What was implemented:
+  - Defense/dodge mechanic was already implemented in server/commands/defendCommand.js (found in untracked files)
+  - Tests already existed at tests/defendCommand.test.js
+  - Fixed test helper setupTestCombat() which was trying to access non-existent internal properties
+  - Added _registerTestCombat() helper function to combatInitiationService for test setup
+  - Verified all 45 defend command tests pass
+  - Added test to main test suite in package.json (already present)
+
+- Files changed:
+  - server/services/combatInitiationService.js (added _registerTestCombat helper for testing)
+  - tests/defendCommand.test.js (fixed setupTestCombat to use new helper)
+  - PRD.md (marked task complete)
+
+- Features of defend command (defendCommand.js):
+  - DEFEND_ALIASES: defend, def, d, block, guard, brace, parry
+  - DEFENSE_ACTIONS: defend, dodge, block, parry
+  - DEFENSE_CONFIG: configurable bonuses for each action type
+    - defend: +15% dodge, +50% defense, +10% block, 25% damage reduction
+    - dodge: +30% dodge focus (no other bonuses)
+    - block: +25% block, +25% defense, 50% damage reduction (best with shield)
+    - parry: +5% dodge, 20% parry chance (future counter-attack)
+  - isDefendCommand(input) - checks if input is a defend command
+  - parseDefendCommand(input) - parses command and determines action type
+  - executeDefend(characterId, options) - execute defense during combat
+  - executeDefendCommand(characterId, input, options) - parse and execute
+  - getDefenseState(combatId, participantType) - get active defense state
+  - clearDefenseState(combatId, participantType) - clear defense after use
+  - applyDefenseBonuses(defenseState) - extract bonuses for damage calculation
+  - formatDefendResult(result) - format result for display
+  - Defense state stored in combat.defensiveStates[participantType]
+  - Defense consumed by processAttack in damageCalculationService
+
+- Integration with damage calculation:
+  - processAttack checks for combat.defensiveStates[defenderType]
+  - Bonuses (dodgeBonus, defenseModifier, blockBonus) applied to attack options
+  - Defense state cleared after being consumed by attack
+  - defenseApplied and defenseType returned in attack result
+
+- Learnings for future iterations:
+  - Defend command is at server/commands/defendCommand.js
+  - Import: const defendCommand = require('./commands/defendCommand')
+  - Use combatInitiationService._registerTestCombat(combat) for test setup
+  - Defense flow: parseDefendCommand -> executeDefend -> store in combat.defensiveStates
+  - Defense consumed by: processAttack checks defensiveStates, applies bonuses, clears state
+  - Test pattern follows same custom test()/asyncTest() functions as other tests
+  - This is the fifth task in Phase 5 "Turn-Based Combat Core"
+  - Next task: "Add skill-based combat actions (weapon skills affect damage)"
+---

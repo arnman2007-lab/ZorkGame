@@ -495,8 +495,30 @@ function processAttack(combatId, attackerType, options = {}) {
     };
   }
 
-  // Calculate damage
-  const damageResult = calculateDamage(attacker, defender, options);
+  // Check for defender's defensive stance and apply bonuses
+  const defenderType = isPlayerAttacking ? 'npc' : 'player';
+  let defenseApplied = false;
+  let defenseType = null;
+  let attackOptions = { ...options };
+
+  if (combat.defensiveStates && combat.defensiveStates[defenderType]) {
+    const defenseState = combat.defensiveStates[defenderType];
+    const bonuses = defenseState.bonuses || {};
+
+    // Apply defense bonuses to attack options
+    attackOptions.dodgeBonus = (attackOptions.dodgeBonus || 0) + (bonuses.dodgeBonus || 0);
+    attackOptions.defenseModifier = (attackOptions.defenseModifier || 0) + (bonuses.defenseModifier || 0);
+    attackOptions.blockBonus = (attackOptions.blockBonus || 0) + (bonuses.blockBonus || 0);
+
+    defenseApplied = true;
+    defenseType = defenseState.type;
+
+    // Clear the defense state after it's been used
+    delete combat.defensiveStates[defenderType];
+  }
+
+  // Calculate damage with defense bonuses applied
+  const damageResult = calculateDamage(attacker, defender, attackOptions);
 
   // Update defender health
   const newHealth = defender.currentHealth - damageResult.damage;
@@ -514,9 +536,17 @@ function processAttack(combatId, attackerType, options = {}) {
   if (damageResult.hitResult.result === HIT_RESULTS.MISS) {
     message = `${attackerName} attacks ${defenderName} but misses!`;
   } else if (damageResult.hitResult.result === HIT_RESULTS.DODGED) {
-    message = `${attackerName} attacks but ${defenderName} dodges!`;
+    if (defenseApplied) {
+      message = `${defenderName}'s defensive stance pays off - ${attackerName}'s attack is dodged!`;
+    } else {
+      message = `${attackerName} attacks but ${defenderName} dodges!`;
+    }
   } else if (damageResult.hitResult.result === HIT_RESULTS.BLOCKED) {
-    message = `${defenderName} blocks the attack! (${damageResult.damage} damage)`;
+    if (defenseApplied) {
+      message = `${defenderName}'s guard holds - blocks the attack! (${damageResult.damage} damage)`;
+    } else {
+      message = `${defenderName} blocks the attack! (${damageResult.damage} damage)`;
+    }
   } else if (damageResult.hitResult.result === HIT_RESULTS.CRITICAL) {
     message = `${attackerName} lands a critical hit on ${defenderName} for ${damageResult.damage} damage!`;
   } else {
@@ -532,6 +562,8 @@ function processAttack(combatId, attackerType, options = {}) {
     damage: damageResult.damage,
     hitResult: damageResult.hitResult.result,
     isCritical: damageResult.hitResult.isCritical || false,
+    defenseApplied,
+    defenseType,
     message
   });
 
@@ -550,7 +582,9 @@ function processAttack(combatId, attackerType, options = {}) {
       combatEnded: true,
       endReason: healthResult.reason,
       defenderHealth: 0,
-      defenderMaxHealth: defender.maxHealth
+      defenderMaxHealth: defender.maxHealth,
+      defenseApplied,
+      defenseType
     };
   }
 
@@ -566,7 +600,9 @@ function processAttack(combatId, attackerType, options = {}) {
     message,
     combatEnded: false,
     defenderHealth: newHealth,
-    defenderMaxHealth: defender.maxHealth
+    defenderMaxHealth: defender.maxHealth,
+    defenseApplied,
+    defenseType
   };
 }
 

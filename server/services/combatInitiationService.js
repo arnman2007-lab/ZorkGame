@@ -658,6 +658,23 @@ function reset() {
 }
 
 /**
+ * Register a mock combat for testing
+ * @param {Object} combat - Combat object to register
+ */
+function _registerTestCombat(combat) {
+  if (!combat || !combat.id) {
+    throw new Error('Combat must have an id');
+  }
+  activeCombats.set(combat.id, combat);
+  if (combat.player && combat.player.characterId) {
+    characterCombatMap.set(combat.player.characterId, combat.id);
+  }
+  if (combat.npc && combat.npc.npcId) {
+    npcCombatMap.set(combat.npc.npcId, combat.id);
+  }
+}
+
+/**
  * Format combat status for display
  * @param {string} combatId - Combat ID
  * @returns {string} Formatted status
@@ -728,5 +745,8 @@ module.exports = {
   reset,
   formatCombatStatus,
   formatCombatInitiationMessage,
-  generateCombatId
+  generateCombatId,
+
+  // Testing utilities
+  _registerTestCombat
 };
