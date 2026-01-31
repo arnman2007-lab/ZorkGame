@@ -133,7 +133,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create special ability system (class-based skills)
 - [x] Add item usage during combat (potions, scrolls)
 - [x] Create combat log for player review
-- [ ] Add experience gain on combat victory
+- [x] Add experience gain on combat victory
 
 ### Death & Respawn
 - [ ] Create death handler (remove from combat, save inventory)
