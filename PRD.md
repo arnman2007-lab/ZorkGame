@@ -131,7 +131,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create "flee" command to escape combat
 - [x] Add "defend" command for damage reduction
 - [x] Create special ability system (class-based skills)
-- [ ] Add item usage during combat (potions, scrolls)
+- [x] Add item usage during combat (potions, scrolls)
 - [ ] Create combat log for player review
 - [ ] Add experience gain on combat victory
 
