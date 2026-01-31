@@ -2975,3 +2975,117 @@
   - This is the fourth task in "Combat Actions" section of Phase 5
   - Next task: "Add item usage during combat (potions, scrolls)"
 ---
+
+## Iteration 84 - Add item usage during combat (potions, scrolls)
+- What was implemented:
+  - Created combatItemUseService.js at server/services/combatItemUseService.js
+  - Created combatItemUseCommand.js at server/commands/combatItemUseCommand.js
+  - Full combat item use system with:
+    - Combat-usable item types: potion, scroll, consumable, elixir, tonic, bandage
+    - Validation for combat state, turn order, and item eligibility
+    - Health/mana updates in combat state when items are used
+    - Combat log integration for item usage events
+    - Turn advancement after item use (items end the player's turn)
+  - Command parsing with multiple aliases: use, consume, drink, quaff, apply, take
+  - List commands for showing available items: items, potions, consumables, usables
+  - Created comprehensive test suites (98 tests total)
+  - Added test scripts to package.json
+
+- Files changed:
+  - server/services/combatItemUseService.js (new)
+  - server/commands/combatItemUseCommand.js (new)
+  - tests/combatItemUseService.test.js (new)
+  - tests/combatItemUseCommand.test.js (new)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Key features of combat item use system:
+  - COMBAT_USABLE_TYPES: potion, scroll, consumable, elixir, tonic, bandage
+  - QUICK_USE_TYPES: (empty - all items currently end turn)
+  - USE_RESULT_CODES: success, not_in_combat, not_your_turn, combat_ended, item_not_found, etc.
+  - isCombatUsableType(type) - check if item type can be used in combat
+  - validateCombatItemUse(characterId) - validate combat state for item use
+  - validateItemForCombat(item) - validate specific item for combat use
+  - useItemInCombat(characterId, itemName) - main entry point for using items
+  - getCombatUsableItems(characterId) - list available combat items
+
+- Learnings for future iterations:
+  - Combat item use service is at server/services/combatItemUseService.js
+  - Import: const combatItemUseService = require("./services/combatItemUseService")
+  - Combat item use command is at server/commands/combatItemUseCommand.js
+  - Import: const combatItemUseCommand = require("./commands/combatItemUseCommand")
+  - Key functions:
+    - combatItemUseService.useItemInCombat(characterId, itemName) - async, main entry
+    - combatItemUseService.getCombatUsableItems(characterId) - list usable items
+    - combatItemUseCommand.parseCombatUseCommand(input) - parse user input
+    - combatItemUseCommand.executeCombatUseCommand(characterId, input) - parse and execute
+    - combatItemUseCommand.handleUseCommand(characterId, input) - contextual handler
+  - Items used in combat update combatStateManager health/mana
+  - Using an item ends the player's turn (advances to NPC turn)
+  - Item effects are applied via itemUseService.useItem()
+  - This is the fifth task in "Combat Actions" section of Phase 5
+  - Next task: "Create combat log for player review"
+---
+
+## Iteration 85 - Create combat log for player review
+- What was implemented:
+  - Created combatLogService.js at server/services/combatLogService.js
+  - Created combatLogCommand.js at server/commands/combatLogCommand.js
+  - Full combat log system with:
+    - Persistent combat log storage per character (up to 50 logs)
+    - Active combat logging with entries (up to 500 per combat)
+    - Combat statistics tracking (damage dealt/received, healing, abilities/items used)
+    - Log entry types: combat_start, combat_end, attack, defend, flee, ability_use, item_use, etc.
+    - Combat outcomes: victory, defeat, fled, timeout, disconnect
+    - Formatted display for combat logs, log lists, and statistics
+  - Command system supporting multiple aliases: combatlog, clog, battles, battlelog, fightlog
+  - Statistics command aliases: combatstats, cstats, battlestats
+  - Subcommands: list, view, stats, entries, clear, last, recent
+  - Created comprehensive test suites (105 tests total)
+  - Added test scripts to package.json
+
+- Files changed:
+  - server/services/combatLogService.js (new)
+  - server/commands/combatLogCommand.js (new)
+  - tests/combatLogService.test.js (new)
+  - tests/combatLogCommand.test.js (new)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Key features of combat log system:
+  - LOG_ENTRY_TYPES: combat_start, combat_end, attack, defend, flee, ability_use, item_use, etc.
+  - COMBAT_OUTCOMES: victory, defeat, fled, timeout, disconnect
+  - MAX_LOGS_PER_CHARACTER: 50 (automatic cleanup of old logs)
+  - MAX_ENTRIES_PER_COMBAT: 500 (prevent memory issues in long combats)
+  - createCombatLog(combatId, characterId, combatInfo) - start tracking a combat
+  - addEntry(combatId, entry) - add log entry to active combat
+  - finalizeCombatLog(combatId, outcome, endData) - finish combat and store in history
+  - Specific logging functions: logAttack, logDefend, logFlee, logAbilityUse, logItemUse, logNpcAction, logTurnStart
+  - getCharacterCombatLogs(characterId, limit) - retrieve combat history
+  - getCharacterCombatStats(characterId) - aggregate statistics
+  - formatCombatLog, formatCombatLogList, formatCombatStats - display formatting
+
+- Learnings for future iterations:
+  - Combat log service is at server/services/combatLogService.js
+  - Import: const combatLogService = require("./services/combatLogService")
+  - Combat log command is at server/commands/combatLogCommand.js
+  - Import: const combatLogCommand = require("./commands/combatLogCommand")
+  - Key functions for integration:
+    - combatLogService.createCombatLog(combatId, characterId, info) - call when combat starts
+    - combatLogService.logAttack/logDefend/logFlee/etc. - call during combat actions
+    - combatLogService.finalizeCombatLog(combatId, outcome) - call when combat ends
+    - combatLogCommand.executeCombatLogCommand(characterId, input) - parse and execute commands
+  - Command parsing:
+    - combatLogCommand.isCombatLogCommand(input) - check if input is a combat log command
+    - combatLogCommand.parseCombatLogCommand(input) - parse user input
+  - Commands:
+    - "combatlog" / "clog" - show combat history list
+    - "combatlog 1" - view specific combat log
+    - "combatlog 1 detailed" - view with all entries
+    - "combatlog stats" / "combatstats" - view statistics
+    - "combatlog last" - view most recent combat
+    - "combatlog clear" - clear combat history
+  - Logs stored in memory Map (not database) - will need persistence for production
+  - This is the sixth task in "Combat Actions" section of Phase 5
+  - Next task: "Add experience gain on combat victory"
+---
