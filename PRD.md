@@ -137,7 +137,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Death & Respawn
 - [x] Create death handler (remove from combat, save inventory)
-- [ ] Add respawn location finder (nearest town or assigned inn)
+- [x] Add respawn location finder (nearest town or assigned inn)
 - [ ] Create respawn endpoint with player notification
 - [ ] Add death penalty system (future: item loss toggle)
 - [ ] Create inn assignment system for custom respawn points
