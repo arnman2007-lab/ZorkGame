@@ -3089,3 +3089,111 @@
   - This is the sixth task in "Combat Actions" section of Phase 5
   - Next task: "Add experience gain on combat victory"
 ---
+
+## Iteration 86 - Add experience gain on combat victory
+- What was implemented:
+  - Created combatExperienceService.js at server/services/combatExperienceService.js
+  - Full experience calculation system with:
+    - Base experience per NPC level (25 exp/level)
+    - Health and attack stat bonuses
+    - Level difference modifiers (bonus for higher NPCs, penalty for lower)
+    - Performance modifiers (critical hits, no damage taken, low health finish)
+    - Experience bounds (min 1, max 10000)
+  - Database integration for updating character exp
+  - Created comprehensive test suite (40 tests)
+  - Added test scripts to package.json
+
+- Files changed:
+  - server/services/combatExperienceService.js (new)
+  - tests/combatExperienceService.test.js (new)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Key features of combat experience system:
+  - EXP_CONFIG: baseExpPerLevel, levelDifferenceBonusFactor, levelDifferencePenaltyFactor, etc.
+  - EXP_RESULT_CODES: success, not_victory, already_awarded, character_not_found, etc.
+  - calculateBaseExperience(npcData) - base exp from NPC stats
+  - calculateLevelModifier(playerLevel, npcLevel) - level difference multiplier
+  - calculatePerformanceModifier(combatStats) - bonus for combat performance
+  - calculateCombatExperience(params) - full calculation with breakdown
+  - awardCombatExperience(characterId, combatData, combatStats) - main entry point
+  - formatExperienceGain(result) - display formatting
+  - formatExperienceGainCompact(result) - compact display
+  - registerCombatEventListeners() - auto-award on combat end events
+
+- Learnings for future iterations:
+  - Combat experience service is at server/services/combatExperienceService.js
+  - Import: const combatExperienceService = require("./services/combatExperienceService")
+  - Key functions for integration:
+    - combatExperienceService.awardCombatExperience(characterId, combatData, combatStats)
+    - combatExperienceService.calculateCombatExperience({ playerLevel, npcData, combatStats })
+    - combatExperienceService.formatExperienceGain(result) - for display
+  - Combat data structure expected:
+    - combatData.combatId - unique combat ID
+    - combatData.npc.level - NPC level
+    - combatData.npc.maxHealth - NPC max health
+    - combatData.npc.stats.attack - NPC attack stat
+    - combatData.npc.npcName - NPC name for display
+  - Combat stats structure:
+    - combatStats.criticalHits - number of crits landed
+    - combatStats.damageTaken - must be explicitly 0 for no-damage bonus
+    - combatStats.healthPercent - finishing health percentage
+  - This is the seventh task in "Combat Actions" section of Phase 5
+  - Next section: "Death & Respawn" starting with "Create death handler"
+---
+
+## Iteration 87 - Create death handler (remove from combat, save inventory)
+- What was implemented:
+  - Created deathHandlerService.js at server/services/deathHandlerService.js
+  - Full death handling system with:
+    - handleDeath(characterId, options) - main entry point
+    - handleCombatDeath(characterId, combatData) - convenience for combat integration
+    - removeFromCombat(characterId) - removes player from active combat
+    - saveInventoryState(characterId) - creates inventory snapshot for recovery
+    - clearDeathState(characterId) - clears death state after respawn
+  - Death causes: combat, fall, environmental, poison, admin, unknown
+  - Death events: player_died, death_processed, inventory_saved, combat_cleaned
+  - In-memory dead characters map tracking those awaiting respawn
+  - Event listener system for death events
+  - Formatted death messages and status display
+  - Created comprehensive test suite (32 tests)
+  - Added test script to package.json
+
+- Files changed:
+  - server/services/deathHandlerService.js (new)
+  - tests/deathHandlerService.test.js (new)
+  - package.json (added test script)
+  - PRD.md (marked task complete)
+
+- Key features of death handler:
+  - DEATH_RESULT_CODES: success, character_not_found, already_dead, invalid_character_id, etc.
+  - DEATH_CAUSES: combat, fall, environmental, poison, admin, unknown
+  - DEATH_EVENTS: player_died, death_processed, inventory_saved, combat_cleaned
+  - handleDeath(characterId, options) - main entry point with validation
+  - handleCombatDeath(characterId, combatData) - for combat system integration
+  - removeFromCombat(characterId) - ends combat with PLAYER_DEFEATED reason
+  - saveInventoryState(characterId) - creates snapshot with all items and equipped status
+  - clearDeathState(characterId) - clears death state after respawn
+  - isCharacterDead(characterId) - checks if awaiting respawn
+  - getDeathData(characterId) - gets death data for character
+  - formatDeathMessage/formatDeathStatus - display formatting
+
+- Learnings for future iterations:
+  - Death handler service is at server/services/deathHandlerService.js
+  - Import: const deathHandlerService = require("./services/deathHandlerService")
+  - Key functions for integration:
+    - deathHandlerService.handleDeath(characterId, options) - main entry point
+    - deathHandlerService.handleCombatDeath(characterId, combatData) - for combat
+    - deathHandlerService.isCharacterDead(characterId) - check if awaiting respawn
+    - deathHandlerService.clearDeathState(characterId) - call after respawn
+  - Options for handleDeath:
+    - cause: DEATH_CAUSES value
+    - killerName: name of killer (for display)
+    - killerId: ID of killer NPC/player
+    - locationId: where death occurred
+  - Dead characters stored in memory Map awaiting respawn
+  - Inventory snapshot includes all items, quantities, equipped status, values
+  - registerCombatEventListeners() auto-handles deaths from combat defeats
+  - This is the first task in "Death & Respawn" section of Phase 5
+  - Next task: "Add respawn location finder (nearest town or assigned inn)"
+---
