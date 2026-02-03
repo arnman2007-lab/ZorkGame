@@ -3511,3 +3511,28 @@
   - This is the first task in Phase 6: Economy & Trading, Currency System section
   - Next task: "Add currency display formatter (10000 copper = 1 gold)"
 ---
+
+## Iteration 94 - Add currency display formatter (10000 copper = 1 gold)
+- What was implemented:
+  - Added three new functions to server/services/currencyService.js:
+    - formatCurrency(totalCopper, options) - formats copper amount as display string (e.g., 10150 → "1g 1s 50c")
+    - formatBreakdown(gold, silver, copper, options) - formats gold/silver/copper components as display string
+    - parseCurrencyString(currencyString) - parses display strings back to copper (e.g., "1g 2s 50c" → 10250)
+  - Options support: { long: true } for "1 gold 2 silver", { showAll: true } for "0g 0s 50c", { separator: ', ' } for custom separators
+  - 43 new tests added to tests/currencyService.test.js (113 total, all passing)
+  - Round-trip tests verify format→parse preserves values
+
+- Files changed:
+  - server/services/currencyService.js (modified - added 3 functions + exports)
+  - tests/currencyService.test.js (modified - added 43 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - formatCurrency() is the primary display function - pass copper amount, get formatted string
+  - Use { long: true } for full word display in UI contexts ("1 gold 2 silver 50 copper")
+  - Use default short format for compact display ("1g 2s 50c")
+  - parseCurrencyString() supports both short ("1g 2s 50c") and long ("1 gold 2 silver 50 copper") formats
+  - parseCurrencyString() also accepts plain numbers as copper (e.g., "500" → 500 copper)
+  - All three functions return { result, formatted/totalCopper } pattern consistent with other service functions
+  - Next task: "Create 'money' command to check player wealth"
+---

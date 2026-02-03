@@ -194,6 +194,118 @@ function getRates() {
 }
 
 /**
+ * Format a copper amount as a human-readable currency string
+ * Examples:
+ *   10000 copper = "1g"
+ *   10150 copper = "1g 1s 50c"
+ *   150 copper = "1s 50c"
+ *   50 copper = "50c"
+ *   0 copper = "0c"
+ *
+ * @param {number} totalCopper - Total copper amount to format
+ * @param {object} [options] - Formatting options
+ * @param {boolean} [options.long=false] - Use long names (e.g., "1 gold" instead of "1g")
+ * @param {boolean} [options.showAll=false] - Show all denominations even if zero (e.g., "0g 0s 50c")
+ * @param {string} [options.separator=' '] - Separator between currency parts
+ * @returns {{ result: string, formatted: string }}
+ */
+function formatCurrency(totalCopper, options) {
+  if (typeof totalCopper !== 'number' || isNaN(totalCopper) || totalCopper < 0) {
+    return { result: CURRENCY_RESULT_CODES.INVALID_AMOUNT, formatted: '' };
+  }
+
+  const opts = Object.assign({ long: false, showAll: false, separator: ' ' }, options || {});
+  const bd = breakdown(totalCopper);
+
+  if (bd.result !== CURRENCY_RESULT_CODES.SUCCESS) {
+    return { result: bd.result, formatted: '' };
+  }
+
+  const parts = [];
+
+  if (opts.long) {
+    if (bd.gold > 0 || opts.showAll) {
+      parts.push(bd.gold + ' gold');
+    }
+    if (bd.silver > 0 || opts.showAll) {
+      parts.push(bd.silver + ' silver');
+    }
+    if (bd.copper > 0 || opts.showAll || parts.length === 0) {
+      parts.push(bd.copper + ' copper');
+    }
+  } else {
+    if (bd.gold > 0 || opts.showAll) {
+      parts.push(bd.gold + 'g');
+    }
+    if (bd.silver > 0 || opts.showAll) {
+      parts.push(bd.silver + 's');
+    }
+    if (bd.copper > 0 || opts.showAll || parts.length === 0) {
+      parts.push(bd.copper + 'c');
+    }
+  }
+
+  return {
+    result: CURRENCY_RESULT_CODES.SUCCESS,
+    formatted: parts.join(opts.separator)
+  };
+}
+
+/**
+ * Format a currency breakdown object (gold, silver, copper) as a display string
+ * @param {number} gold - Gold amount
+ * @param {number} silver - Silver amount
+ * @param {number} copper - Copper amount
+ * @param {object} [options] - Same options as formatCurrency
+ * @returns {{ result: string, formatted: string }}
+ */
+function formatBreakdown(gold, silver, copper, options) {
+  const combined = combine(gold, silver, copper);
+  if (combined.result !== CURRENCY_RESULT_CODES.SUCCESS) {
+    return { result: combined.result, formatted: '' };
+  }
+  return formatCurrency(combined.totalCopper, options);
+}
+
+/**
+ * Parse a currency display string back to copper
+ * Supports formats like "1g 2s 50c", "1 gold 2 silver 50 copper", "1g2s50c"
+ * @param {string} currencyString - The string to parse
+ * @returns {{ result: string, totalCopper: number }}
+ */
+function parseCurrencyString(currencyString) {
+  if (typeof currencyString !== 'string' || currencyString.trim() === '') {
+    return { result: CURRENCY_RESULT_CODES.INVALID_AMOUNT, totalCopper: 0 };
+  }
+
+  const str = currencyString.trim().toLowerCase();
+  let gold = 0;
+  let silver = 0;
+  let copper = 0;
+
+  // Match patterns like "1g", "1 gold", "1 g"
+  const goldMatch = str.match(/(\d+)\s*(?:g(?:old)?)\b/);
+  const silverMatch = str.match(/(\d+)\s*(?:s(?:ilver)?)\b/);
+  const copperMatch = str.match(/(\d+)\s*(?:c(?:opper)?)\b/);
+
+  if (!goldMatch && !silverMatch && !copperMatch) {
+    // Try plain number (treated as copper)
+    const plainNum = parseInt(str, 10);
+    if (!isNaN(plainNum) && plainNum >= 0 && String(plainNum) === str) {
+      return { result: CURRENCY_RESULT_CODES.SUCCESS, totalCopper: plainNum };
+    }
+    return { result: CURRENCY_RESULT_CODES.INVALID_AMOUNT, totalCopper: 0 };
+  }
+
+  if (goldMatch) gold = parseInt(goldMatch[1], 10);
+  if (silverMatch) silver = parseInt(silverMatch[1], 10);
+  if (copperMatch) copper = parseInt(copperMatch[1], 10);
+
+  const combined = combine(gold, silver, copper);
+  return { result: combined.result, totalCopper: combined.totalCopper };
+}
+
+/**
  * Validate a currency type string
  * @param {string} currencyType - The currency type to validate
  * @returns {boolean}
@@ -215,6 +327,9 @@ module.exports = {
   canAfford,
   getRates,
   isValidCurrency,
+  formatCurrency,
+  formatBreakdown,
+  parseCurrencyString,
   CURRENCY_RESULT_CODES,
   CURRENCY_TYPES,
   COPPER_PER_SILVER,

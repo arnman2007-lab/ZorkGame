@@ -502,6 +502,284 @@ test('round-trip: toCopper then fromCopper for gold', () => {
 });
 
 // ============================================
+// formatCurrency tests
+// ============================================
+
+test('formatCurrency: 0 copper shows "0c"', () => {
+  const result = currencyService.formatCurrency(0);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '0c');
+});
+
+test('formatCurrency: 50 copper shows "50c"', () => {
+  const result = currencyService.formatCurrency(50);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '50c');
+});
+
+test('formatCurrency: 100 copper shows "1s"', () => {
+  const result = currencyService.formatCurrency(100);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1s');
+});
+
+test('formatCurrency: 150 copper shows "1s 50c"', () => {
+  const result = currencyService.formatCurrency(150);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1s 50c');
+});
+
+test('formatCurrency: 10000 copper shows "1g"', () => {
+  const result = currencyService.formatCurrency(10000);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1g');
+});
+
+test('formatCurrency: 10150 copper shows "1g 1s 50c"', () => {
+  const result = currencyService.formatCurrency(10150);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1g 1s 50c');
+});
+
+test('formatCurrency: 10050 copper shows "1g 50c"', () => {
+  const result = currencyService.formatCurrency(10050);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1g 50c');
+});
+
+test('formatCurrency: 10100 copper shows "1g 1s"', () => {
+  const result = currencyService.formatCurrency(10100);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1g 1s');
+});
+
+test('formatCurrency: large amount 59999 copper shows "5g 99s 99c"', () => {
+  const result = currencyService.formatCurrency(59999);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '5g 99s 99c');
+});
+
+test('formatCurrency: negative returns invalid_amount', () => {
+  const result = currencyService.formatCurrency(-100);
+  assertEqual(result.result, 'invalid_amount');
+  assertEqual(result.formatted, '');
+});
+
+test('formatCurrency: NaN returns invalid_amount', () => {
+  const result = currencyService.formatCurrency(NaN);
+  assertEqual(result.result, 'invalid_amount');
+  assertEqual(result.formatted, '');
+});
+
+test('formatCurrency: string returns invalid_amount', () => {
+  const result = currencyService.formatCurrency('100');
+  assertEqual(result.result, 'invalid_amount');
+  assertEqual(result.formatted, '');
+});
+
+// formatCurrency with long option
+test('formatCurrency long: 0 copper shows "0 copper"', () => {
+  const result = currencyService.formatCurrency(0, { long: true });
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '0 copper');
+});
+
+test('formatCurrency long: 10150 shows "1 gold 1 silver 50 copper"', () => {
+  const result = currencyService.formatCurrency(10150, { long: true });
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1 gold 1 silver 50 copper');
+});
+
+test('formatCurrency long: 10000 shows "1 gold"', () => {
+  const result = currencyService.formatCurrency(10000, { long: true });
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1 gold');
+});
+
+test('formatCurrency long: 150 shows "1 silver 50 copper"', () => {
+  const result = currencyService.formatCurrency(150, { long: true });
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1 silver 50 copper');
+});
+
+// formatCurrency with showAll option
+test('formatCurrency showAll: 50 copper shows "0g 0s 50c"', () => {
+  const result = currencyService.formatCurrency(50, { showAll: true });
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '0g 0s 50c');
+});
+
+test('formatCurrency showAll: 10000 shows "1g 0s 0c"', () => {
+  const result = currencyService.formatCurrency(10000, { showAll: true });
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1g 0s 0c');
+});
+
+test('formatCurrency showAll long: 50 copper shows "0 gold 0 silver 50 copper"', () => {
+  const result = currencyService.formatCurrency(50, { showAll: true, long: true });
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '0 gold 0 silver 50 copper');
+});
+
+// formatCurrency with separator option
+test('formatCurrency custom separator: 10150 with ", "', () => {
+  const result = currencyService.formatCurrency(10150, { separator: ', ' });
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1g, 1s, 50c');
+});
+
+test('formatCurrency custom separator: 10150 with " | "', () => {
+  const result = currencyService.formatCurrency(10150, { separator: ' | ' });
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1g | 1s | 50c');
+});
+
+// ============================================
+// formatBreakdown tests
+// ============================================
+
+test('formatBreakdown: 1g 2s 50c shows "1g 2s 50c"', () => {
+  const result = currencyService.formatBreakdown(1, 2, 50);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1g 2s 50c');
+});
+
+test('formatBreakdown: 0g 0s 0c shows "0c"', () => {
+  const result = currencyService.formatBreakdown(0, 0, 0);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '0c');
+});
+
+test('formatBreakdown: with long option', () => {
+  const result = currencyService.formatBreakdown(2, 5, 30, { long: true });
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '2 gold 5 silver 30 copper');
+});
+
+test('formatBreakdown: negative gold returns invalid_amount', () => {
+  const result = currencyService.formatBreakdown(-1, 2, 50);
+  assertEqual(result.result, 'invalid_amount');
+  assertEqual(result.formatted, '');
+});
+
+test('formatBreakdown: overflow silver normalizes correctly', () => {
+  // 0g 150s 0c = 15000 copper = 1g 50s
+  const result = currencyService.formatBreakdown(0, 150, 0);
+  assertEqual(result.result, 'success');
+  assertEqual(result.formatted, '1g 50s');
+});
+
+// ============================================
+// parseCurrencyString tests
+// ============================================
+
+test('parseCurrencyString: "1g 2s 50c" returns 10250 copper', () => {
+  const result = currencyService.parseCurrencyString('1g 2s 50c');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 10250);
+});
+
+test('parseCurrencyString: "1g" returns 10000 copper', () => {
+  const result = currencyService.parseCurrencyString('1g');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 10000);
+});
+
+test('parseCurrencyString: "50c" returns 50 copper', () => {
+  const result = currencyService.parseCurrencyString('50c');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 50);
+});
+
+test('parseCurrencyString: "5s" returns 500 copper', () => {
+  const result = currencyService.parseCurrencyString('5s');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 500);
+});
+
+test('parseCurrencyString: "1 gold 2 silver 50 copper" returns 10250', () => {
+  const result = currencyService.parseCurrencyString('1 gold 2 silver 50 copper');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 10250);
+});
+
+test('parseCurrencyString: "3 gold" returns 30000', () => {
+  const result = currencyService.parseCurrencyString('3 gold');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 30000);
+});
+
+test('parseCurrencyString: "25 silver" returns 2500', () => {
+  const result = currencyService.parseCurrencyString('25 silver');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 2500);
+});
+
+test('parseCurrencyString: "100 copper" returns 100', () => {
+  const result = currencyService.parseCurrencyString('100 copper');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 100);
+});
+
+test('parseCurrencyString: plain number "500" returns 500 copper', () => {
+  const result = currencyService.parseCurrencyString('500');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 500);
+});
+
+test('parseCurrencyString: empty string returns invalid_amount', () => {
+  const result = currencyService.parseCurrencyString('');
+  assertEqual(result.result, 'invalid_amount');
+  assertEqual(result.totalCopper, 0);
+});
+
+test('parseCurrencyString: non-string returns invalid_amount', () => {
+  const result = currencyService.parseCurrencyString(123);
+  assertEqual(result.result, 'invalid_amount');
+  assertEqual(result.totalCopper, 0);
+});
+
+test('parseCurrencyString: garbage text returns invalid_amount', () => {
+  const result = currencyService.parseCurrencyString('hello world');
+  assertEqual(result.result, 'invalid_amount');
+  assertEqual(result.totalCopper, 0);
+});
+
+test('parseCurrencyString: case insensitive "1G 2S 50C"', () => {
+  const result = currencyService.parseCurrencyString('1G 2S 50C');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 10250);
+});
+
+test('parseCurrencyString: "1 Gold 2 Silver 50 Copper" mixed case', () => {
+  const result = currencyService.parseCurrencyString('1 Gold 2 Silver 50 Copper');
+  assertEqual(result.result, 'success');
+  assertEqual(result.totalCopper, 10250);
+});
+
+// Round-trip: format then parse
+test('round-trip: formatCurrency then parseCurrencyString short', () => {
+  const formatted = currencyService.formatCurrency(12345);
+  const parsed = currencyService.parseCurrencyString(formatted.formatted);
+  assertEqual(parsed.result, 'success');
+  assertEqual(parsed.totalCopper, 12345);
+});
+
+test('round-trip: formatCurrency then parseCurrencyString long', () => {
+  const formatted = currencyService.formatCurrency(54321, { long: true });
+  const parsed = currencyService.parseCurrencyString(formatted.formatted);
+  assertEqual(parsed.result, 'success');
+  assertEqual(parsed.totalCopper, 54321);
+});
+
+test('round-trip: formatCurrency 0 then parse', () => {
+  const formatted = currencyService.formatCurrency(0);
+  const parsed = currencyService.parseCurrencyString(formatted.formatted);
+  assertEqual(parsed.result, 'success');
+  assertEqual(parsed.totalCopper, 0);
+});
+
+// ============================================
 // Summary
 // ============================================
 
