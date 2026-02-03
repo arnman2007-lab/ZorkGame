@@ -3314,3 +3314,110 @@
   - This is the third task in "Death & Respawn" section of Phase 5
   - Next task: "Add death penalty system (future: item loss toggle)"
 ---
+
+## Iteration 90 - Add death penalty system (item loss toggle)
+- What was implemented:
+  - Created deathPenaltyService.js at server/services/deathPenaltyService.js
+  - Full death penalty system with three penalty types:
+    - Experience loss (enabled by default, 5% loss)
+    - Currency loss (enabled by default, 10% loss)
+    - Item loss (disabled by default - future feature toggle)
+  - Configurable penalty settings via updateConfig(), toggleItemLoss(), toggleAllPenalties()
+  - Level-based scaling with brackets (50% at 1-10, 100% at 11-25, 125% at 26-50, 150% at 51+)
+  - Safe zone protection (no penalties in safe zones)
+  - Protected area support (50% reduced penalties)
+  - Maximum caps on all penalty types
+  - Created comprehensive test suite (47 tests)
+  - Added test scripts to package.json
+
+- Files changed:
+  - server/services/deathPenaltyService.js (new)
+  - tests/deathPenaltyService.test.js (new)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Key features of death penalty system:
+  - PENALTY_RESULT_CODES: success, character_not_found, penalties_disabled, etc.
+  - PENALTY_TYPES: experience_loss, currency_loss, item_loss
+  - DEFAULT_PENALTY_CONFIG: all configurable defaults
+  - applyDeathPenalties(characterId, options) - main entry point
+  - previewDeathPenalties(characterId, options) - preview without applying
+  - toggleItemLoss(enabled) - toggle item loss on/off
+  - toggleAllPenalties(enabled) - master toggle
+  - getConfig() / updateConfig(partial) / resetConfig()
+
+- Learnings for future iterations:
+  - Death penalty service is at server/services/deathPenaltyService.js
+  - Import: const deathPenaltyService = require("./services/deathPenaltyService")
+  - Key functions for integration:
+    - deathPenaltyService.applyDeathPenalties(characterId, options) - applies penalties
+    - deathPenaltyService.previewDeathPenalties(characterId, options) - preview mode
+    - deathPenaltyService.toggleItemLoss(true/false) - toggle item loss feature
+    - deathPenaltyService.isItemLossEnabled() - check if item loss is on
+  - Options for applyDeathPenalties:
+    - isSafeZone: boolean - no penalties if true
+    - isProtectedArea: boolean - 50% reduced penalties if true
+    - skipDatabase: boolean - preview mode (no DB updates)
+  - Result structure:
+    - success, resultCode, characterId, characterName, characterLevel
+    - penalties: { experienceLoss, currencyLoss, itemLoss }
+    - totalPenalties: { experienceLost, copperLost, itemsLost }
+    - message: formatted penalty summary
+  - Item loss is disabled by default as noted in PRD (future feature)
+  - To enable item loss: deathPenaltyService.toggleItemLoss(true)
+  - This is the fourth task in "Death & Respawn" section of Phase 5
+  - Next task: "Create inn assignment system for custom respawn points"
+---
+
+## Iteration 91 - Create inn assignment system for custom respawn points
+- What was implemented:
+  - Migration file already existed: database/migrations/027_create_character_inns_table.sql
+  - Service file already existed: server/services/innAssignmentService.js
+  - Created comprehensive test suite: tests/innAssignmentService.test.js (83 tests)
+  - Updated package.json with test script and added to main test chain
+  - Full inn assignment system with:
+    - assignInn(characterId, locationId, options) - assign character to inn with validation
+    - unassignInn(characterId, options) - check out of inn
+    - getActiveInnAssignment(characterId) - get current active assignment
+    - hasActiveInn(characterId) - boolean check for active inn
+    - getInnAssignmentHistory(characterId, options) - assignment history
+    - getCharactersAtInn(locationId) - list characters at an inn
+    - extendRent(characterId, additionalHours) - extend rent duration
+    - makeRentUnlimited(characterId) - remove rent expiration
+    - cleanupExpiredAssignments() - batch cleanup of expired rents
+    - getInnStats() - statistics about inn usage
+    - Event system (onInnEvent, offInnEvent) for inn_assigned, inn_unassigned, rent_expired
+    - Formatting functions (formatInnAssignment, formatInnAssignmentCompact)
+  - character_inns table schema: id, character_id, location_id, is_active, rent_expires_at, assigned_at
+  - Unique constraint ensures only one active inn per character
+  - Safe zone validation (inns must be in safe zones by default)
+  - Rent expiration with automatic deactivation on access
+  - Authorization checks (userId must match character owner)
+  - Already integrates with respawnLocationService via getAssignedInn()
+
+- Files changed:
+  - database/migrations/027_create_character_inns_table.sql (pre-existing, uncommitted)
+  - server/services/innAssignmentService.js (pre-existing, uncommitted)
+  - tests/innAssignmentService.test.js (new - 83 tests)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Inn assignment service is at server/services/innAssignmentService.js
+  - Import: const innAssignmentService = require("./services/innAssignmentService")
+  - Key functions for integration:
+    - innAssignmentService.assignInn(characterId, locationId, options) - main entry
+    - innAssignmentService.unassignInn(characterId, options) - checkout
+    - innAssignmentService.getActiveInnAssignment(characterId) - current inn
+    - innAssignmentService.hasActiveInn(characterId) - boolean check
+  - Options for assignInn:
+    - userId: number - for authorization check
+    - rentDurationHours: number - hours of rent (0 = unlimited, default)
+    - requireSafeZone: boolean - require location to be safe zone (default true)
+  - The respawnLocationService already has getAssignedInn() that queries character_inns table
+  - Expired rents are automatically deactivated when accessed via getActiveInnAssignment()
+  - DB mocking pattern: use Module.prototype.require override before loading service
+  - Pre-existing test failures in lootDropService (3 DB access errors, 1 rarity bug) are not related
+  - This is the fifth task in "Death & Respawn" section of Phase 5
+  - Next task: "Add corpse creation for player looting (future feature placeholder)"
+---
