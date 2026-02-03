@@ -3421,3 +3421,57 @@
   - This is the fifth task in "Death & Respawn" section of Phase 5
   - Next task: "Add corpse creation for player looting (future feature placeholder)"
 ---
+
+## Iteration 92 - Add corpse creation for player looting (future feature placeholder)
+- What was implemented:
+  - Migration file: database/migrations/028_create_corpses_table.sql
+  - Service file: server/services/corpseService.js (full corpse management system)
+  - Test file: tests/corpseService.test.js (79 tests, all passing)
+  - Updated package.json with test script and added to main test chain
+  - Full corpse system with:
+    - createCorpse(characterId, options) - create corpse at death location with items snapshot
+    - getCorpse(corpseId) - retrieve corpse by ID (with in-memory cache)
+    - getCorpsesAtLocation(locationId, options) - list corpses at a location
+    - getCharacterCorpses(characterId, options) - list a character's corpses
+    - lootCorpse(corpseId, looterId) - loot a corpse (disabled by default, future feature)
+    - cleanupExpiredCorpses() - batch cleanup of decayed corpses
+    - getCorpseState(corpse) - determine if FRESH, LOOTED, or EXPIRED
+    - Event system (onCorpseEvent, offCorpseEvent) for corpse_created, corpse_looted, corpse_expired, corpse_cleaned_up
+    - Formatting functions (formatCorpse, formatCorpseCompact) for display
+    - Configuration management (getConfig, updateConfig, resetConfig)
+    - Toggle functions (toggleLooting, toggleCorpseCreation)
+  - corpses table schema: id, character_id, character_name, location_id, map_id, x_coord, y_coord, death_cause, killer_name, killer_id, items_json (JSON), is_looted, looted_by_character_id, looted_at, expires_at, created_at
+  - Looting disabled by default (future feature placeholder) - returns friendly message
+  - Corpse creation enabled by default with 30-minute decay time
+  - Corpse caching for fast lookups
+
+- Files changed:
+  - database/migrations/028_create_corpses_table.sql (new)
+  - server/services/corpseService.js (new)
+  - tests/corpseService.test.js (new - 79 tests)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Corpse service is at server/services/corpseService.js
+  - Import: const corpseService = require("./services/corpseService")
+  - Key functions for integration:
+    - corpseService.createCorpse(characterId, options) - main entry
+    - corpseService.getCorpsesAtLocation(locationId) - for room display
+    - corpseService.lootCorpse(corpseId, looterId) - currently disabled
+    - corpseService.cleanupExpiredCorpses() - for periodic cleanup
+  - Options for createCorpse:
+    - deathLocation: { locationId, mapId, x, y } - required
+    - characterName: string - optional (looked up from DB if missing)
+    - cause: string - death cause
+    - killerName/killerId: killer info
+    - items: Array - items snapshot for the corpse
+    - decayTimeMinutes: number - override default 30 min decay
+  - Looting is disabled by default (corpseConfig.lootingEnabled = false)
+  - Can be toggled with corpseService.toggleLooting(true)
+  - CRITICAL: Async tests in this codebase MUST be wrapped in async IIFE and use `await testAsync(...)` pattern
+  - The innAssignmentService.test.js is the best reference for async IIFE test pattern
+  - Pre-existing test failures in lootDropService (3 DB access errors, 1 rarity bug) are still present
+  - This completes Phase 5: Death & Respawn section
+  - Next task: "Create currency conversion utility (copper/silver/gold)" in Phase 6: Economy & Trading
+---
