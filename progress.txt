@@ -3475,3 +3475,39 @@
   - This completes Phase 5: Death & Respawn section
   - Next task: "Create currency conversion utility (copper/silver/gold)" in Phase 6: Economy & Trading
 ---
+
+## Iteration 93 - Create currency conversion utility (copper/silver/gold)
+- What was implemented:
+  - Service file: server/services/currencyService.js (pure utility, no DB dependency)
+  - Test file: tests/currencyService.test.js (70 tests, all passing)
+  - Updated package.json with test script and added to main test chain
+  - Currency system with:
+    - toCopper(amount, fromCurrency) - convert any currency to copper
+    - fromCopper(copperAmount, toCurrency) - convert copper to target currency with remainder
+    - breakdown(totalCopper) - split copper into gold/silver/copper components
+    - combine(gold, silver, copper) - merge components into total copper
+    - convert(amount, fromCurrency, toCurrency) - direct conversion between types
+    - canAfford(playerCopper, costCopper) - affordability check with shortfall
+    - getRates() - get conversion rate constants
+    - isValidCurrency(type) - validate currency type string
+  - Exchange rates: 1 gold = 100 silver = 10000 copper
+  - All amounts stored internally as copper (integer)
+  - Fractional values are floored for integer safety
+
+- Files changed:
+  - server/services/currencyService.js (new)
+  - tests/currencyService.test.js (new - 70 tests)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Currency service is at server/services/currencyService.js
+  - Import: const currencyService = require("./services/currencyService")
+  - Key constants: COPPER_PER_SILVER=100, COPPER_PER_GOLD=10000, SILVER_PER_GOLD=100
+  - All currency stored as copper internally (integer) - use breakdown() for display
+  - Use combine() to create copper totals from gold/silver/copper inputs
+  - Use canAfford() before any purchase/transaction
+  - No database dependency - pure utility functions
+  - This is the first task in Phase 6: Economy & Trading, Currency System section
+  - Next task: "Add currency display formatter (10000 copper = 1 gold)"
+---

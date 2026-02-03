@@ -148,7 +148,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 6: Economy & Trading
 
 ### Currency System
-- [ ] Create currency conversion utility (copper/silver/gold)
+- [x] Create currency conversion utility (copper/silver/gold)
 - [ ] Add currency display formatter (10000 copper = 1 gold)
 - [ ] Create "money" command to check player wealth
 - [ ] Add currency transaction service (add/remove/transfer)
