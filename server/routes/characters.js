@@ -9,6 +9,7 @@ const { ErrorCodes } = require('../utils/responseFormatter');
 const { authenticate } = require('../middleware/authMiddleware');
 const { checkProfanity } = require('../utils/profanityFilter');
 const statRerollService = require('../services/statRerollService');
+const respawnService = require('../services/respawnService');
 const { getConfig } = require('../config');
 
 const router = express.Router();
@@ -503,6 +504,125 @@ router.delete('/:id', authenticate, async (req, res, next) => {
       characterId: characterId,
       characterName: character.name
     }, { message: 'Character deleted successfully' });
+
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/characters/:id/respawn
+ * Respawn a dead character at their respawn location
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Character respawned successfully
+ * - 400: Character is not dead or invalid ID
+ * - 401: Not authenticated or invalid token
+ * - 403: Not authorized (character belongs to another user)
+ * - 404: Character not found
+ * - 500: Server error
+ */
+router.post('/:id/respawn', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const characterId = parseInt(req.params.id, 10);
+
+    // Validate character ID format
+    if (isNaN(characterId)) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const result = await respawnService.respawnCharacter(characterId, userId);
+
+    if (!result.success) {
+      if (result.errorCode === respawnService.RESPAWN_RESULT_CODES.CHARACTER_NOT_FOUND) {
+        return res.notFound('Character not found');
+      }
+      if (result.errorCode === respawnService.RESPAWN_RESULT_CODES.NOT_AUTHORIZED) {
+        return res.forbidden('Not authorized to respawn this character');
+      }
+      if (result.errorCode === respawnService.RESPAWN_RESULT_CODES.CHARACTER_NOT_DEAD) {
+        return res.error('Character is not dead', { code: ErrorCodes.INVALID_STATE }, 400);
+      }
+      if (result.errorCode === respawnService.RESPAWN_RESULT_CODES.NO_RESPAWN_LOCATION) {
+        return res.error('No respawn location available', { code: ErrorCodes.NOT_FOUND }, 400);
+      }
+      return res.error(result.error, { code: result.errorCode }, 400);
+    }
+
+    return res.success({
+      characterId: result.characterId,
+      characterName: result.characterName,
+      level: result.level,
+      location: result.location,
+      respawnType: result.respawnType,
+      health: result.health,
+      maxHealth: result.maxHealth,
+      mana: result.mana,
+      maxMana: result.maxMana,
+      deathData: result.deathData
+    }, { message: result.message });
+
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /api/characters/:id/respawn/preview
+ * Get a preview of respawn information for a dead character
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Respawn preview retrieved successfully
+ * - 400: Character is not dead or invalid ID
+ * - 401: Not authenticated or invalid token
+ * - 403: Not authorized (character belongs to another user)
+ * - 404: Character not found
+ * - 500: Server error
+ */
+router.get('/:id/respawn/preview', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const characterId = parseInt(req.params.id, 10);
+
+    // Validate character ID format
+    if (isNaN(characterId)) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    // First check if user owns this character
+    const character = await db.queryOne(
+      'SELECT id, user_id FROM characters WHERE id = ?',
+      [characterId]
+    );
+
+    if (!character) {
+      return res.notFound('Character not found');
+    }
+
+    if (character.user_id !== userId) {
+      return res.forbidden('Not authorized to view this character');
+    }
+
+    const result = await respawnService.getRespawnPreview(characterId);
+
+    if (!result.success) {
+      if (result.errorCode === respawnService.RESPAWN_RESULT_CODES.CHARACTER_NOT_DEAD) {
+        return res.error('Character is not dead', { code: ErrorCodes.INVALID_STATE }, 400);
+      }
+      if (result.errorCode === respawnService.RESPAWN_RESULT_CODES.NO_RESPAWN_LOCATION) {
+        return res.error('No respawn location available', { code: ErrorCodes.NOT_FOUND }, 400);
+      }
+      return res.error(result.error, { code: result.errorCode }, 400);
+    }
+
+    return res.success(result);
 
   } catch (err) {
     next(err);

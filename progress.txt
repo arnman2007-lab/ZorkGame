@@ -3197,3 +3197,120 @@
   - This is the first task in "Death & Respawn" section of Phase 5
   - Next task: "Add respawn location finder (nearest town or assigned inn)"
 ---
+
+## Iteration 88 - Add respawn location finder (nearest town or assigned inn)
+- What was implemented:
+  - Created respawnLocationService.js at server/services/respawnLocationService.js
+  - Full respawn location finding system with priority order:
+    1. Assigned inn (prepared for future feature, gracefully fails when table doesn't exist)
+    2. Nearest safe zone to death location
+    3. Default spawn location (map 1, coords 0,0)
+  - findRespawnLocation(characterId, options) - main entry point
+  - findNearestSafeZone(characterId, deathData) - uses locationService
+  - getAssignedInn(characterId) - future inn system integration
+  - getDefaultSpawnLocation() - fallback location finder
+  - findRespawnOnMap(mapId) - find safe zone on specific map
+  - getRespawnStats() - statistics about available respawn locations
+  - formatRespawnLocation() / formatRespawnLocationCompact() - display formatting
+  - Created comprehensive test suite (48 tests)
+  - Added test scripts to package.json
+
+- Files changed:
+  - server/services/respawnLocationService.js (new)
+  - tests/respawnLocationService.test.js (new)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Key features of respawn location system:
+  - RESPAWN_RESULT_CODES: success, character_not_found, character_not_dead, no_safe_zone_found, etc.
+  - RESPAWN_TYPES: assigned_inn, nearest_safe_zone, default_spawn, fallback
+  - DEFAULT_SPAWN_CONFIG: mapId 1, x 0, y 0, title "Starting Area"
+  - Uses locationService.findNearestSafeZone() for safe zone finding
+  - Integrates with deathHandlerService for death state checking
+  - Option requireDead (default true) to enforce only dead characters can respawn
+
+- Learnings for future iterations:
+  - Respawn location service is at server/services/respawnLocationService.js
+  - Import: const respawnLocationService = require("./services/respawnLocationService")
+  - Key functions for integration:
+    - respawnLocationService.findRespawnLocation(characterId, options) - main entry point
+    - respawnLocationService.findNearestSafeZone(characterId, deathData) - safe zone finder
+    - respawnLocationService.getAssignedInn(characterId) - inn lookup (future feature)
+    - respawnLocationService.formatRespawnLocation(result) - display formatting
+  - Options for findRespawnLocation:
+    - requireDead: boolean (default true) - only find for dead characters
+  - Result structure:
+    - success, resultCode, characterId, characterName
+    - respawnType: 'assigned_inn' | 'nearest_safe_zone' | 'default_spawn'
+    - location: { id, mapId, x, y, title, isSafeZone }
+    - distance: (for nearest_safe_zone type)
+    - message: formatted message for display
+  - Inn assignment table (character_inns) doesn't exist yet - service gracefully handles this
+  - This is the second task in "Death & Respawn" section of Phase 5
+  - Next task: "Create respawn endpoint with player notification"
+---
+
+## Iteration 89 - Create respawn endpoint with player notification
+- What was implemented:
+  - Created respawnService.js at server/services/respawnService.js
+  - Full respawn functionality with stats restoration and notifications:
+    - respawnCharacter(characterId, userId, options) - main entry point
+    - getRespawnPreview(characterId) - preview without respawning
+    - calculateRespawnStats(character, options) - health/mana calculation
+    - getCharacterWithStats(characterId) - gets max stats from class/race
+  - Health restored to 50% of max, mana to 25% of max
+  - WebSocket notifications:
+    - createRespawnNotification() - message for respawned player
+    - createNearbyRespawnNotification() - message for nearby players
+    - sendRespawnNotificationToPlayer() - sends to player's client
+    - broadcastRespawnToNearby() - broadcasts to room
+  - API endpoints in server/routes/characters.js:
+    - POST /api/characters/:id/respawn - respawn a dead character
+    - GET /api/characters/:id/respawn/preview - preview respawn info
+  - In-game command at server/commands/respawnCommand.js:
+    - Aliases: respawn, revive, res, rez, return, come back, return to life
+    - executeRespawn(characterId, userId, options) - main execution
+    - executeRespawnCommand(characterId, userId, input) - from input
+    - getRespawnPreview(characterId) - preview command
+  - Created comprehensive test suites (41 tests total)
+  - Added test scripts to package.json
+
+- Files changed:
+  - server/services/respawnService.js (new)
+  - server/commands/respawnCommand.js (new)
+  - server/routes/characters.js (added respawn endpoints)
+  - tests/respawnService.test.js (new)
+  - tests/respawnCommand.test.js (new)
+  - package.json (added test scripts)
+  - PRD.md (marked task complete)
+
+- Key features of respawn service:
+  - RESPAWN_RESULT_CODES: success, character_not_found, character_not_dead, etc.
+  - RESPAWN_MESSAGE_TYPES: respawn_complete, player_respawned_nearby
+  - DEFAULT_RESPAWN_HEALTH_PERCENT: 50
+  - DEFAULT_RESPAWN_MANA_PERCENT: 25
+  - Integrates with deathHandlerService (clears death state)
+  - Integrates with respawnLocationService (finds spawn location)
+  - Integrates with movementBroadcastService (notifications)
+
+- Learnings for future iterations:
+  - Respawn service is at server/services/respawnService.js
+  - Import: const respawnService = require("./services/respawnService")
+  - Key functions for integration:
+    - respawnService.respawnCharacter(characterId, userId, options) - main entry
+    - respawnService.getRespawnPreview(characterId) - preview info
+    - respawnService.formatRespawnResult(result) - display formatting
+  - Options for respawnCharacter:
+    - healthPercent: number (default 50) - % of max health to restore
+    - manaPercent: number (default 25) - % of max mana to restore
+    - skipNotification: boolean (default false) - skip WebSocket notifications
+  - Result structure:
+    - success, characterId, characterName, level
+    - location: { id, mapId, x, y, title, isSafeZone }
+    - respawnType: 'assigned_inn' | 'nearest_safe_zone' | 'default_spawn'
+    - health, maxHealth, mana, maxMana
+    - deathData: { cause, killerName, deathTime, timeDeadMs }
+  - Respawn command aliases: respawn, revive, res, rez, return
+  - This is the third task in "Death & Respawn" section of Phase 5
+  - Next task: "Add death penalty system (future: item loss toggle)"
+---
