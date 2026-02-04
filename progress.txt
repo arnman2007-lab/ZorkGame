@@ -3948,3 +3948,47 @@
   - Follows same pattern as other trade services: event system, configure/getConfig, reset
   - This completes the Trading System section of Phase 6 - next is Shop System!
 ---
+
+## Iteration 106 - Create NPC shop inventory manager
+- What was implemented:
+  - Created shop inventory service: server/services/shopInventoryService.js
+  - Manages NPC shop inventories using the shop_inventory_json field from npcs table
+  - Functions for loading/unloading shops: loadShopInventory, getShopInventory, hasShop, unloadShop, getLoadedShops
+  - Shop status: isShopOpen, setShopOpen
+  - Item management: getShopItems, getShopItem, addItemToShop, removeItemFromShop, getShopCategories
+  - Stock management: updateStock, setStock, checkStock, restockShop, restockItem
+  - Pricing system: calculateBuyPrice, calculateSellPrice, calculateSellPriceForItem, updateItemPrice
+  - Transaction processing: processPurchase, processSale
+  - Shop currency: getShopCurrency, setShopCurrency
+  - Export/utility: exportShopInventory, createDefaultShopInventory, createShopItem, getStats
+  - Event system: ITEM_ADDED, ITEM_REMOVED, STOCK_UPDATED, PRICE_UPDATED, SHOP_RESTOCKED, ITEM_PURCHASED, ITEM_SOLD_TO_SHOP
+  - Configurable: buyMultiplier, sellMultiplier, maxStockPerItem, unlimitedStockDefault, restockAmount
+  - 78 tests in tests/shopInventoryService.test.js (all passing)
+  - Added test:shopInventoryService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/shopInventoryService.js (new)
+  - tests/shopInventoryService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Shop inventory service is at server/services/shopInventoryService.js
+  - Import: const shopInventoryService = require("./services/shopInventoryService")
+  - SHOP_RESULTS: SUCCESS, NPC_NOT_FOUND, NOT_A_SHOP, ITEM_NOT_FOUND, ITEM_NOT_IN_SHOP, OUT_OF_STOCK, INVALID_QUANTITY, INVALID_NPC_ID, INVALID_ITEM_ID, INVALID_PRICE, SHOP_CLOSED
+  - SHOP_EVENTS: ITEM_ADDED, ITEM_REMOVED, STOCK_UPDATED, PRICE_UPDATED, SHOP_RESTOCKED, ITEM_PURCHASED, ITEM_SOLD_TO_SHOP
+  - Key functions:
+    - loadShopInventory(npcId, shopData) -> load shop from database JSON
+    - getShopItems(npcId, options) -> get items with filters (includeHidden, includeDisabled, includeOutOfStock, category)
+    - checkStock(npcId, itemId, quantity) -> check if stock available
+    - processPurchase(npcId, itemId, quantity, purchaseInfo) -> player buys from shop
+    - processSale(npcId, itemId, quantity, baseValueCopper, saleInfo) -> player sells to shop
+    - restockShop(npcId, options) -> restock all items ({fullRestock: true} fills to max)
+  - Shop inventory structure: { isShop, shopName, shopType, isOpen, buyMultiplier, sellMultiplier, items[], currency, maxCurrency, lastRestocked, restockInterval }
+  - Shop item structure: { itemId, basePrice, buyPrice (override), sellPrice (override), stock, maxStock, unlimitedStock, restockQuantity, category, requiresLevel, requiresReputation, hidden, disabled }
+  - Price calculation: buyPrice = basePrice * buyMultiplier (or buyPrice override), sellPrice = basePrice * sellMultiplier (or sellPrice override)
+  - Default multipliers: buy 1.0 (100%), sell 0.5 (50%)
+  - Stock can be unlimited (-1) or tracked (0-maxStock)
+  - Pre-existing lootDropService failures (3) due to DB access - not related to shop changes
+  - Next task: "Add list command to view shop items"
+---
