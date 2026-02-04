@@ -160,8 +160,8 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add trade offer system (propose items/gold)
 - [x] Create trade acceptance/rejection logic
 - [x] Add trade validation (both parties have items/space)
-- [ ] Create trade completion service (swap items/currency)
-- [ ] Add trade cancellation handling
+- [x] Create trade completion service (swap items/currency)
+- [x] Add trade cancellation handling
 - [ ] Create trade log for dispute resolution
 
 ### Shop System
