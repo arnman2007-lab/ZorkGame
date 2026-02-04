@@ -3635,3 +3635,35 @@
   - Returns remainder info when conversion has leftover (e.g., 150 copper -> 1 silver + 50 copper)
   - Next task: "Add currency loot from NPCs"
 ---
+
+## Iteration 98 - Add currency loot from NPCs
+- What was implemented:
+  - Created service file: server/services/currencyLootService.js
+  - Core functions: generateLevelScaledConfig, generateCurrencyLoot, awardCurrencyLoot
+  - Combat integration: handleCombatEnded listener that auto-awards currency on player_victory
+  - registerCombatEventListeners for server initialization hookup
+  - Formatting: formatCurrencyLoot, formatCurrencyLootCompact
+  - Level-scaled currency configs: NPCs without explicit currency loot configs get auto-scaled drops based on NPC level
+  - Duplicate prevention: tracks awarded combatIds to prevent double-awarding
+  - 37 tests in tests/currencyLootService.test.js (all passing)
+  - Added test:currencyLootService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/currencyLootService.js (new)
+  - tests/currencyLootService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Currency loot service is at server/services/currencyLootService.js
+  - Uses lootDropService.generateCurrencyDrop for random currency generation
+  - Uses currencyTransactionService.addCurrency for awarding copper to characters
+  - NPC loot configs stored in dialogue_json.loot.currency: { minCopper, maxCopper, dropChance }
+  - If no explicit currency config exists, falls back to level-based scaling (copperPerLevel=5, maxCopperPerLevel=15)
+  - awardCurrencyLoot accepts characterData option for testing without DB
+  - combatId-based dedup prevents double-awarding; without combatId, no dedup tracking
+  - handleCombatEnded integrates with combatInitiationService COMBAT_ENDED events
+  - Pre-existing test failures (3) in lootDropService.test.js due to DB access and a rarity test bug - not related to this change
+  - The && chain in npm test stops at first failing test file, so new tests at end may not run in full suite due to pre-existing lootDropService failures
+  - Next task: "Create trade initiation command (trade with player)"
+---

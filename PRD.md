@@ -153,7 +153,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create "money" command to check player wealth
 - [x] Add currency transaction service (add/remove/transfer)
 - [x] Create currency exchange endpoint
-- [ ] Add currency loot from NPCs
+- [x] Add currency loot from NPCs
 
 ### Trading System
 - [ ] Create trade initiation command (trade with player)
