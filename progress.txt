@@ -3864,3 +3864,87 @@
   - Pre-existing lootDropService failures (2-3) due to DB access - not related to trade changes
   - Next task: "Add trade cancellation handling"
 ---
+
+## Iteration 104 - Add trade cancellation handling
+- What was implemented:
+  - Created trade cancellation service: server/services/tradeCancellationService.js
+  - Functions: cancelTrade, cancelTradeByCharacter, handleDisconnect, handleMovement, handleCombatStart, handleLogout, systemCancel, cancelAllTrades
+  - Configurable policies: cancelOnDisconnect, cancelOnMovement, cancelOnCombat, activeTradeTimeout
+  - Reason tracking with human-readable messages for each cancellation type
+  - Timer management for active trade timeouts
+  - Event system: TRADE_CANCELLING, TRADE_CANCELLED, AUTO_CANCELLED
+  - formatCancellationResult for display output
+  - canCancelTrade to check if character can cancel
+  - 46 tests in tests/tradeCancellationService.test.js (all passing)
+  - Added test:tradeCancellationService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/tradeCancellationService.js (new)
+  - tests/tradeCancellationService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Trade cancellation service is at server/services/tradeCancellationService.js
+  - Import: const tradeCancellationService = require("./services/tradeCancellationService")
+  - CANCELLATION_REASONS: EXPLICIT, DISCONNECT, MOVEMENT, TIMEOUT, SYSTEM, COMBAT, LOGOUT, OTHER_PARTY_DISCONNECT
+  - CANCELLATION_RESULTS: SUCCESS, TRADE_NOT_FOUND, NOT_PARTICIPANT, INVALID_STATE, ALREADY_ENDED
+  - CANCELLATION_EVENTS: TRADE_CANCELLING, TRADE_CANCELLED, AUTO_CANCELLED
+  - Key functions:
+    - cancelTrade(tradeId, characterId, reason) -> explicit cancellation
+    - cancelTradeByCharacter(characterId, reason) -> lookup trade first then cancel
+    - handleDisconnect(characterId) -> auto-cancel on disconnect
+    - handleMovement(characterId, oldLocationId, newLocationId) -> auto-cancel on movement
+    - handleCombatStart(characterId) -> auto-cancel on combat
+    - handleLogout(characterId) -> auto-cancel on logout
+    - systemCancel(tradeId, systemReason) -> system-initiated cancellation
+    - cancelAllTrades(reason) -> cancel all for server shutdown
+    - canCancelTrade(characterId) -> check if can cancel
+  - Configurable via configure(): cancelOnDisconnect, cancelOnMovement, cancelOnCombat, activeTradeTimeout, notifyBothParties
+  - Timer functions: startActiveTradeTimer, clearActiveTradeTimer, resetActiveTradeTimer
+  - Follows same pattern as other trade services: event system, configure/getConfig, reset
+  - Pre-existing lootDropService failures (3) due to DB access - not related to trade changes
+  - Next task: "Create trade log for dispute resolution"
+---
+
+## Iteration 105 - Create trade log for dispute resolution
+- What was implemented:
+  - Created trade log service: server/services/tradeLogService.js
+  - Functions: logTrade, getLogByTradeId, getLogById, getLogsForCharacter, searchLogs, getLogsBetweenCharacters
+  - Formatting: formatLogReport (detailed dispute report), formatLogSummary (brief list display)
+  - Maintenance: deleteLog, purgeOldLogs, enforceMaxLogsPerCharacter
+  - Configurable: autoLogCompletedTrades, autoLogCancelledTrades, autoLogRejectedTrades, autoLogExpiredTrades, autoLogFailedTrades, maxLogsPerCharacter, logRetentionDays
+  - Character indexing for fast lookup by participant
+  - Event system: TRADE_LOGGED, LOG_ARCHIVED, LOG_PURGED
+  - Optional auto-integration with trade services (initIntegration)
+  - 57 tests in tests/tradeLogService.test.js (all passing)
+  - Added test:tradeLogService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/tradeLogService.js (new)
+  - tests/tradeLogService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Trade log service is at server/services/tradeLogService.js
+  - Import: const tradeLogService = require("./services/tradeLogService")
+  - LOG_RESULTS: SUCCESS, LOG_NOT_FOUND, INVALID_TRADE_ID, INVALID_CHARACTER_ID, INVALID_DATE_RANGE, ALREADY_LOGGED
+  - LOG_EVENTS: TRADE_LOGGED, LOG_ARCHIVED, LOG_PURGED
+  - LOG_STATUS: COMPLETED, CANCELLED, REJECTED, EXPIRED, FAILED
+  - Key functions:
+    - logTrade(trade, options) -> create persistent log entry
+    - getLogByTradeId(tradeId) -> lookup by trade ID
+    - getLogsForCharacter(characterId, options) -> get all logs where character participated
+    - searchLogs(criteria) -> search by status, date range, minCurrency, location
+    - getLogsBetweenCharacters(char1, char2, options) -> find trades between specific pair
+    - formatLogReport(tradeId) -> detailed formatted report for dispute resolution
+    - formatLogSummary(log) -> brief one-line summary
+    - purgeOldLogs() -> remove logs older than retention period
+    - initIntegration() -> auto-listen to trade events for logging
+  - Log entry stores full trade details: participants, offers, activity log, timestamps, transfer results
+  - Character index maintained for fast lookup (characterLogsIndex)
+  - Configurable retention (logRetentionDays) and max logs per character
+  - Follows same pattern as other trade services: event system, configure/getConfig, reset
+  - This completes the Trading System section of Phase 6 - next is Shop System!
+---
