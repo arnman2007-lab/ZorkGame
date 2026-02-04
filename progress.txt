@@ -3536,3 +3536,38 @@
   - All three functions return { result, formatted/totalCopper } pattern consistent with other service functions
   - Next task: "Create 'money' command to check player wealth"
 ---
+
+## Iteration 95 - Create "money" command to check player wealth
+- What was implemented:
+  - Command file: server/commands/moneyCommand.js (already existed as uncommitted file)
+  - Migration file: database/migrations/029_add_character_currency.sql (adds currency_copper column to characters)
+  - Test file: tests/moneyCommand.test.js (73 tests, all passing)
+  - package.json already had test:moneyCommand script and main test chain entry
+  - Money command features:
+    - isMoneyCommand(input) - check if input is a money command
+    - parseMoneyCommand(input) - parse input into money command structure
+    - executeMoney(characterId, options) - execute money check with DB or injected data
+    - executeMoneyCommand(characterId, input, options) - parse + execute combined
+    - formatMoneyResult(result) - format result for text display
+    - getMoneyAliases() - get all command aliases
+  - Aliases: money, gold, wealth, balance, cash, coins, purse, check balance/money/gold/wealth
+  - Output shows long format, short breakdown, and total copper
+  - Empty purse message for 0 copper
+
+- Files changed:
+  - server/commands/moneyCommand.js (new - committed)
+  - database/migrations/029_add_character_currency.sql (new - committed)
+  - tests/moneyCommand.test.js (new - committed)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Money command is at server/commands/moneyCommand.js
+  - Import: const moneyCommand = require("./commands/moneyCommand")
+  - Uses dependency injection pattern: pass { characterData: {...} } for testing without DB
+  - Pass { db: mockDb } for testing with mock database
+  - Characters table now has currency_copper column (INT UNSIGNED, DEFAULT 0)
+  - formatMoneyResult() returns player-facing text description
+  - Command pattern: isCommand() → parseCommand() → execute() → formatResult()
+  - Next task: "Add currency transaction service (add/remove/transfer)"
+---
