@@ -3667,3 +3667,39 @@
   - The && chain in npm test stops at first failing test file, so new tests at end may not run in full suite due to pre-existing lootDropService failures
   - Next task: "Create trade initiation command (trade with player)"
 ---
+
+## Iteration 99 - Create trade initiation command (trade with player)
+- What was implemented:
+  - Created trade initiation service: server/services/tradeInitiationService.js
+  - Full trade lifecycle: initiate -> pending -> accept/reject/cancel/expire
+  - In-memory trade tracking with Maps (activeTrades, characterTradeMap)
+  - Event system (TRADE_REQUESTED, TRADE_ACCEPTED, TRADE_REJECTED, TRADE_CANCELLED, TRADE_COMPLETED, TRADE_EXPIRED)
+  - Validation: same location, both online, not in combat, not already trading, not self-trade
+  - Configurable: tradeTimeout, requireSameLocation, allowInCombat
+  - Trade expiration with automatic timers for pending requests (default 30s)
+  - Dependency injection for testing (isOnline, getPosition, isInCombat, initiatorData, targetData)
+  - 71 tests in tests/tradeInitiationService.test.js (all passing)
+  - Added test:tradeInitiationService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/tradeInitiationService.js (new)
+  - tests/tradeInitiationService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Trade initiation service is at server/services/tradeInitiationService.js
+  - Import: const tradeInitiationService = require("./services/tradeInitiationService")
+  - initiateTrade(initiatorId, targetId, options) creates a PENDING trade
+  - acceptTrade(tradeId, characterId) transitions to ACTIVE (only target can accept)
+  - rejectTrade(tradeId, characterId) removes trade (only target can reject)
+  - cancelTrade(tradeId, characterId) removes trade (either participant can cancel)
+  - expireTrade(tradeId) auto-called by timer, only affects PENDING trades
+  - validateTradeInitiation(initiatorId, targetId, options) for pre-check without creating trade
+  - Testing: pass { isOnline: (id) => bool, getPosition: (id) => { locationId }, isInCombat: (id) => bool }
+  - Trade data structure: { id, state, locationId, initiator: { characterId, characterName, accepted, offer: { items, currency } }, target: {...}, log: [...] }
+  - Follows same pattern as combatInitiationService: Maps for state, events, reset(), _registerTestTrade()
+  - Trade expiration timers are cleared on reset() to prevent test leaks
+  - configure({ tradeTimeout, requireSameLocation, allowInCombat }) to change behavior
+  - Next task: "Add trade offer system (propose items/gold)"
+---

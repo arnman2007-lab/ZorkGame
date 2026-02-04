@@ -156,7 +156,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add currency loot from NPCs
 
 ### Trading System
-- [ ] Create trade initiation command (trade with player)
+- [x] Create trade initiation command (trade with player)
 - [ ] Add trade offer system (propose items/gold)
 - [ ] Create trade acceptance/rejection logic
 - [ ] Add trade validation (both parties have items/space)
