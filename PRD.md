@@ -152,7 +152,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add currency display formatter (10000 copper = 1 gold)
 - [x] Create "money" command to check player wealth
 - [x] Add currency transaction service (add/remove/transfer)
-- [ ] Create currency exchange endpoint
+- [x] Create currency exchange endpoint
 - [ ] Add currency loot from NPCs
 
 ### Trading System

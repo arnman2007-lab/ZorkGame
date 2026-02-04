@@ -8,6 +8,7 @@ const characterRoutes = require('./routes/characters');
 const raceRoutes = require('./routes/races');
 const classRoutes = require('./routes/classes');
 const inventoryRoutes = require('./routes/inventory');
+const currencyRoutes = require('./routes/currency');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -29,6 +30,7 @@ app.use('/api/characters', characterRoutes);
 app.use('/api/races', raceRoutes);
 app.use('/api/classes', classRoutes);
 app.use('/api/inventory', inventoryRoutes);
+app.use('/api/currency', currencyRoutes);
 
 // Basic routes
 app.get('/', (req, res) => {

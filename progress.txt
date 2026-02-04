@@ -3604,3 +3604,34 @@
   - All amounts must be positive integers (copper)
   - Next task: "Create currency exchange endpoint"
 ---
+
+## Iteration 97 - Create currency exchange endpoint
+- What was implemented:
+  - Created route file: server/routes/currency.js with three endpoints:
+    - POST /api/currency/exchange - Exchange currency denominations (authenticated, validates ownership)
+    - GET /api/currency/rates - Get exchange rates (public)
+    - GET /api/currency/convert - Convert between currencies (public, informational)
+  - Registered route in server/index.js as app.use('/api/currency', currencyRoutes)
+  - 34 tests in tests/currencyExchange.test.js (all passing)
+  - Added test:currencyExchange script and added to main test chain in package.json
+
+- Files changed:
+  - server/routes/currency.js (new)
+  - server/index.js (modified - added currency route registration)
+  - tests/currencyExchange.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Currency routes are at /api/currency (server/routes/currency.js)
+  - POST /api/currency/exchange requires auth, characterId, amount, fromCurrency, toCurrency
+  - GET /api/currency/rates returns exchange rates (no auth needed)
+  - GET /api/currency/convert?amount=X&from=Y&to=Z for informational conversion (no auth needed)
+  - Exchange endpoint uses req.app.locals.db for dependency injection (mock DB in tests)
+  - Auth mock pattern: monkey-patch authMiddleware.authenticate to check x-test-user-id header
+  - 503 responses from auth middleware when JWT not configured use status 'error' not 'fail' (5xx vs 4xx)
+  - All currency is stored as copper internally - exchange is a conversion/display utility
+  - Exchange validates: character exists, user owns character, sufficient funds, valid currency types
+  - Returns remainder info when conversion has leftover (e.g., 150 copper -> 1 silver + 50 copper)
+  - Next task: "Add currency loot from NPCs"
+---
