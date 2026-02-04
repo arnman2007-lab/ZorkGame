@@ -3740,3 +3740,48 @@
   - Items identified by itemId alone or itemId+inventorySlot combo for same-type items in different slots
   - Next task: "Create trade acceptance/rejection logic"
 ---
+
+## Iteration 101 - Create trade acceptance/rejection logic
+- What was implemented:
+  - Created trade acceptance/rejection service: server/services/tradeAcceptanceService.js
+  - acceptOffer(tradeId, characterId) - mark yourself as accepting current trade offers
+  - unacceptOffer(tradeId, characterId) - withdraw acceptance (change mind before both accept)
+  - rejectOffer(tradeId, characterId) - reject offers and cancel the trade entirely
+  - getAcceptanceStatus(tradeId, characterId) - get acceptance status from your perspective
+  - areBothAccepted(tradeId) - boolean check if both participants accepted
+  - formatAcceptanceStatus(tradeId, characterId) - formatted display of acceptance status
+  - Both-accepted detection: when both players accept, emits BOTH_ACCEPTED event with full offer data
+  - Configurable: requireNonEmptyOffer option to prevent accepting empty trades
+  - Event system: OFFER_ACCEPTED, OFFER_UNACCEPTED, BOTH_ACCEPTED, OFFER_REJECTED
+  - Integrates with tradeOfferService's acceptance reset (offers change -> acceptance resets)
+  - 52 tests in tests/tradeAcceptanceService.test.js (all passing)
+  - Added test:tradeAcceptanceService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/tradeAcceptanceService.js (new)
+  - tests/tradeAcceptanceService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Trade acceptance service is at server/services/tradeAcceptanceService.js
+  - Import: const tradeAcceptanceService = require('./services/tradeAcceptanceService')
+  - Key functions:
+    - acceptOffer(tradeId, characterId) - mark as accepting (returns { success, bothAccepted, ... })
+    - unacceptOffer(tradeId, characterId) - withdraw acceptance
+    - rejectOffer(tradeId, characterId) - reject and cancel the trade (delegates to tradeInitiationService.cancelTrade)
+    - getAcceptanceStatus(tradeId, characterId) - returns { yourAccepted, otherAccepted, bothAccepted, yourName, otherName }
+    - areBothAccepted(tradeId) - simple boolean check
+    - formatAcceptanceStatus(tradeId, characterId) - formatted text display
+  - ACCEPTANCE_RESULTS: SUCCESS, TRADE_NOT_FOUND, NOT_PARTICIPANT, INVALID_STATE, ALREADY_ACCEPTED, NOT_ACCEPTED, EMPTY_OFFER
+  - ACCEPTANCE_EVENTS: OFFER_ACCEPTED, OFFER_UNACCEPTED, BOTH_ACCEPTED, OFFER_REJECTED
+  - This is DIFFERENT from tradeInitiationService.acceptTrade (which accepts PENDING trade request)
+    - tradeInitiationService.acceptTrade: PENDING -> ACTIVE (accept trade request)
+    - tradeAcceptanceService.acceptOffer: mark acceptance of current offers in ACTIVE trade
+  - When both_accepted fires, the trade completion service (next task) should handle the actual item/currency swap
+  - rejectOffer delegates to cancelTrade, so the trade is fully cleaned up from maps
+  - tradeOfferService's resetAcceptedStatus runs when offers change, ensuring stale acceptances are cleared
+  - Follows same pattern as other trade services: event system, configure/getConfig, reset
+  - Pre-existing lootDropService failures (3) due to DB access - not related to trade changes
+  - Next task: "Add trade validation (both parties have items/space)"
+---

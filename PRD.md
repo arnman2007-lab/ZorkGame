@@ -158,7 +158,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Trading System
 - [x] Create trade initiation command (trade with player)
 - [x] Add trade offer system (propose items/gold)
-- [ ] Create trade acceptance/rejection logic
+- [x] Create trade acceptance/rejection logic
 - [ ] Add trade validation (both parties have items/space)
 - [ ] Create trade completion service (swap items/currency)
 - [ ] Add trade cancellation handling
