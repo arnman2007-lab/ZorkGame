@@ -3703,3 +3703,40 @@
   - configure({ tradeTimeout, requireSameLocation, allowInCombat }) to change behavior
   - Next task: "Add trade offer system (propose items/gold)"
 ---
+
+## Iteration 100 - Add trade offer system (propose items/gold)
+- What was implemented:
+  - Created trade offer service: server/services/tradeOfferService.js
+  - Functions: addItem, removeItem, setCurrency, clearOffer, getOffer, getTradeOffers, formatTradeOffers
+  - Validates trade is ACTIVE before allowing offer modifications
+  - Resets both participants' accepted status when offers change (prevents accepting stale offers)
+  - Item validation: requires integer itemId > 0, optional integer quantity > 0, optional inventorySlot
+  - Duplicate item detection (by itemId, or itemId+inventorySlot combo)
+  - Configurable max items per offer (default 20)
+  - Event system: ITEM_ADDED, ITEM_REMOVED, CURRENCY_SET, OFFER_UPDATED, OFFER_CLEARED
+  - Trade log entries for all offer actions
+  - 67 tests in tests/tradeOfferService.test.js (all passing)
+  - Added test:tradeOfferService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/tradeOfferService.js (new)
+  - tests/tradeOfferService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Trade offer service is at server/services/tradeOfferService.js
+  - Import: const tradeOfferService = require("./services/tradeOfferService")
+  - Depends on tradeInitiationService for trade lookup (getTradeById) and TRADE_STATES
+  - addItem(tradeId, characterId, { itemId, quantity?, name?, inventorySlot? })
+  - removeItem(tradeId, characterId, itemId, { inventorySlot? })
+  - setCurrency(tradeId, characterId, amountInCopper)
+  - clearOffer(tradeId, characterId) removes all items and currency
+  - getOffer(tradeId, characterId) returns one side's offer
+  - getTradeOffers(tradeId, characterId) returns both sides' offers
+  - Only ACTIVE trades allow modifications; PENDING/other states return invalid_state
+  - getOffer is read-only and works on any state (including PENDING)
+  - Accepted status resets on any offer change (prevents accepting stale offers)
+  - Items identified by itemId alone or itemId+inventorySlot combo for same-type items in different slots
+  - Next task: "Create trade acceptance/rejection logic"
+---
