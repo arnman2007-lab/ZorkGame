@@ -3785,3 +3785,40 @@
   - Pre-existing lootDropService failures (3) due to DB access - not related to trade changes
   - Next task: "Add trade validation (both parties have items/space)"
 ---
+
+## Iteration 102 - Add trade validation (both parties have items/space)
+- What was implemented:
+  - Created trade validation service: server/services/tradeValidationService.js
+  - Functions: validateTrade, validateItemOwnership, validateCurrencyBalance, validateInventorySpace, validateCarryWeight
+  - Validates all four aspects: item ownership, currency balance, inventory slot availability, and carry weight
+  - Uses pluggable provider pattern for dependency injection (hasItem, getCurrencyBalance, getAvailableSlotCount, getInventoryWeight, getItemWeight)
+  - Each check is individually configurable (checkItems, checkCurrency, checkSlots, checkWeight)
+  - Reports detailed errors per-participant with specific error types
+  - Supports requireNonEmptyTrade config to reject trades with no offers
+  - Event system: VALIDATION_PASSED, VALIDATION_FAILED
+  - Trade log entries for validation pass/fail
+  - formatValidationResult for display output
+  - 62 tests in tests/tradeValidationService.test.js (all passing)
+  - Added test:tradeValidationService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/tradeValidationService.js (new)
+  - tests/tradeValidationService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Trade validation service is at server/services/tradeValidationService.js
+  - Import: const tradeValidationService = require('./services/tradeValidationService')
+  - Uses provider pattern: setProviders({ hasItem, getCurrencyBalance, getAvailableSlotCount, getInventoryWeight, getItemWeight })
+  - validateTrade(tradeId, requestingCharacterId?) -> { success, valid, initiator: { valid, errors }, target: { valid, errors }, errors }
+  - VALIDATION_RESULTS: SUCCESS, TRADE_NOT_FOUND, NOT_PARTICIPANT, INVALID_STATE, INITIATOR_MISSING_ITEMS, TARGET_MISSING_ITEMS, INITIATOR_INSUFFICIENT_CURRENCY, TARGET_INSUFFICIENT_CURRENCY, INITIATOR_INVENTORY_FULL, TARGET_INVENTORY_FULL, INITIATOR_OVERWEIGHT, TARGET_OVERWEIGHT, EMPTY_TRADE
+  - VALIDATION_EVENTS: VALIDATION_PASSED, VALIDATION_FAILED
+  - Providers are pluggable: null providers skip that check, config flags also toggle checks
+  - Weight calculation multiplies item weight by quantity
+  - Slot calculation counts each offered item entry as 1 slot (stacking handled at higher level)
+  - Both sides validated independently: initiator checked for having their offered items + space for incoming, target same
+  - Follows same pattern as other trade services: event system, configure/getConfig, reset
+  - Pre-existing lootDropService failures (2-3) due to DB access - not related to trade changes
+  - Next task: "Create trade completion service (swap items/currency)"
+---
