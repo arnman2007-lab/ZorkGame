@@ -3571,3 +3571,36 @@
   - Command pattern: isCommand() → parseCommand() → execute() → formatResult()
   - Next task: "Add currency transaction service (add/remove/transfer)"
 ---
+
+## Iteration 96 - Add currency transaction service (add/remove/transfer)
+- What was implemented:
+  - Created server/services/currencyTransactionService.js with three core operations:
+    - addCurrency(characterId, amount, options) - add copper to a character
+    - removeCurrency(characterId, amount, options) - remove copper with insufficient funds check
+    - transferCurrency(fromId, toId, amount, options) - transfer between two characters
+  - Helper functions: validateAmount(), validateCharacterId(), formatTransactionResult()
+  - Constants: TRANSACTION_TYPES (add/remove/transfer), TRANSACTION_RESULT_CODES
+  - All functions use dependency injection pattern (characterData for testing, db for mock DB, or default require)
+  - 79 tests in tests/currencyTransactionService.test.js (all passing)
+  - Added test:currencyTransactionService script and added to main test chain
+
+- Files changed:
+  - server/services/currencyTransactionService.js (new)
+  - tests/currencyTransactionService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Currency transaction service is at server/services/currencyTransactionService.js
+  - Import: const currencyTransactionService = require("./services/currencyTransactionService")
+  - addCurrency returns: { success, type, characterId, amount, previousBalance, newBalance, reason, formatted, formattedNewBalance }
+  - removeCurrency returns same structure + shortfall info on insufficient funds
+  - transferCurrency returns: { success, type, fromCharacterId, toCharacterId, amount, fromPreviousBalance, fromNewBalance, toPreviousBalance, toNewBalance, reason, formatted }
+  - Uses currencyService.canAfford() for insufficient funds checks
+  - formatTransactionResult() returns player-facing text for any transaction result
+  - Testing pattern: pass { characterData: {...} } for add/remove, { fromCharacterData: {...}, toCharacterData: {...} } for transfer
+  - Mock DB pattern: pass { db: { query: async (sql, params) => [...] } }
+  - Transfer prevents self-transfer (same character ID check)
+  - All amounts must be positive integers (copper)
+  - Next task: "Create currency exchange endpoint"
+---
