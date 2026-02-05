@@ -4140,3 +4140,49 @@
   - shopInventoryService.calculateSellPriceForItem() calculates generic sell price for items not in shop inventory
   - Next task: "Create shop stock refresh system (daily/weekly)"
 ---
+
+## Iteration 110 - Create shop stock refresh system (daily/weekly)
+- What was implemented:
+  - Created shop stock refresh service: server/services/shopStockRefreshService.js
+  - Predefined intervals: HOURLY, DAILY, TWICE_DAILY, WEEKLY, BIWEEKLY, MONTHLY
+  - Per-shop custom schedules (Map<npcId, schedule>) that override shop built-in restockInterval
+  - Effective interval priority: custom schedule > shop.restockInterval > global default
+  - isShopDueForRestock(npcId, now): checks if shop needs restocking based on lastRestocked + interval
+  - refreshShop(npcId, options): restocks a single shop (items + currency), supports force, fullRestock, restockCurrency options
+  - runRefreshCycle(options): iterates all loaded shops and restocks those that are due
+  - startScheduler/stopScheduler: setInterval-based automatic refresh cycle runner
+  - Currency refresh: restores shop currency to configurable percentage of maxCurrency (only increases, never decreases)
+  - parseInterval("daily"/"12h"/"7d"/etc) -> milliseconds, formatInterval(ms) -> human-readable string
+  - Full event system: CYCLE_STARTED, CYCLE_COMPLETED, SHOP_REFRESHED, SHOP_SKIPPED, CURRENCY_REFRESHED, SCHEDULER_STARTED, SCHEDULER_STOPPED, ERROR
+  - Config: enabled, defaultRestockInterval, checkInterval, restockCurrency, currencyRefreshPercent, fullRestock, logRefreshes, maxShopsPerCycle
+  - 91 tests in tests/shopStockRefreshService.test.js (all passing)
+  - Added test:shopStockRefreshService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/shopStockRefreshService.js (new)
+  - tests/shopStockRefreshService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Shop stock refresh service is at server/services/shopStockRefreshService.js
+  - Import: const shopStockRefreshService = require("./services/shopStockRefreshService")
+  - Key functions:
+    - configure(options) -> set config (defaultRestockInterval, fullRestock, etc.)
+    - setShopSchedule(npcId, { interval, fullRestock, restockCurrency, currencyRefreshPercent, enabled }) -> per-shop override
+    - isShopDueForRestock(npcId, now) -> { isDue, nextRestockAt, timeUntilRestock }
+    - refreshShop(npcId, { force, fullRestock, restockCurrency }) -> restock single shop
+    - runRefreshCycle({ force, now }) -> restock all due shops
+    - startScheduler({ checkInterval }) / stopScheduler() -> automatic timer
+    - parseInterval("daily") -> 86400000, formatInterval(86400000) -> "1 day"
+    - getShopsDueForRestock(now) -> array of due shop info
+    - getNextRestockTime(now) -> earliest upcoming restock
+  - IMPORTANT: shopInventoryService.getShopItem(npcId, itemId) returns { success, item: { stock, ... } }, NOT a direct item object
+  - IMPORTANT: shopInventoryService.getShopCurrency(npcId) returns { success, currency, maxCurrency }, NOT a raw number
+  - Interval priority: custom schedule (setShopSchedule) > shop's restockInterval > config.defaultRestockInterval
+  - Currency refresh only increases (doesn't decrease if already above target percentage)
+  - Service uses shopInventoryService.restockShop() for actual item restocking
+  - Scheduler uses setInterval with configurable checkInterval (default 1 minute)
+  - reset() stops scheduler, clears all schedules, event listeners, and stats
+  - Next task: "Add shop reputation system (discounts for frequent customers)"
+---
