@@ -167,7 +167,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Shop System
 - [x] Create NPC shop inventory manager
 - [x] Add "list" command to view shop items
-- [ ] Create "buy" command with currency validation
+- [x] Create "buy" command with currency validation
 - [ ] Add "sell" command with price calculation
 - [ ] Create shop stock refresh system (daily/weekly)
 - [ ] Add shop reputation system (discounts for frequent customers)

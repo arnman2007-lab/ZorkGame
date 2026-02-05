@@ -4031,3 +4031,55 @@
   - Follows same export pattern: parsing, execution, formatting, alias management, constants
   - Next task: "Create buy command with currency validation"
 ---
+
+## Iteration 108 - Create "buy" command with currency validation
+- What was implemented:
+  - Created buy command: server/commands/buyCommand.js
+  - Command parsing: isBuyCommand, parseBuyCommand with 3 aliases (buy, purchase, acquire)
+  - Multiple input formats: "buy sword", "buy sword 3", "buy 3 sword", "buy sword x5", "buy #1", "buy #1 3"
+  - Item resolution: resolveItem supports item ID (#id), exact name match, partial name match, numeric ID fallback
+  - Ambiguous item detection (multiple partial matches returns error)
+  - Execution: executeBuy with full validation pipeline:
+    - Shop existence and open status check
+    - Item existence and disabled check
+    - Level requirement validation (optional)
+    - Stock availability check (supports unlimited stock)
+    - Currency validation using currencyService.canAfford (with shortfall calculation)
+    - Inventory space validation (optional)
+    - Shop processPurchase integration (stock reduction, shop currency increase)
+    - Callback support: onCurrencyDeduct, onItemAdd for player-side effects
+  - executeBuyCommand: full parse -> resolve -> execute pipeline from raw input
+  - Formatting: formatBuyResult (purchase confirmation, multi-quantity, out-of-stock notice), formatPrice
+  - Alias management: getBuyAliases, getBuyPrefixes, addBuyAlias, addBuyPrefix
+  - Fixed quantity=0 bug: options.quantity || 1 treats 0 as falsy; used explicit null check instead
+  - 120 tests in tests/buyCommand.test.js (all passing)
+  - Added test:buyCommand script and added to main test chain in package.json
+
+- Files changed:
+  - server/commands/buyCommand.js (new)
+  - tests/buyCommand.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Buy command is at server/commands/buyCommand.js
+  - Import: const buyCommand = require("./commands/buyCommand")
+  - Key functions:
+    - isBuyCommand(input) -> boolean check for command recognition
+    - parseBuyCommand(input) -> { isBuy, itemIdentifier, itemId, quantity, error, originalInput }
+    - resolveItem(npcId, parsed, options) -> { success, itemId, shopItem } - resolves names to IDs
+    - executeBuy(characterId, npcId, options) -> { success, itemId, itemName, quantity, unitPrice, totalCost, remainingStock, unlimited }
+    - executeBuyCommand(characterId, npcId, input, options) -> parse + resolve + execute wrapper
+    - formatBuyResult(result, options) -> formatted text output
+    - formatPrice(copper) -> "2g 53s 50c" format
+  - Options for executeBuy: itemId, quantity, playerCurrency, playerLevel, itemLookup, onCurrencyDeduct, onItemAdd, inventorySpace
+  - Options for formatBuyResult: showStock
+  - Currency validation is optional - if playerCurrency not provided, check is skipped (useful for admin/testing)
+  - Level check is optional - if playerLevel not provided, check is skipped
+  - Inventory space check is optional - if inventorySpace not provided, check is skipped
+  - Bug pattern: `options.quantity || 1` treats 0 as falsy -> use explicit `!== undefined && !== null` check
+  - Async test ordering: when tests share mutable state (shopInventories Map), use separate NPC IDs per test to avoid conflicts
+  - Pre-existing lootDropService DB test failures (2-3) break the && chain in npm test - not related to shop changes
+  - Command follows same parse -> execute -> format pipeline as listCommand
+  - Next task: "Add sell command with price calculation"
+---
