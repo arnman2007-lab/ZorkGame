@@ -3992,3 +3992,42 @@
   - Pre-existing lootDropService failures (3) due to DB access - not related to shop changes
   - Next task: "Add list command to view shop items"
 ---
+
+## Iteration 107 - Add "list" command to view shop items
+- What was implemented:
+  - Created list command: server/commands/listCommand.js
+  - Command parsing: isListCommand, parseListCommand with 12 aliases (list, browse, shop, wares, stock, merchandise, goods, buy list, show wares, show stock, view shop, view wares)
+  - Category filtering: "list weapons", "browse armor", "shop potions"
+  - Execution: executeList, executeListCommand - delegates to shopInventoryService.getShopItems
+  - Formatting: formatListResult (full shop display), formatShopItem (single item), formatPrice (copper to gold/silver/copper)
+  - Features: category grouping, out-of-stock indication, unlimited stock, level requirements, item lookup integration
+  - Alias management: getListAliases, getListPrefixes, addListAlias, addListPrefix
+  - Fixed addListPrefix duplicate detection bug (trim() removed trailing space, breaking includes() check)
+  - 110 tests in tests/listCommand.test.js (all passing)
+  - Added test:listCommand script and added to main test chain in package.json
+
+- Files changed:
+  - server/commands/listCommand.js (new)
+  - tests/listCommand.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - List command is at server/commands/listCommand.js
+  - Import: const listCommand = require("./commands/listCommand")
+  - Key functions:
+    - isListCommand(input) -> boolean check for command recognition
+    - parseListCommand(input) -> { isList, category, originalInput }
+    - executeList(characterId, npcId, options) -> { success, items, shopName, categories, ... }
+    - executeListCommand(characterId, npcId, input, options) -> parse + execute wrapper
+    - formatListResult(result, options) -> formatted text output
+    - formatShopItem(item, options) -> single item line (name - price - stock - level)
+    - formatPrice(copper) -> "2g 53s 50c" format
+  - Options for executeList: category, itemLookup (function or map)
+  - Options for formatListResult: showStock, showCategory, groupByCategory
+  - Excludes hidden and disabled items by default, includes out-of-stock items
+  - Bug pattern: addListPrefix used .trim() which removed trailing spaces from prefix strings, breaking duplicate detection against LIST_PREFIXES which contains trailing-space prefixes. Fixed by checking both trimmed and with-space versions.
+  - Command pattern: commands follow parse -> execute -> format pipeline
+  - Follows same export pattern: parsing, execution, formatting, alias management, constants
+  - Next task: "Create buy command with currency validation"
+---
