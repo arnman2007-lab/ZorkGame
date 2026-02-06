@@ -4186,3 +4186,92 @@
   - reset() stops scheduler, clears all schedules, event listeners, and stats
   - Next task: "Add shop reputation system (discounts for frequent customers)"
 ---
+
+## Iteration 111 - Add shop reputation system (discounts for frequent customers)
+- What was implemented:
+  - Created shop reputation service: server/services/shopReputationService.js
+  - 7 default tiers with increasing benefits: stranger (0%), customer (2%/1%), regular (5%/3%), preferred (10%/5%), valued (15%/8%), honored (20%/10%), exalted (25%/15%)
+  - Reputation calculation: reputationPerCopper (0.01) * copperSpent + bonusForFirstPurchase (50)
+  - Selling also earns reputation: reputationPerCopperSold (0.005) * copperEarned
+  - Per-character, per-shop reputation tracking (Map<characterId, Map<npcId, reputationData>>)
+  - Custom tier configurations per shop (setShopTiers, clearShopTiers)
+  - Purchase/sale history tracking with configurable max entries
+  - Full event system: REPUTATION_GAINED, REPUTATION_LOST, TIER_UP, TIER_DOWN, DISCOUNT_UNLOCKED, REPUTATION_RESET
+  - Price calculation helpers: calculateDiscountedPrice, calculateSellBonus
+  - Reputation requirement checker: meetsReputationRequirement
+  - Import/export for database persistence
+  - 96 tests in tests/shopReputationService.test.js (all passing)
+  - Added test:shopReputationService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/shopReputationService.js (new)
+  - tests/shopReputationService.test.js (new)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Shop reputation service is at server/services/shopReputationService.js
+  - Import: const shopReputationService = require("./services/shopReputationService")
+  - Key functions:
+    - configure(options) -> set config (reputationPerCopper, bonusForFirstPurchase, etc.)
+    - getReputation(characterId, npcId) -> { success, reputation, tier, discount, sellBonus, nextTier }
+    - addReputation(characterId, npcId, amount, reason) -> add/remove reputation
+    - setReputation(characterId, npcId, amount) -> set absolute value
+    - recordPurchase(characterId, npcId, amountSpent, details) -> auto-calculates and adds reputation
+    - recordSale(characterId, npcId, amountEarned, details) -> auto-calculates and adds reputation
+    - calculateDiscountedPrice(characterId, npcId, basePrice) -> { discountedPrice, discount, tier }
+    - calculateSellBonus(characterId, npcId, basePrice) -> { bonusPrice, sellBonus, tier }
+    - meetsReputationRequirement(characterId, npcId, requiredReputation) -> { meetsRequirement, shortfall }
+    - setShopTiers(npcId, tiers) -> custom tiers for specific shop
+    - getTierForReputation(npcId, reputation) -> current tier object
+    - getNextTier(npcId, reputation) -> { name, minReputation, reputationNeeded }
+    - getCharacterReputations(characterId) -> all shops character has reputation with
+    - getPurchaseHistory(characterId, npcId, limit) -> transaction history
+    - formatReputation(rep) -> "5.0K", "1.0M" format
+    - formatTierInfo(characterId, npcId) -> { tier, discount: "5%", text: "regular (500 rep)" }
+  - Tier thresholds: stranger(0), customer(100), regular(500), preferred(1500), valued(5000), honored(15000), exalted(50000)
+  - To integrate with buyCommand: call recordPurchase after successful buy, use calculateDiscountedPrice for final price
+  - To integrate with sellCommand: call recordSale after successful sell, use calculateSellBonus for final price
+  - config.enabled=false bypasses all reputation checks (returns full price, passes all requirements)
+  - Next task: "Create shop category filtering"
+---
+
+## Iteration 112 - Create shop category filtering
+- What was implemented:
+  - Created shop category filter service: server/services/shopCategoryFilterService.js
+  - CATEGORIES constant: 16 standard categories (weapon, armor, potion, scroll, food, material, tool, accessory, consumable, quest, misc, magic, clothing, jewelry, ammunition, container)
+  - CATEGORY_SYNONYMS: 100+ synonym mappings (e.g., "weapons" -> "weapon", "potions" -> "potion", "armour" -> "armor")
+  - CATEGORY_HIERARCHY: 5 parent categories that expand to multiple children (equipment, combat, consumables, supplies, wearable)
+  - Category normalization: handles plural forms, synonyms, case-insensitivity
+  - Fuzzy matching with Levenshtein distance for typo correction (e.g., "wepon" -> "weapon")
+  - Item filtering and grouping functions for integration with shop commands
+  - Configurable: enable/disable fuzzy matching, threshold, max distance
+  - 94 tests in tests/shopCategoryFilterService.test.js (all passing)
+  - Added test:shopCategoryFilterService script and added to main test chain in package.json
+
+- Files changed:
+  - server/services/shopCategoryFilterService.js (new)
+  - tests/shopCategoryFilterService.test.js (new - 94 tests)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Shop category filter service is at server/services/shopCategoryFilterService.js
+  - Import: const shopCategoryFilterService = require("./services/shopCategoryFilterService")
+  - Key functions:
+    - normalizeCategory(category) -> { success, normalized, original, wasNormalized, wasSynonym }
+    - resolveCategory(category) -> { success, categories[], original, isHierarchy, isFuzzyMatch }
+    - isValidCategory(category) -> boolean
+    - filterItemsByCategory(items, category, { categoryField }) -> { success, items, filteredCount }
+    - groupItemsByCategory(items, { categoryField }) -> { success, groups, categories }
+    - formatCategory(category) -> "Weapon" (capitalized)
+    - formatCategoryList(categories) -> "Weapon, Armor, Potion"
+  - Hierarchy parents expand: "equipment" -> [weapon, armor, accessory, clothing, jewelry]
+  - "combat" -> [weapon, armor, ammunition]
+  - "consumables" -> [potion, food, scroll, consumable]
+  - Synonym management: addSynonym(synonym, standardCategory), removeSynonym(synonym)
+  - Fuzzy matching uses Levenshtein distance with configurable threshold (default 0.7)
+  - Hierarchy keys take precedence over synonyms (e.g., "consumables" is hierarchy, not synonym)
+  - To integrate with listCommand: use filterItemsByCategory() or resolveCategory() for category parsing
+  - This completes the Shop System section of Phase 6 - next is Auction House!
+---

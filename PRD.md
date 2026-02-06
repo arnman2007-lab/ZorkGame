@@ -171,7 +171,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add "sell" command with price calculation
 - [x] Create shop stock refresh system (daily/weekly)
 - [x] Add shop reputation system (discounts for frequent customers)
-- [ ] Create shop category filtering
+- [x] Create shop category filtering
 
 ### Auction House
 - [ ] Create auction listing table schema
