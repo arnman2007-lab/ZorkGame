@@ -128,6 +128,118 @@ router.post('/', authenticate, async (req, res, next) => {
 });
 
 /**
+ * GET /api/auction/search
+ * Search and browse active auction listings
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Query parameters:
+ * - query: (optional) Search query for item name (partial match)
+ * - itemType: (optional) Filter by item type
+ * - itemId: (optional) Filter by specific item ID
+ * - sellerId: (optional) Filter by seller character ID
+ * - minPrice: (optional) Minimum current bid or starting bid in copper
+ * - maxPrice: (optional) Maximum current bid or starting bid in copper
+ * - minBuyout: (optional) Minimum buyout price in copper
+ * - maxBuyout: (optional) Maximum buyout price in copper
+ * - hasBuyout: (optional) Filter to only listings with buyout (true/false)
+ * - hasBids: (optional) Filter to listings with/without bids (true/false)
+ * - sort: (optional) Sort option: ending_soon, newly_listed, price_low, price_high, buyout_low, buyout_high, name_asc, name_desc
+ * - limit: (optional) Maximum results (default 25, max 100)
+ * - offset: (optional) Pagination offset (default 0)
+ *
+ * Response:
+ * - 200: Search results retrieved successfully
+ * - 400: Invalid parameters
+ * - 401: Not authenticated
+ * - 500: Server error
+ */
+router.get('/search', authenticate, async (req, res, next) => {
+  try {
+    const {
+      query,
+      itemType,
+      itemId,
+      sellerId,
+      minPrice,
+      maxPrice,
+      minBuyout,
+      maxBuyout,
+      hasBuyout,
+      hasBids,
+      sort,
+      limit,
+      offset
+    } = req.query;
+
+    // Parse boolean parameters
+    const parseBool = (val) => {
+      if (val === 'true') return true;
+      if (val === 'false') return false;
+      return undefined;
+    };
+
+    // Parse integer parameters
+    const parseIntOrUndefined = (val) => {
+      if (val === undefined || val === null || val === '') return undefined;
+      const parsed = parseInt(val, 10);
+      return isNaN(parsed) ? undefined : parsed;
+    };
+
+    const result = await auctionService.searchListings({
+      query,
+      itemType,
+      itemId: parseIntOrUndefined(itemId),
+      sellerId: parseIntOrUndefined(sellerId),
+      minPrice: parseIntOrUndefined(minPrice),
+      maxPrice: parseIntOrUndefined(maxPrice),
+      minBuyout: parseIntOrUndefined(minBuyout),
+      maxBuyout: parseIntOrUndefined(maxBuyout),
+      hasBuyout: parseBool(hasBuyout),
+      hasBids: parseBool(hasBids),
+      sort,
+      limit: parseIntOrUndefined(limit),
+      offset: parseIntOrUndefined(offset)
+    });
+
+    if (!result.success) {
+      return res.error(result.error, { code: result.errorCode }, 400);
+    }
+
+    return res.success(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /api/auction/types
+ * Get all unique item types currently listed in active auctions
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Item types retrieved successfully
+ * - 401: Not authenticated
+ * - 500: Server error
+ */
+router.get('/types', authenticate, async (req, res, next) => {
+  try {
+    const result = await auctionService.getActiveItemTypes();
+
+    if (!result.success) {
+      return res.error(result.error, { code: result.errorCode }, 400);
+    }
+
+    return res.success(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * GET /api/auction/:listingId
  * Get details of a specific auction listing
  *

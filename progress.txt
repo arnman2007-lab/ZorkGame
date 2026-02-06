@@ -4300,3 +4300,88 @@
   - current_bid_copper is nullable - starts null until first bid placed
   - Next task: "Add auction creation endpoint (POST /api/auction)"
 ---
+
+## Iteration 114 - Add auction creation endpoint (POST /api/auction)
+- What was implemented:
+  - Created auction service: server/services/auctionService.js
+  - Created auction routes: server/routes/auction.js
+  - POST /api/auction endpoint for creating auction listings
+  - GET /api/auction/:listingId for getting a specific listing
+  - GET /api/auction/character/:characterId for seller's listings
+  - DELETE /api/auction/:listingId for cancelling listings (no bids only)
+  - Full validation for: starting bid, buyout price, quantity, duration
+  - Items are removed from inventory when listed
+  - Listing fee calculated as 5% of starting bid (min 1 copper)
+  - Max 25 active listings per character (configurable)
+  - 61 tests in tests/auctionService.test.js (all passing)
+  - Added test:auctionService script to package.json
+
+- Files changed:
+  - server/services/auctionService.js (new)
+  - server/routes/auction.js (new)
+  - tests/auctionService.test.js (new - 61 tests)
+  - server/index.js (updated - added auction routes)
+  - package.json (updated - test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Auction service is at server/services/auctionService.js
+  - Import: const auctionService = require("./services/auctionService")
+  - AUCTION_RESULT_CODES: success, invalid_character, invalid_item, invalid_amount, invalid_duration, insufficient_quantity, item_not_found, item_equipped, database_error, not_authorized, auction_not_found
+  - AUCTION_STATUS: active, sold, expired, cancelled
+  - Key functions:
+    - configure(options) -> set config (minStartingBid, maxDurationHours, etc.)
+    - createListing({ sellerId, inventoryId, quantity, startingBidCopper, buyoutPriceCopper, durationHours }) -> listing result
+    - getListing(listingId) -> { success, listing }
+    - getListingsBySeller(characterId, { status }) -> { success, listings[] }
+    - getActiveListingCount(characterId) -> count
+    - cancelListing(listingId, characterId) -> result (only if no bids)
+    - calculateListingFee(startingBidCopper) -> fee in copper
+    - calculateExpiration(durationHours) -> Date
+  - Default config: minStartingBid=1, maxDurationHours=168 (1 week), defaultDurationHours=24, maxActiveListingsPerCharacter=25, listingFeePercent=5
+  - Buyout price must be greater than starting bid (not equal)
+  - Cannot auction equipped items - must unequip first
+  - Authorization check: options.userId must match character.user_id
+  - Routes are mounted at /api/auction
+  - Test race condition gotcha: async tests share global config state, so tests that depend on specific config values should use extreme values (0 or values exceeding defaults) to avoid race conditions
+  - Next task: "Create auction search/browse endpoint"
+---
+
+## Iteration 115 - Create auction search/browse endpoint
+- What was implemented:
+  - Added searchListings function to server/services/auctionService.js
+  - Added getActiveItemTypes function to list available item types in active auctions
+  - GET /api/auction/search endpoint with full filtering support:
+    - query: partial item name search
+    - itemType: filter by item type
+    - itemId: filter by specific item ID
+    - sellerId: filter by seller character ID
+    - minPrice/maxPrice: price range filtering
+    - minBuyout/maxBuyout: buyout price range filtering
+    - hasBuyout: filter to listings with/without buyout option
+    - hasBids: filter to listings with/without bids
+  - Sorting options: ending_soon, newly_listed, price_low, price_high, buyout_low, buyout_high, name_asc, name_desc
+  - Pagination support with limit (max 100) and offset
+  - GET /api/auction/types endpoint to list active item types with counts
+  - Added SORT_OPTIONS and DEFAULT_SEARCH_CONFIG constants
+  - 21 new tests added to tests/auctionService.test.js
+
+- Files changed:
+  - server/services/auctionService.js (updated - added searchListings, getActiveItemTypes, SORT_OPTIONS, DEFAULT_SEARCH_CONFIG)
+  - server/routes/auction.js (updated - added /search and /types routes)
+  - tests/auctionService.test.js (updated - added 21 search tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Search function is at server/services/auctionService.searchListings(params, options)
+  - Key params: query, itemType, itemId, sellerId, minPrice, maxPrice, minBuyout, maxBuyout, hasBuyout, hasBids, sort, limit, offset
+  - SORT_OPTIONS constants: ending_soon, newly_listed, price_low, price_high, buyout_low, buyout_high, name_asc, name_desc
+  - Default limit is 25, max limit is 100
+  - Response includes listings[], pagination{total,limit,offset,hasMore}, filters{...applied}, sort
+  - getActiveItemTypes() returns item types with counts for filtering UI
+  - Regex fix: multiline SQL strings need [\s\S]*? instead of .*? for cross-line matching
+  - Mock DB gotcha: JOIN clauses like "al.item_id = i.id" falsely match filter checks for "al.item_id =" - use "AND al.item_id =" pattern
+  - Mock DB gotcha: checking `value !== null` doesn't catch undefined - use `value !== null && value !== undefined`
+  - Route order matters: /search and /types must be defined BEFORE /:listingId to avoid matching
+  - Next task: "Add bidding system with minimum increments"
+---

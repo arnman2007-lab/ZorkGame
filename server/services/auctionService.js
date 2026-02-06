@@ -618,11 +618,344 @@ async function cancelListing(listingId, characterId, options = {}) {
   }
 }
 
+// Sort options for auction search
+const SORT_OPTIONS = {
+  ENDING_SOON: 'ending_soon',
+  NEWLY_LISTED: 'newly_listed',
+  PRICE_LOW: 'price_low',
+  PRICE_HIGH: 'price_high',
+  BUYOUT_LOW: 'buyout_low',
+  BUYOUT_HIGH: 'buyout_high',
+  NAME_ASC: 'name_asc',
+  NAME_DESC: 'name_desc'
+};
+
+// Default search configuration
+const DEFAULT_SEARCH_CONFIG = {
+  defaultLimit: 25,
+  maxLimit: 100,
+  defaultSort: SORT_OPTIONS.ENDING_SOON
+};
+
+/**
+ * Search and browse auction listings
+ * @param {Object} [params] - Search parameters
+ * @param {string} [params.query] - Search query for item name (partial match)
+ * @param {string} [params.itemType] - Filter by item type
+ * @param {number} [params.itemId] - Filter by specific item ID
+ * @param {number} [params.sellerId] - Filter by seller character ID
+ * @param {number} [params.minPrice] - Minimum current bid or starting bid (copper)
+ * @param {number} [params.maxPrice] - Maximum current bid or starting bid (copper)
+ * @param {number} [params.minBuyout] - Minimum buyout price (copper)
+ * @param {number} [params.maxBuyout] - Maximum buyout price (copper)
+ * @param {boolean} [params.hasBuyout] - Filter to only listings with buyout option
+ * @param {boolean} [params.hasBids] - Filter to listings with/without bids
+ * @param {string} [params.sort] - Sort option (ending_soon, newly_listed, price_low, price_high, etc.)
+ * @param {number} [params.limit] - Maximum number of results (default 25, max 100)
+ * @param {number} [params.offset] - Offset for pagination (default 0)
+ * @param {Object} [options] - Options
+ * @param {Object} [options.dbConnection] - Database connection for dependency injection
+ * @returns {Promise<Object>} Search results with listings and pagination info
+ */
+async function searchListings(params = {}, options = {}) {
+  const dbConn = options.dbConnection || db;
+
+  const {
+    query,
+    itemType,
+    itemId,
+    sellerId,
+    minPrice,
+    maxPrice,
+    minBuyout,
+    maxBuyout,
+    hasBuyout,
+    hasBids,
+    sort = DEFAULT_SEARCH_CONFIG.defaultSort,
+    limit = DEFAULT_SEARCH_CONFIG.defaultLimit,
+    offset = 0
+  } = params;
+
+  // Validate limit
+  const effectiveLimit = Math.min(
+    Math.max(1, parseInt(limit, 10) || DEFAULT_SEARCH_CONFIG.defaultLimit),
+    DEFAULT_SEARCH_CONFIG.maxLimit
+  );
+
+  // Validate offset
+  const effectiveOffset = Math.max(0, parseInt(offset, 10) || 0);
+
+  // Validate price parameters
+  if (minPrice !== undefined) {
+    const minPriceValidation = validateAmount(minPrice, 'Minimum price');
+    if (!minPriceValidation.valid) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.INVALID_AMOUNT,
+        error: minPriceValidation.error
+      };
+    }
+  }
+
+  if (maxPrice !== undefined) {
+    const maxPriceValidation = validateAmount(maxPrice, 'Maximum price');
+    if (!maxPriceValidation.valid) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.INVALID_AMOUNT,
+        error: maxPriceValidation.error
+      };
+    }
+  }
+
+  if (minBuyout !== undefined) {
+    const minBuyoutValidation = validateAmount(minBuyout, 'Minimum buyout');
+    if (!minBuyoutValidation.valid) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.INVALID_AMOUNT,
+        error: minBuyoutValidation.error
+      };
+    }
+  }
+
+  if (maxBuyout !== undefined) {
+    const maxBuyoutValidation = validateAmount(maxBuyout, 'Maximum buyout');
+    if (!maxBuyoutValidation.valid) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.INVALID_AMOUNT,
+        error: maxBuyoutValidation.error
+      };
+    }
+  }
+
+  try {
+    // Build the query dynamically
+    let queryStr = `
+      SELECT al.*, i.name AS item_name, i.type AS item_type, i.description AS item_description,
+             c.name AS seller_name,
+             cb.name AS bidder_name
+      FROM auction_listings al
+      JOIN items i ON al.item_id = i.id
+      JOIN characters c ON al.seller_id = c.id
+      LEFT JOIN characters cb ON al.current_bidder_id = cb.id
+      WHERE al.status = ?`;
+
+    const queryParams = [AUCTION_STATUS.ACTIVE];
+
+    // Item name search (partial match, case-insensitive)
+    if (query && typeof query === 'string' && query.trim()) {
+      queryStr += ' AND i.name LIKE ?';
+      queryParams.push(`%${query.trim()}%`);
+    }
+
+    // Item type filter
+    if (itemType && typeof itemType === 'string' && itemType.trim()) {
+      queryStr += ' AND i.type = ?';
+      queryParams.push(itemType.trim());
+    }
+
+    // Item ID filter
+    if (itemId !== undefined && itemId !== null) {
+      const parsedItemId = parseInt(itemId, 10);
+      if (!isNaN(parsedItemId) && parsedItemId > 0) {
+        queryStr += ' AND al.item_id = ?';
+        queryParams.push(parsedItemId);
+      }
+    }
+
+    // Seller filter
+    if (sellerId !== undefined && sellerId !== null) {
+      const parsedSellerId = parseInt(sellerId, 10);
+      if (!isNaN(parsedSellerId) && parsedSellerId > 0) {
+        queryStr += ' AND al.seller_id = ?';
+        queryParams.push(parsedSellerId);
+      }
+    }
+
+    // Price filters (uses current_bid_copper if available, else starting_bid_copper)
+    if (minPrice !== undefined) {
+      queryStr += ' AND COALESCE(al.current_bid_copper, al.starting_bid_copper) >= ?';
+      queryParams.push(minPrice);
+    }
+
+    if (maxPrice !== undefined) {
+      queryStr += ' AND COALESCE(al.current_bid_copper, al.starting_bid_copper) <= ?';
+      queryParams.push(maxPrice);
+    }
+
+    // Buyout filters
+    if (minBuyout !== undefined) {
+      queryStr += ' AND al.buyout_price_copper >= ?';
+      queryParams.push(minBuyout);
+    }
+
+    if (maxBuyout !== undefined) {
+      queryStr += ' AND al.buyout_price_copper <= ?';
+      queryParams.push(maxBuyout);
+    }
+
+    // Has buyout filter
+    if (hasBuyout === true) {
+      queryStr += ' AND al.buyout_price_copper IS NOT NULL';
+    } else if (hasBuyout === false) {
+      queryStr += ' AND al.buyout_price_copper IS NULL';
+    }
+
+    // Has bids filter
+    if (hasBids === true) {
+      queryStr += ' AND al.current_bid_copper IS NOT NULL';
+    } else if (hasBids === false) {
+      queryStr += ' AND al.current_bid_copper IS NULL';
+    }
+
+    // Count total results (for pagination)
+    const countQuery = queryStr.replace(
+      /SELECT al\.\*, i\.name AS item_name[\s\S]*?FROM/,
+      'SELECT COUNT(*) AS total FROM'
+    );
+    const countResult = await dbConn.queryOne(countQuery, queryParams);
+    const totalCount = countResult ? parseInt(countResult.total, 10) : 0;
+
+    // Add sorting
+    switch (sort) {
+      case SORT_OPTIONS.ENDING_SOON:
+        queryStr += ' ORDER BY al.expires_at ASC';
+        break;
+      case SORT_OPTIONS.NEWLY_LISTED:
+        queryStr += ' ORDER BY al.created_at DESC';
+        break;
+      case SORT_OPTIONS.PRICE_LOW:
+        queryStr += ' ORDER BY COALESCE(al.current_bid_copper, al.starting_bid_copper) ASC';
+        break;
+      case SORT_OPTIONS.PRICE_HIGH:
+        queryStr += ' ORDER BY COALESCE(al.current_bid_copper, al.starting_bid_copper) DESC';
+        break;
+      case SORT_OPTIONS.BUYOUT_LOW:
+        queryStr += ' ORDER BY al.buyout_price_copper ASC';
+        break;
+      case SORT_OPTIONS.BUYOUT_HIGH:
+        queryStr += ' ORDER BY al.buyout_price_copper DESC';
+        break;
+      case SORT_OPTIONS.NAME_ASC:
+        queryStr += ' ORDER BY i.name ASC';
+        break;
+      case SORT_OPTIONS.NAME_DESC:
+        queryStr += ' ORDER BY i.name DESC';
+        break;
+      default:
+        queryStr += ' ORDER BY al.expires_at ASC';
+    }
+
+    // Add pagination
+    queryStr += ' LIMIT ? OFFSET ?';
+    queryParams.push(effectiveLimit, effectiveOffset);
+
+    const listings = await dbConn.query(queryStr, queryParams);
+
+    // Format results
+    const formattedListings = listings.map(listing => ({
+      id: listing.id,
+      sellerId: listing.seller_id,
+      sellerName: listing.seller_name,
+      itemId: listing.item_id,
+      itemName: listing.item_name,
+      itemType: listing.item_type,
+      itemDescription: listing.item_description,
+      quantity: listing.quantity,
+      startingBidCopper: listing.starting_bid_copper,
+      startingBidFormatted: currencyService.formatCurrency(listing.starting_bid_copper).formatted,
+      currentBidCopper: listing.current_bid_copper,
+      currentBidFormatted: listing.current_bid_copper
+        ? currencyService.formatCurrency(listing.current_bid_copper).formatted
+        : null,
+      buyoutPriceCopper: listing.buyout_price_copper,
+      buyoutPriceFormatted: listing.buyout_price_copper
+        ? currencyService.formatCurrency(listing.buyout_price_copper).formatted
+        : null,
+      currentBidderId: listing.current_bidder_id,
+      currentBidderName: listing.bidder_name,
+      status: listing.status,
+      expiresAt: listing.expires_at,
+      createdAt: listing.created_at
+    }));
+
+    return {
+      success: true,
+      listings: formattedListings,
+      pagination: {
+        total: totalCount,
+        limit: effectiveLimit,
+        offset: effectiveOffset,
+        hasMore: effectiveOffset + formattedListings.length < totalCount
+      },
+      filters: {
+        query: query || null,
+        itemType: itemType || null,
+        itemId: itemId || null,
+        sellerId: sellerId || null,
+        minPrice: minPrice !== undefined ? minPrice : null,
+        maxPrice: maxPrice !== undefined ? maxPrice : null,
+        minBuyout: minBuyout !== undefined ? minBuyout : null,
+        maxBuyout: maxBuyout !== undefined ? maxBuyout : null,
+        hasBuyout: hasBuyout !== undefined ? hasBuyout : null,
+        hasBids: hasBids !== undefined ? hasBids : null
+      },
+      sort
+    };
+  } catch (error) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+      error: error.message || 'Database error while searching listings'
+    };
+  }
+}
+
+/**
+ * Get all unique item types currently listed in active auctions
+ * @param {Object} [options] - Options
+ * @param {Object} [options.dbConnection] - Database connection for dependency injection
+ * @returns {Promise<Object>} List of item types with counts
+ */
+async function getActiveItemTypes(options = {}) {
+  const dbConn = options.dbConnection || db;
+
+  try {
+    const results = await dbConn.query(
+      `SELECT i.type AS item_type, COUNT(*) AS count
+       FROM auction_listings al
+       JOIN items i ON al.item_id = i.id
+       WHERE al.status = ?
+       GROUP BY i.type
+       ORDER BY count DESC`,
+      [AUCTION_STATUS.ACTIVE]
+    );
+
+    return {
+      success: true,
+      itemTypes: results.map(r => ({
+        type: r.item_type,
+        count: parseInt(r.count, 10)
+      }))
+    };
+  } catch (error) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+      error: error.message || 'Database error while fetching item types'
+    };
+  }
+}
+
 module.exports = {
   // Constants
   AUCTION_RESULT_CODES,
   AUCTION_STATUS,
   DEFAULT_CONFIG,
+  SORT_OPTIONS,
+  DEFAULT_SEARCH_CONFIG,
 
   // Configuration
   configure,
@@ -642,5 +975,9 @@ module.exports = {
   getListing,
   getListingsBySeller,
   getActiveListingCount,
-  cancelListing
+  cancelListing,
+
+  // Search and browse
+  searchListings,
+  getActiveItemTypes
 };

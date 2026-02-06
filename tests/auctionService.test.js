@@ -8,6 +8,8 @@ const {
   AUCTION_RESULT_CODES,
   AUCTION_STATUS,
   DEFAULT_CONFIG,
+  SORT_OPTIONS,
+  DEFAULT_SEARCH_CONFIG,
   configure,
   getConfig,
   resetConfig,
@@ -19,7 +21,9 @@ const {
   getListing,
   getListingsBySeller,
   getActiveListingCount,
-  cancelListing
+  cancelListing,
+  searchListings,
+  getActiveItemTypes
 } = auctionService;
 
 // Test counters
@@ -1015,6 +1019,594 @@ testAsync('cancelListing rejects listing with bids', async () => {
   assertFalse(result.success);
   assertEqual(result.errorCode, AUCTION_RESULT_CODES.INVALID_AMOUNT);
   assertTrue(result.error.includes('bids'));
+});
+
+// ==========================================
+// Search Configuration Constants Tests
+// ==========================================
+console.log('\nSearch Constants Tests:');
+
+test('SORT_OPTIONS has expected values', () => {
+  assertEqual(SORT_OPTIONS.ENDING_SOON, 'ending_soon');
+  assertEqual(SORT_OPTIONS.NEWLY_LISTED, 'newly_listed');
+  assertEqual(SORT_OPTIONS.PRICE_LOW, 'price_low');
+  assertEqual(SORT_OPTIONS.PRICE_HIGH, 'price_high');
+  assertEqual(SORT_OPTIONS.BUYOUT_LOW, 'buyout_low');
+  assertEqual(SORT_OPTIONS.BUYOUT_HIGH, 'buyout_high');
+  assertEqual(SORT_OPTIONS.NAME_ASC, 'name_asc');
+  assertEqual(SORT_OPTIONS.NAME_DESC, 'name_desc');
+});
+
+test('DEFAULT_SEARCH_CONFIG has expected values', () => {
+  assertEqual(DEFAULT_SEARCH_CONFIG.defaultLimit, 25);
+  assertEqual(DEFAULT_SEARCH_CONFIG.maxLimit, 100);
+  assertEqual(DEFAULT_SEARCH_CONFIG.defaultSort, 'ending_soon');
+});
+
+// ==========================================
+// Create search mock database
+// ==========================================
+function createSearchMockDb(options = {}) {
+  const characters = options.characters || [];
+  const items = options.items || [];
+  const listings = options.listings || [];
+
+  // Helper to apply filters to listings
+  function applyFilters(filteredListings, sql, params) {
+    let paramIdx = 1;
+
+    // Name filter (LIKE query)
+    if (sql.includes('i.name LIKE')) {
+      const searchTerm = params[paramIdx].replace(/%/g, '').toLowerCase();
+      filteredListings = filteredListings.filter(l => {
+        const item = items.find(i => i.id === l.item_id);
+        return item && item.name.toLowerCase().includes(searchTerm);
+      });
+      paramIdx++;
+    }
+
+    // Item type filter
+    if (sql.includes('i.type =')) {
+      filteredListings = filteredListings.filter(l => {
+        const item = items.find(i => i.id === l.item_id);
+        return item && item.type === params[paramIdx];
+      });
+      paramIdx++;
+    }
+
+    // Item ID filter - use AND to avoid matching JOIN clause
+    if (sql.includes('AND al.item_id =')) {
+      filteredListings = filteredListings.filter(l => l.item_id === params[paramIdx]);
+      paramIdx++;
+    }
+
+    // Seller ID filter (for search, not getListingsBySeller)
+    if (sql.includes('AND al.seller_id =')) {
+      filteredListings = filteredListings.filter(l => l.seller_id === params[paramIdx]);
+      paramIdx++;
+    }
+
+    // Min price filter
+    if (sql.includes('COALESCE(al.current_bid_copper, al.starting_bid_copper) >=')) {
+      filteredListings = filteredListings.filter(l => {
+        const price = l.current_bid_copper !== null && l.current_bid_copper !== undefined
+          ? l.current_bid_copper
+          : l.starting_bid_copper;
+        return price >= params[paramIdx];
+      });
+      paramIdx++;
+    }
+
+    // Max price filter
+    if (sql.includes('COALESCE(al.current_bid_copper, al.starting_bid_copper) <=')) {
+      filteredListings = filteredListings.filter(l => {
+        const price = l.current_bid_copper !== null && l.current_bid_copper !== undefined
+          ? l.current_bid_copper
+          : l.starting_bid_copper;
+        return price <= params[paramIdx];
+      });
+      paramIdx++;
+    }
+
+    // Min buyout filter
+    if (sql.includes('al.buyout_price_copper >=')) {
+      filteredListings = filteredListings.filter(l =>
+        l.buyout_price_copper !== null && l.buyout_price_copper !== undefined && l.buyout_price_copper >= params[paramIdx]
+      );
+      paramIdx++;
+    }
+
+    // Max buyout filter
+    if (sql.includes('al.buyout_price_copper <=')) {
+      filteredListings = filteredListings.filter(l =>
+        l.buyout_price_copper !== null && l.buyout_price_copper !== undefined && l.buyout_price_copper <= params[paramIdx]
+      );
+      paramIdx++;
+    }
+
+    // Has buyout filter (IS NOT NULL comes before IS NULL check)
+    if (sql.includes('al.buyout_price_copper IS NOT NULL')) {
+      filteredListings = filteredListings.filter(l => l.buyout_price_copper !== null && l.buyout_price_copper !== undefined);
+    } else if (sql.includes('al.buyout_price_copper IS NULL')) {
+      filteredListings = filteredListings.filter(l => l.buyout_price_copper === null || l.buyout_price_copper === undefined);
+    }
+
+    // Has bids filter (IS NOT NULL comes before IS NULL check)
+    if (sql.includes('al.current_bid_copper IS NOT NULL')) {
+      filteredListings = filteredListings.filter(l => l.current_bid_copper !== null && l.current_bid_copper !== undefined);
+    } else if (sql.includes('al.current_bid_copper IS NULL')) {
+      filteredListings = filteredListings.filter(l => l.current_bid_copper === null || l.current_bid_copper === undefined);
+    }
+
+    return filteredListings;
+  }
+
+  return {
+    queryOne: async (sql, params) => {
+      // Handle count query for pagination
+      if (sql.includes('COUNT(*)') && sql.includes('auction_listings')) {
+        // Apply filters to count
+        let filteredListings = listings.filter(l => l.status === params[0]);
+        filteredListings = applyFilters(filteredListings, sql, params);
+        return { total: filteredListings.length };
+      }
+      return null;
+    },
+    query: async (sql, params) => {
+      // Handle search query - detect by SELECT al.* pattern with JOINs
+      if (sql.includes('SELECT al.*') && sql.includes('JOIN items') && sql.includes('WHERE al.status')) {
+        // Get active listings with basic filtering
+        let filteredListings = listings.filter(l => l.status === params[0]);
+        filteredListings = applyFilters(filteredListings, sql, params);
+
+        // Apply sorting
+        if (sql.includes('ORDER BY al.expires_at ASC')) {
+          filteredListings.sort((a, b) => new Date(a.expires_at) - new Date(b.expires_at));
+        } else if (sql.includes('ORDER BY al.created_at DESC')) {
+          filteredListings.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        } else if (sql.includes('ORDER BY COALESCE(al.current_bid_copper, al.starting_bid_copper) ASC')) {
+          filteredListings.sort((a, b) => {
+            const priceA = (a.current_bid_copper !== null && a.current_bid_copper !== undefined) ? a.current_bid_copper : a.starting_bid_copper;
+            const priceB = (b.current_bid_copper !== null && b.current_bid_copper !== undefined) ? b.current_bid_copper : b.starting_bid_copper;
+            return priceA - priceB;
+          });
+        } else if (sql.includes('ORDER BY COALESCE(al.current_bid_copper, al.starting_bid_copper) DESC')) {
+          filteredListings.sort((a, b) => {
+            const priceA = (a.current_bid_copper !== null && a.current_bid_copper !== undefined) ? a.current_bid_copper : a.starting_bid_copper;
+            const priceB = (b.current_bid_copper !== null && b.current_bid_copper !== undefined) ? b.current_bid_copper : b.starting_bid_copper;
+            return priceB - priceA;
+          });
+        } else if (sql.includes('ORDER BY i.name ASC')) {
+          filteredListings.sort((a, b) => {
+            const itemA = items.find(i => i.id === a.item_id);
+            const itemB = items.find(i => i.id === b.item_id);
+            return (itemA?.name || '').localeCompare(itemB?.name || '');
+          });
+        } else if (sql.includes('ORDER BY i.name DESC')) {
+          filteredListings.sort((a, b) => {
+            const itemA = items.find(i => i.id === a.item_id);
+            const itemB = items.find(i => i.id === b.item_id);
+            return (itemB?.name || '').localeCompare(itemA?.name || '');
+          });
+        }
+
+        // Apply pagination - limit and offset are the last two params
+        const limit = params[params.length - 2];
+        const offset = params[params.length - 1];
+        filteredListings = filteredListings.slice(offset, offset + limit);
+
+        // Format results
+        return filteredListings.map(l => {
+          const item = items.find(i => i.id === l.item_id);
+          const seller = characters.find(c => c.id === l.seller_id);
+          const bidder = l.current_bidder_id ? characters.find(c => c.id === l.current_bidder_id) : null;
+          return {
+            ...l,
+            item_name: item?.name,
+            item_type: item?.type,
+            item_description: item?.description,
+            seller_name: seller?.name,
+            bidder_name: bidder?.name
+          };
+        });
+      }
+
+      // Handle item types query
+      if (sql.includes('GROUP BY i.type')) {
+        const activeListings = listings.filter(l => l.status === params[0]);
+        const typeCounts = {};
+        activeListings.forEach(l => {
+          const item = items.find(i => i.id === l.item_id);
+          if (item) {
+            typeCounts[item.type] = (typeCounts[item.type] || 0) + 1;
+          }
+        });
+        return Object.entries(typeCounts)
+          .map(([type, count]) => ({ item_type: type, count }))
+          .sort((a, b) => b.count - a.count);
+      }
+
+      return [];
+    }
+  };
+}
+
+// ==========================================
+// searchListings Tests
+// ==========================================
+console.log('\nsearchListings Tests:');
+
+testAsync('searchListings returns all active listings by default', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }, { id: 2, name: 'Seller2' }],
+    items: [
+      { id: 10, name: 'Iron Sword', type: 'weapon', description: 'A basic sword' },
+      { id: 11, name: 'Steel Shield', type: 'armor', description: 'A sturdy shield' }
+    ],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 2, item_id: 11, quantity: 1, starting_bid_copper: 200, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() },
+      { id: 3, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 150, status: 'sold', expires_at: new Date(), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({}, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 2);
+  assertNotNull(result.pagination);
+  assertEqual(result.pagination.total, 2);
+});
+
+testAsync('searchListings filters by item name query', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [
+      { id: 10, name: 'Iron Sword', type: 'weapon' },
+      { id: 11, name: 'Steel Shield', type: 'armor' }
+    ],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 1, item_id: 11, quantity: 1, starting_bid_copper: 200, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ query: 'sword' }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 1);
+  assertEqual(result.listings[0].itemName, 'Iron Sword');
+  assertEqual(result.filters.query, 'sword');
+});
+
+testAsync('searchListings filters by item type', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [
+      { id: 10, name: 'Iron Sword', type: 'weapon' },
+      { id: 11, name: 'Steel Shield', type: 'armor' },
+      { id: 12, name: 'Health Potion', type: 'potion' }
+    ],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 1, item_id: 11, quantity: 1, starting_bid_copper: 200, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() },
+      { id: 3, seller_id: 1, item_id: 12, quantity: 5, starting_bid_copper: 50, status: 'active', expires_at: new Date(Date.now() + 1800000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ itemType: 'weapon' }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 1);
+  assertEqual(result.listings[0].itemType, 'weapon');
+  assertEqual(result.filters.itemType, 'weapon');
+});
+
+testAsync('searchListings filters by price range', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 500, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() },
+      { id: 3, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 1000, status: 'active', expires_at: new Date(Date.now() + 1800000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ minPrice: 200, maxPrice: 800 }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 1);
+  assertEqual(result.listings[0].startingBidCopper, 500);
+});
+
+testAsync('searchListings filters by hasBuyout true', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, buyout_price_copper: 500, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 200, buyout_price_copper: null, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ hasBuyout: true }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 1);
+  assertEqual(result.listings[0].buyoutPriceCopper, 500);
+});
+
+testAsync('searchListings filters by hasBids true', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }, { id: 2, name: 'Bidder1' }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, current_bid_copper: 150, current_bidder_id: 2, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 200, current_bid_copper: null, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ hasBids: true }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 1);
+  assertEqual(result.listings[0].currentBidCopper, 150);
+});
+
+testAsync('searchListings sorts by price low to high', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 500, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() },
+      { id: 3, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 300, status: 'active', expires_at: new Date(Date.now() + 1800000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ sort: 'price_low' }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 3);
+  assertEqual(result.listings[0].startingBidCopper, 100);
+  assertEqual(result.listings[1].startingBidCopper, 300);
+  assertEqual(result.listings[2].startingBidCopper, 500);
+  assertEqual(result.sort, 'price_low');
+});
+
+testAsync('searchListings respects limit parameter', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 200, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() },
+      { id: 3, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 300, status: 'active', expires_at: new Date(Date.now() + 1800000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ limit: 2 }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 2);
+  assertEqual(result.pagination.limit, 2);
+  assertEqual(result.pagination.total, 3);
+  assertTrue(result.pagination.hasMore);
+});
+
+testAsync('searchListings respects offset parameter', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(Date.now() + 1000000), created_at: new Date() },
+      { id: 2, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 200, status: 'active', expires_at: new Date(Date.now() + 2000000), created_at: new Date() },
+      { id: 3, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 300, status: 'active', expires_at: new Date(Date.now() + 3000000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ limit: 10, offset: 1 }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 2);
+  assertEqual(result.pagination.offset, 1);
+});
+
+testAsync('searchListings caps limit at max', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ limit: 500 }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.pagination.limit, 100); // Max limit
+});
+
+testAsync('searchListings rejects invalid price parameter', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({});
+
+  const result = await searchListings({ minPrice: -100 }, { dbConnection: mockDb });
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.INVALID_AMOUNT);
+});
+
+testAsync('searchListings filters by seller ID', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }, { id: 2, name: 'Seller2' }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 2, item_id: 10, quantity: 1, starting_bid_copper: 200, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ sellerId: 1 }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 1);
+  assertEqual(result.listings[0].sellerId, 1);
+});
+
+testAsync('searchListings filters by item ID', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [
+      { id: 10, name: 'Sword', type: 'weapon' },
+      { id: 11, name: 'Shield', type: 'armor' }
+    ],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 1, item_id: 11, quantity: 1, starting_bid_copper: 200, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({ itemId: 10 }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.listings.length, 1);
+  assertEqual(result.listings[0].itemId, 10);
+});
+
+testAsync('searchListings returns formatted currency values', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 10000, buyout_price_copper: 50000, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({}, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertNotNull(result.listings[0].startingBidFormatted);
+  assertNotNull(result.listings[0].buyoutPriceFormatted);
+});
+
+testAsync('searchListings returns pagination info', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, status: 'active', expires_at: new Date(), created_at: new Date() }
+    ]
+  });
+
+  const result = await searchListings({}, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertNotNull(result.pagination);
+  assertEqual(typeof result.pagination.total, 'number');
+  assertEqual(typeof result.pagination.limit, 'number');
+  assertEqual(typeof result.pagination.offset, 'number');
+  assertEqual(typeof result.pagination.hasMore, 'boolean');
+});
+
+testAsync('searchListings returns filters in response', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [],
+    items: [],
+    listings: []
+  });
+
+  const result = await searchListings({ query: 'test', itemType: 'weapon' }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertNotNull(result.filters);
+  assertEqual(result.filters.query, 'test');
+  assertEqual(result.filters.itemType, 'weapon');
+});
+
+// ==========================================
+// getActiveItemTypes Tests
+// ==========================================
+console.log('\ngetActiveItemTypes Tests:');
+
+testAsync('getActiveItemTypes returns item types with counts', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [
+      { id: 10, name: 'Sword', type: 'weapon' },
+      { id: 11, name: 'Axe', type: 'weapon' },
+      { id: 12, name: 'Shield', type: 'armor' },
+      { id: 13, name: 'Potion', type: 'consumable' }
+    ],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, status: 'active' },
+      { id: 2, seller_id: 1, item_id: 11, status: 'active' },
+      { id: 3, seller_id: 1, item_id: 12, status: 'active' },
+      { id: 4, seller_id: 1, item_id: 10, status: 'sold' }
+    ]
+  });
+
+  const result = await getActiveItemTypes({ dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertNotNull(result.itemTypes);
+  assertEqual(result.itemTypes.length, 2);
+  // weapon should have 2 active listings
+  const weaponType = result.itemTypes.find(t => t.type === 'weapon');
+  assertNotNull(weaponType);
+  assertEqual(weaponType.count, 2);
+});
+
+testAsync('getActiveItemTypes returns empty array when no active listings', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [],
+    items: [],
+    listings: []
+  });
+
+  const result = await getActiveItemTypes({ dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertNotNull(result.itemTypes);
+  assertEqual(result.itemTypes.length, 0);
+});
+
+testAsync('getActiveItemTypes only counts active listings', async () => {
+  beforeEach();
+  const mockDb = createSearchMockDb({
+    characters: [{ id: 1, name: 'Seller1' }],
+    items: [
+      { id: 10, name: 'Sword', type: 'weapon' }
+    ],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, status: 'sold' },
+      { id: 2, seller_id: 1, item_id: 10, status: 'expired' },
+      { id: 3, seller_id: 1, item_id: 10, status: 'cancelled' }
+    ]
+  });
+
+  const result = await getActiveItemTypes({ dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.itemTypes.length, 0);
 });
 
 // ==========================================
