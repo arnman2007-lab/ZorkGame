@@ -17,13 +17,17 @@ const {
   validateCharacterId,
   calculateListingFee,
   calculateExpiration,
+  calculateMinimumBid,
   createListing,
   getListing,
   getListingsBySeller,
   getActiveListingCount,
   cancelListing,
   searchListings,
-  getActiveItemTypes
+  getActiveItemTypes,
+  placeBid,
+  buyout,
+  getListingsByBidder
 } = auctionService;
 
 // Test counters
@@ -1607,6 +1611,875 @@ testAsync('getActiveItemTypes only counts active listings', async () => {
 
   assertTrue(result.success);
   assertEqual(result.itemTypes.length, 0);
+});
+
+// ==========================================
+// Bidding Configuration Tests
+// ==========================================
+console.log('\nBidding Configuration Tests:');
+
+test('DEFAULT_CONFIG has bidding configuration values', () => {
+  assertEqual(DEFAULT_CONFIG.minBidIncrement, 1);
+  assertEqual(DEFAULT_CONFIG.minBidIncrementPercent, 5);
+});
+
+test('AUCTION_RESULT_CODES has bidding result codes', () => {
+  assertEqual(AUCTION_RESULT_CODES.BID_TOO_LOW, 'bid_too_low');
+  assertEqual(AUCTION_RESULT_CODES.ALREADY_HIGHEST_BIDDER, 'already_highest_bidder');
+  assertEqual(AUCTION_RESULT_CODES.OWN_AUCTION, 'own_auction');
+  assertEqual(AUCTION_RESULT_CODES.AUCTION_EXPIRED, 'auction_expired');
+  assertEqual(AUCTION_RESULT_CODES.AUCTION_NOT_ACTIVE, 'auction_not_active');
+  assertEqual(AUCTION_RESULT_CODES.INSUFFICIENT_FUNDS, 'insufficient_funds');
+  assertEqual(AUCTION_RESULT_CODES.NO_BUYOUT, 'no_buyout');
+});
+
+// ==========================================
+// calculateMinimumBid Tests
+// ==========================================
+console.log('\ncalculateMinimumBid Tests:');
+
+test('calculateMinimumBid returns starting bid when no bids', () => {
+  beforeEach();
+  const listing = { starting_bid_copper: 100, current_bid_copper: null };
+  const minBid = calculateMinimumBid(listing);
+  assertEqual(minBid, 100);
+});
+
+test('calculateMinimumBid returns starting bid when current_bid_copper is undefined', () => {
+  beforeEach();
+  const listing = { starting_bid_copper: 100 };
+  const minBid = calculateMinimumBid(listing);
+  assertEqual(minBid, 100);
+});
+
+test('calculateMinimumBid applies percentage increment', () => {
+  beforeEach();
+  configure({ minBidIncrement: 1, minBidIncrementPercent: 5 });
+  const listing = { starting_bid_copper: 100, current_bid_copper: 100 };
+  const minBid = calculateMinimumBid(listing);
+  // 5% of 100 = 5, so minimum bid is 100 + 5 = 105
+  assertEqual(minBid, 105);
+});
+
+test('calculateMinimumBid uses flat minimum when higher than percentage', () => {
+  beforeEach();
+  configure({ minBidIncrement: 10, minBidIncrementPercent: 5 });
+  const listing = { starting_bid_copper: 50, current_bid_copper: 50 };
+  const minBid = calculateMinimumBid(listing);
+  // 5% of 50 = 2.5 floored to 2, but minBidIncrement is 10, so 50 + 10 = 60
+  assertEqual(minBid, 60);
+});
+
+test('calculateMinimumBid floors percentage increment', () => {
+  beforeEach();
+  configure({ minBidIncrement: 1, minBidIncrementPercent: 5 });
+  const listing = { starting_bid_copper: 100, current_bid_copper: 123 };
+  const minBid = calculateMinimumBid(listing);
+  // 5% of 123 = 6.15 floored to 6, so minimum bid is 123 + 6 = 129
+  assertEqual(minBid, 129);
+});
+
+// ==========================================
+// Create bidding mock database
+// ==========================================
+function createBiddingMockDb(options = {}) {
+  const characters = options.characters || [];
+  const items = options.items || [];
+  const listings = options.listings || [];
+
+  return {
+    queryOne: async (sql, params) => {
+      // Handle listing fetch with joins
+      if (sql.includes('FROM auction_listings') && sql.includes('WHERE al.id')) {
+        const listing = listings.find(l => l.id === params[0]);
+        if (!listing) return null;
+        const item = items.find(i => i.id === listing.item_id);
+        const seller = characters.find(c => c.id === listing.seller_id);
+        const bidder = listing.current_bidder_id
+          ? characters.find(c => c.id === listing.current_bidder_id)
+          : null;
+        return {
+          ...listing,
+          item_name: item?.name,
+          item_type: item?.type,
+          seller_name: seller?.name,
+          seller_user_id: seller?.user_id,
+          bidder_name: bidder?.name
+        };
+      }
+      // Handle character fetch
+      if (sql.includes('FROM characters') && sql.includes('WHERE id')) {
+        return characters.find(c => c.id === params[0]) || null;
+      }
+      return null;
+    },
+    query: async (sql, params) => {
+      // Handle bid update
+      if (sql.includes('UPDATE auction_listings') && sql.includes('current_bid_copper')) {
+        const listing = listings.find(l => l.id === params[params.length - 1]);
+        if (listing) {
+          listing.current_bid_copper = params[0];
+          listing.current_bidder_id = params[1];
+          if (params.length === 4) {
+            listing.status = params[2];
+          }
+        }
+        return;
+      }
+      // Handle getListingsByBidder query
+      if (sql.includes('FROM auction_listings') && sql.includes('WHERE al.current_bidder_id')) {
+        const bidderId = params[0];
+        let filteredListings = listings.filter(l => l.current_bidder_id === bidderId);
+        if (params.length > 1) {
+          filteredListings = filteredListings.filter(l => l.status === params[1]);
+        }
+        return filteredListings.map(l => {
+          const item = items.find(i => i.id === l.item_id);
+          const seller = characters.find(c => c.id === l.seller_id);
+          return {
+            ...l,
+            item_name: item?.name,
+            item_type: item?.type,
+            seller_name: seller?.name
+          };
+        });
+      }
+      return [];
+    }
+  };
+}
+
+// ==========================================
+// placeBid Tests
+// ==========================================
+console.log('\nplaceBid Tests:');
+
+testAsync('placeBid rejects invalid bidder ID', async () => {
+  beforeEach();
+  const result = await placeBid({
+    listingId: 1,
+    bidderId: 'invalid',
+    bidAmountCopper: 100
+  });
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.INVALID_CHARACTER);
+});
+
+testAsync('placeBid rejects invalid bid amount', async () => {
+  beforeEach();
+  const result = await placeBid({
+    listingId: 1,
+    bidderId: 1,
+    bidAmountCopper: 'invalid'
+  });
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.INVALID_AMOUNT);
+});
+
+testAsync('placeBid rejects zero bid amount', async () => {
+  beforeEach();
+  const result = await placeBid({
+    listingId: 1,
+    bidderId: 1,
+    bidAmountCopper: 0
+  });
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.INVALID_AMOUNT);
+});
+
+testAsync('placeBid rejects non-existent listing', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({ listings: [] });
+
+  const result = await placeBid(
+    { listingId: 999, bidderId: 1, bidAmountCopper: 100 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.AUCTION_NOT_FOUND);
+});
+
+testAsync('placeBid rejects bid on non-active listing', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Bidder', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      status: 'sold',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await placeBid(
+    { listingId: 1, bidderId: 2, bidAmountCopper: 150 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.AUCTION_NOT_ACTIVE);
+});
+
+testAsync('placeBid rejects bid on expired listing', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Bidder', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      status: 'active',
+      expires_at: new Date(Date.now() - 3600000) // Expired 1 hour ago
+    }]
+  });
+
+  const result = await placeBid(
+    { listingId: 1, bidderId: 2, bidAmountCopper: 150 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.AUCTION_EXPIRED);
+});
+
+testAsync('placeBid rejects seller bidding on own auction', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [{ id: 1, name: 'Seller', user_id: 100 }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      status: 'active',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await placeBid(
+    { listingId: 1, bidderId: 1, bidAmountCopper: 150 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.OWN_AUCTION);
+});
+
+testAsync('placeBid rejects non-existent bidder character', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [{ id: 1, name: 'Seller', user_id: 100 }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      status: 'active',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await placeBid(
+    { listingId: 1, bidderId: 999, bidAmountCopper: 150 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.INVALID_CHARACTER);
+});
+
+testAsync('placeBid rejects unauthorized user', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Bidder', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      status: 'active',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await placeBid(
+    { listingId: 1, bidderId: 2, bidAmountCopper: 150 },
+    { dbConnection: mockDb, userId: 999 }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.NOT_AUTHORIZED);
+});
+
+testAsync('placeBid rejects if already highest bidder', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Bidder', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      current_bid_copper: 150,
+      current_bidder_id: 2,
+      status: 'active',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await placeBid(
+    { listingId: 1, bidderId: 2, bidAmountCopper: 200 },
+    { dbConnection: mockDb, userId: 200 }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.ALREADY_HIGHEST_BIDDER);
+});
+
+testAsync('placeBid rejects bid below minimum (no current bids)', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Bidder', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      current_bid_copper: null,
+      status: 'active',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await placeBid(
+    { listingId: 1, bidderId: 2, bidAmountCopper: 50 },
+    { dbConnection: mockDb, userId: 200 }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.BID_TOO_LOW);
+  assertEqual(result.minimumBid, 100);
+});
+
+testAsync('placeBid rejects bid below minimum increment', async () => {
+  beforeEach();
+  configure({ minBidIncrement: 1, minBidIncrementPercent: 5 });
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Bidder', user_id: 200 },
+      { id: 3, name: 'OtherBidder', user_id: 300 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      current_bid_copper: 100,
+      current_bidder_id: 3,
+      status: 'active',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await placeBid(
+    { listingId: 1, bidderId: 2, bidAmountCopper: 101 },
+    { dbConnection: mockDb, userId: 200 }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.BID_TOO_LOW);
+  assertEqual(result.minimumBid, 105); // 100 + 5%
+});
+
+testAsync('placeBid succeeds with valid first bid', async () => {
+  beforeEach();
+  const listings = [{
+    id: 1,
+    seller_id: 1,
+    item_id: 10,
+    quantity: 1,
+    starting_bid_copper: 100,
+    current_bid_copper: null,
+    current_bidder_id: null,
+    status: 'active',
+    expires_at: new Date(Date.now() + 3600000)
+  }];
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Bidder', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings
+  });
+
+  const result = await placeBid(
+    { listingId: 1, bidderId: 2, bidAmountCopper: 100 },
+    { dbConnection: mockDb, userId: 200 }
+  );
+
+  assertTrue(result.success);
+  assertEqual(result.listingId, 1);
+  assertEqual(result.bidderId, 2);
+  assertEqual(result.bidderName, 'Bidder');
+  assertEqual(result.bidAmountCopper, 100);
+  assertNotNull(result.bidAmountFormatted);
+  assertEqual(result.itemName, 'Sword');
+  assertNull(result.previousBidderId);
+  assertNull(result.previousBidAmount);
+  // Verify listing was updated
+  assertEqual(listings[0].current_bid_copper, 100);
+  assertEqual(listings[0].current_bidder_id, 2);
+});
+
+testAsync('placeBid succeeds and outbids previous bidder', async () => {
+  beforeEach();
+  configure({ minBidIncrement: 1, minBidIncrementPercent: 5 });
+  const listings = [{
+    id: 1,
+    seller_id: 1,
+    item_id: 10,
+    quantity: 1,
+    starting_bid_copper: 100,
+    current_bid_copper: 100,
+    current_bidder_id: 3,
+    status: 'active',
+    expires_at: new Date(Date.now() + 3600000)
+  }];
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'NewBidder', user_id: 200 },
+      { id: 3, name: 'OldBidder', user_id: 300 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings
+  });
+
+  const result = await placeBid(
+    { listingId: 1, bidderId: 2, bidAmountCopper: 110 },
+    { dbConnection: mockDb, userId: 200 }
+  );
+
+  assertTrue(result.success);
+  assertEqual(result.bidAmountCopper, 110);
+  assertEqual(result.previousBidderId, 3);
+  assertEqual(result.previousBidAmount, 100);
+  // Verify listing was updated
+  assertEqual(listings[0].current_bid_copper, 110);
+  assertEqual(listings[0].current_bidder_id, 2);
+});
+
+// ==========================================
+// buyout Tests
+// ==========================================
+console.log('\nbuyout Tests:');
+
+testAsync('buyout rejects invalid buyer ID', async () => {
+  beforeEach();
+  const result = await buyout({ listingId: 1, buyerId: 'invalid' });
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.INVALID_CHARACTER);
+});
+
+testAsync('buyout rejects non-existent listing', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({ listings: [] });
+
+  const result = await buyout(
+    { listingId: 999, buyerId: 1 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.AUCTION_NOT_FOUND);
+});
+
+testAsync('buyout rejects non-active listing', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Buyer', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      buyout_price_copper: 500,
+      status: 'sold',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await buyout(
+    { listingId: 1, buyerId: 2 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.AUCTION_NOT_ACTIVE);
+});
+
+testAsync('buyout rejects expired listing', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Buyer', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      buyout_price_copper: 500,
+      status: 'active',
+      expires_at: new Date(Date.now() - 3600000)
+    }]
+  });
+
+  const result = await buyout(
+    { listingId: 1, buyerId: 2 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.AUCTION_EXPIRED);
+});
+
+testAsync('buyout rejects listing without buyout option', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Buyer', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      buyout_price_copper: null,
+      status: 'active',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await buyout(
+    { listingId: 1, buyerId: 2 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.NO_BUYOUT);
+});
+
+testAsync('buyout rejects seller buying own auction', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [{ id: 1, name: 'Seller', user_id: 100 }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      buyout_price_copper: 500,
+      status: 'active',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await buyout(
+    { listingId: 1, buyerId: 1 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.OWN_AUCTION);
+});
+
+testAsync('buyout rejects non-existent buyer character', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [{ id: 1, name: 'Seller', user_id: 100 }],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      buyout_price_copper: 500,
+      status: 'active',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await buyout(
+    { listingId: 1, buyerId: 999 },
+    { dbConnection: mockDb }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.INVALID_CHARACTER);
+});
+
+testAsync('buyout rejects unauthorized user', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Buyer', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      buyout_price_copper: 500,
+      status: 'active',
+      expires_at: new Date(Date.now() + 3600000)
+    }]
+  });
+
+  const result = await buyout(
+    { listingId: 1, buyerId: 2 },
+    { dbConnection: mockDb, userId: 999 }
+  );
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.NOT_AUTHORIZED);
+});
+
+testAsync('buyout succeeds and marks listing as sold', async () => {
+  beforeEach();
+  const listings = [{
+    id: 1,
+    seller_id: 1,
+    item_id: 10,
+    quantity: 1,
+    starting_bid_copper: 100,
+    buyout_price_copper: 500,
+    current_bid_copper: null,
+    current_bidder_id: null,
+    status: 'active',
+    expires_at: new Date(Date.now() + 3600000)
+  }];
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Buyer', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings
+  });
+
+  const result = await buyout(
+    { listingId: 1, buyerId: 2 },
+    { dbConnection: mockDb, userId: 200 }
+  );
+
+  assertTrue(result.success);
+  assertEqual(result.listingId, 1);
+  assertEqual(result.buyerId, 2);
+  assertEqual(result.buyerName, 'Buyer');
+  assertEqual(result.buyoutPriceCopper, 500);
+  assertEqual(result.itemName, 'Sword');
+  assertEqual(result.status, AUCTION_STATUS.SOLD);
+  assertNull(result.previousBidderId);
+  // Verify listing was updated
+  assertEqual(listings[0].current_bid_copper, 500);
+  assertEqual(listings[0].current_bidder_id, 2);
+  assertEqual(listings[0].status, 'sold');
+});
+
+testAsync('buyout succeeds and outbids previous bidder', async () => {
+  beforeEach();
+  const listings = [{
+    id: 1,
+    seller_id: 1,
+    item_id: 10,
+    quantity: 1,
+    starting_bid_copper: 100,
+    buyout_price_copper: 500,
+    current_bid_copper: 200,
+    current_bidder_id: 3,
+    status: 'active',
+    expires_at: new Date(Date.now() + 3600000)
+  }];
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Buyer', user_id: 200 },
+      { id: 3, name: 'OutbidBidder', user_id: 300 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings
+  });
+
+  const result = await buyout(
+    { listingId: 1, buyerId: 2 },
+    { dbConnection: mockDb, userId: 200 }
+  );
+
+  assertTrue(result.success);
+  assertEqual(result.previousBidderId, 3);
+  assertEqual(result.previousBidAmount, 200);
+});
+
+// ==========================================
+// getListingsByBidder Tests
+// ==========================================
+console.log('\ngetListingsByBidder Tests:');
+
+testAsync('getListingsByBidder rejects invalid character ID', async () => {
+  beforeEach();
+  const result = await getListingsByBidder('invalid');
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.INVALID_CHARACTER);
+});
+
+testAsync('getListingsByBidder returns empty list for no bids', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [{ id: 1, name: 'Bidder', user_id: 100 }],
+    listings: []
+  });
+
+  const result = await getListingsByBidder(1, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.count, 0);
+  assertEqual(result.listings.length, 0);
+});
+
+testAsync('getListingsByBidder returns listings where character is highest bidder', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Bidder', user_id: 200 }
+    ],
+    items: [
+      { id: 10, name: 'Sword', type: 'weapon' },
+      { id: 11, name: 'Shield', type: 'armor' }
+    ],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, current_bid_copper: 150, current_bidder_id: 2, status: 'active', expires_at: new Date(Date.now() + 3600000), created_at: new Date() },
+      { id: 2, seller_id: 1, item_id: 11, quantity: 1, starting_bid_copper: 200, current_bid_copper: 250, current_bidder_id: 2, status: 'active', expires_at: new Date(Date.now() + 7200000), created_at: new Date() },
+      { id: 3, seller_id: 1, item_id: 10, quantity: 1, starting_bid_copper: 100, current_bidder_id: null, status: 'active' }
+    ]
+  });
+
+  const result = await getListingsByBidder(2, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertEqual(result.characterId, 2);
+  assertEqual(result.count, 2);
+  assertEqual(result.listings.length, 2);
+  assertTrue(result.listings.every(l => l.currentBidCopper !== null));
+});
+
+testAsync('getListingsByBidder filters by status', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Bidder', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [
+      { id: 1, seller_id: 1, item_id: 10, quantity: 1, current_bid_copper: 150, current_bidder_id: 2, status: 'active' },
+      { id: 2, seller_id: 1, item_id: 10, quantity: 1, current_bid_copper: 200, current_bidder_id: 2, status: 'sold' }
+    ]
+  });
+
+  const result = await getListingsByBidder(2, { dbConnection: mockDb, status: 'active' });
+
+  assertTrue(result.success);
+  assertEqual(result.count, 1);
+  assertEqual(result.listings[0].status, 'active');
+});
+
+testAsync('getListingsByBidder returns formatted currency values', async () => {
+  beforeEach();
+  const mockDb = createBiddingMockDb({
+    characters: [
+      { id: 1, name: 'Seller', user_id: 100 },
+      { id: 2, name: 'Bidder', user_id: 200 }
+    ],
+    items: [{ id: 10, name: 'Sword', type: 'weapon' }],
+    listings: [{
+      id: 1,
+      seller_id: 1,
+      item_id: 10,
+      quantity: 1,
+      starting_bid_copper: 100,
+      current_bid_copper: 10000,
+      buyout_price_copper: 50000,
+      current_bidder_id: 2,
+      status: 'active'
+    }]
+  });
+
+  const result = await getListingsByBidder(2, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertNotNull(result.listings[0].currentBidFormatted);
+  assertNotNull(result.listings[0].buyoutPriceFormatted);
 });
 
 // ==========================================

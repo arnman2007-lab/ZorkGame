@@ -20,7 +20,15 @@ const AUCTION_RESULT_CODES = {
   ITEM_EQUIPPED: 'item_equipped',
   DATABASE_ERROR: 'database_error',
   NOT_AUTHORIZED: 'not_authorized',
-  AUCTION_NOT_FOUND: 'auction_not_found'
+  AUCTION_NOT_FOUND: 'auction_not_found',
+  // Bidding-specific result codes
+  BID_TOO_LOW: 'bid_too_low',
+  ALREADY_HIGHEST_BIDDER: 'already_highest_bidder',
+  OWN_AUCTION: 'own_auction',
+  AUCTION_EXPIRED: 'auction_expired',
+  AUCTION_NOT_ACTIVE: 'auction_not_active',
+  INSUFFICIENT_FUNDS: 'insufficient_funds',
+  NO_BUYOUT: 'no_buyout'
 };
 
 // Auction statuses
@@ -40,6 +48,9 @@ const DEFAULT_CONFIG = {
   maxActiveListingsPerCharacter: 25,
   listingFeePercent: 5, // 5% listing fee based on starting bid
   minListingFee: 1, // 1 copper minimum fee
+  // Bidding configuration
+  minBidIncrement: 1, // Minimum bid increment in copper (flat amount)
+  minBidIncrementPercent: 5, // Minimum bid increment as percentage of current bid
   enabled: true
 };
 
@@ -949,6 +960,429 @@ async function getActiveItemTypes(options = {}) {
   }
 }
 
+/**
+ * Calculate the minimum required bid for an auction
+ * @param {Object} listing - The auction listing
+ * @returns {number} Minimum required bid in copper
+ */
+function calculateMinimumBid(listing) {
+  // If no bids yet, minimum bid is the starting bid
+  if (listing.current_bid_copper === null || listing.current_bid_copper === undefined) {
+    return listing.starting_bid_copper;
+  }
+
+  // Calculate minimum increment based on percentage
+  const percentIncrement = Math.floor(listing.current_bid_copper * (config.minBidIncrementPercent / 100));
+
+  // Use the higher of flat minimum or percentage-based minimum
+  const minIncrement = Math.max(config.minBidIncrement, percentIncrement);
+
+  return listing.current_bid_copper + minIncrement;
+}
+
+/**
+ * Place a bid on an auction listing
+ * @param {Object} params - Bid parameters
+ * @param {number} params.listingId - ID of the auction listing
+ * @param {number} params.bidderId - Character ID of the bidder
+ * @param {number} params.bidAmountCopper - Bid amount in copper
+ * @param {Object} [options] - Additional options
+ * @param {Object} [options.dbConnection] - Database connection for dependency injection
+ * @param {number} [options.userId] - User ID for authorization check
+ * @returns {Promise<Object>} Result with bid details or error
+ */
+async function placeBid(params, options = {}) {
+  const { listingId, bidderId, bidAmountCopper } = params;
+  const dbConn = options.dbConnection || db;
+
+  // Validate bidder ID
+  const bidderValidation = validateCharacterId(bidderId);
+  if (!bidderValidation.valid) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.INVALID_CHARACTER,
+      error: bidderValidation.error
+    };
+  }
+
+  // Validate bid amount
+  const bidValidation = validateAmount(bidAmountCopper, 'Bid amount');
+  if (!bidValidation.valid) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.INVALID_AMOUNT,
+      error: bidValidation.error
+    };
+  }
+
+  if (bidAmountCopper < 1) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.INVALID_AMOUNT,
+      error: 'Bid amount must be at least 1 copper'
+    };
+  }
+
+  try {
+    // Get the listing with full details
+    const listing = await dbConn.queryOne(
+      `SELECT al.*, i.name AS item_name, i.type AS item_type,
+              c.name AS seller_name, c.user_id AS seller_user_id,
+              cb.name AS bidder_name
+       FROM auction_listings al
+       JOIN items i ON al.item_id = i.id
+       JOIN characters c ON al.seller_id = c.id
+       LEFT JOIN characters cb ON al.current_bidder_id = cb.id
+       WHERE al.id = ?`,
+      [listingId]
+    );
+
+    if (!listing) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.AUCTION_NOT_FOUND,
+        error: 'Auction listing not found'
+      };
+    }
+
+    // Check if auction is active
+    if (listing.status !== AUCTION_STATUS.ACTIVE) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.AUCTION_NOT_ACTIVE,
+        error: `Cannot bid on auction with status: ${listing.status}`
+      };
+    }
+
+    // Check if auction has expired
+    const now = new Date();
+    const expiresAt = new Date(listing.expires_at);
+    if (now >= expiresAt) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.AUCTION_EXPIRED,
+        error: 'This auction has expired'
+      };
+    }
+
+    // Check if bidder is the seller
+    if (listing.seller_id === bidderId) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.OWN_AUCTION,
+        error: 'You cannot bid on your own auction'
+      };
+    }
+
+    // Verify bidder exists and check authorization if userId provided
+    const bidder = await dbConn.queryOne(
+      'SELECT id, user_id, name FROM characters WHERE id = ?',
+      [bidderId]
+    );
+
+    if (!bidder) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.INVALID_CHARACTER,
+        error: 'Bidder character not found'
+      };
+    }
+
+    if (options.userId !== undefined && bidder.user_id !== options.userId) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.NOT_AUTHORIZED,
+        error: 'Not authorized to bid with this character'
+      };
+    }
+
+    // Check if already the highest bidder
+    if (listing.current_bidder_id === bidderId) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.ALREADY_HIGHEST_BIDDER,
+        error: 'You are already the highest bidder'
+      };
+    }
+
+    // Calculate minimum required bid
+    const minimumBid = calculateMinimumBid(listing);
+
+    if (bidAmountCopper < minimumBid) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.BID_TOO_LOW,
+        error: `Bid must be at least ${minimumBid} copper`,
+        minimumBid,
+        minimumBidFormatted: currencyService.formatCurrency(minimumBid).formatted
+      };
+    }
+
+    // Store the previous bidder info for notifications
+    const previousBidderId = listing.current_bidder_id;
+    const previousBidAmount = listing.current_bid_copper;
+
+    // Update the listing with the new bid
+    await dbConn.query(
+      `UPDATE auction_listings
+       SET current_bid_copper = ?, current_bidder_id = ?, updated_at = NOW()
+       WHERE id = ?`,
+      [bidAmountCopper, bidderId, listingId]
+    );
+
+    return {
+      success: true,
+      listingId,
+      bidderId,
+      bidderName: bidder.name,
+      bidAmountCopper,
+      bidAmountFormatted: currencyService.formatCurrency(bidAmountCopper).formatted,
+      itemId: listing.item_id,
+      itemName: listing.item_name,
+      quantity: listing.quantity,
+      sellerId: listing.seller_id,
+      sellerName: listing.seller_name,
+      previousBidderId,
+      previousBidAmount,
+      previousBidAmountFormatted: previousBidAmount
+        ? currencyService.formatCurrency(previousBidAmount).formatted
+        : null,
+      buyoutPriceCopper: listing.buyout_price_copper,
+      expiresAt: listing.expires_at,
+      message: `Bid of ${currencyService.formatCurrency(bidAmountCopper).formatted} placed on ${listing.item_name}`
+    };
+  } catch (error) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+      error: error.message || 'Database error during bid placement'
+    };
+  }
+}
+
+/**
+ * Execute a buyout on an auction listing
+ * @param {Object} params - Buyout parameters
+ * @param {number} params.listingId - ID of the auction listing
+ * @param {number} params.buyerId - Character ID of the buyer
+ * @param {Object} [options] - Additional options
+ * @param {Object} [options.dbConnection] - Database connection for dependency injection
+ * @param {number} [options.userId] - User ID for authorization check
+ * @returns {Promise<Object>} Result with buyout details or error
+ */
+async function buyout(params, options = {}) {
+  const { listingId, buyerId } = params;
+  const dbConn = options.dbConnection || db;
+
+  // Validate buyer ID
+  const buyerValidation = validateCharacterId(buyerId);
+  if (!buyerValidation.valid) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.INVALID_CHARACTER,
+      error: buyerValidation.error
+    };
+  }
+
+  try {
+    // Get the listing with full details
+    const listing = await dbConn.queryOne(
+      `SELECT al.*, i.name AS item_name, i.type AS item_type,
+              c.name AS seller_name, c.user_id AS seller_user_id,
+              cb.name AS bidder_name
+       FROM auction_listings al
+       JOIN items i ON al.item_id = i.id
+       JOIN characters c ON al.seller_id = c.id
+       LEFT JOIN characters cb ON al.current_bidder_id = cb.id
+       WHERE al.id = ?`,
+      [listingId]
+    );
+
+    if (!listing) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.AUCTION_NOT_FOUND,
+        error: 'Auction listing not found'
+      };
+    }
+
+    // Check if auction is active
+    if (listing.status !== AUCTION_STATUS.ACTIVE) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.AUCTION_NOT_ACTIVE,
+        error: `Cannot buyout auction with status: ${listing.status}`
+      };
+    }
+
+    // Check if auction has expired
+    const now = new Date();
+    const expiresAt = new Date(listing.expires_at);
+    if (now >= expiresAt) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.AUCTION_EXPIRED,
+        error: 'This auction has expired'
+      };
+    }
+
+    // Check if buyout is available
+    if (listing.buyout_price_copper === null || listing.buyout_price_copper === undefined) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.NO_BUYOUT,
+        error: 'This auction does not have a buyout option'
+      };
+    }
+
+    // Check if buyer is the seller
+    if (listing.seller_id === buyerId) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.OWN_AUCTION,
+        error: 'You cannot buyout your own auction'
+      };
+    }
+
+    // Verify buyer exists and check authorization if userId provided
+    const buyer = await dbConn.queryOne(
+      'SELECT id, user_id, name FROM characters WHERE id = ?',
+      [buyerId]
+    );
+
+    if (!buyer) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.INVALID_CHARACTER,
+        error: 'Buyer character not found'
+      };
+    }
+
+    if (options.userId !== undefined && buyer.user_id !== options.userId) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.NOT_AUTHORIZED,
+        error: 'Not authorized to buyout with this character'
+      };
+    }
+
+    // Store the previous bidder info for notifications (they get outbid)
+    const previousBidderId = listing.current_bidder_id;
+    const previousBidAmount = listing.current_bid_copper;
+
+    // Update the listing - set as sold with buyout
+    await dbConn.query(
+      `UPDATE auction_listings
+       SET current_bid_copper = ?, current_bidder_id = ?, status = ?, updated_at = NOW()
+       WHERE id = ?`,
+      [listing.buyout_price_copper, buyerId, AUCTION_STATUS.SOLD, listingId]
+    );
+
+    return {
+      success: true,
+      listingId,
+      buyerId,
+      buyerName: buyer.name,
+      buyoutPriceCopper: listing.buyout_price_copper,
+      buyoutPriceFormatted: currencyService.formatCurrency(listing.buyout_price_copper).formatted,
+      itemId: listing.item_id,
+      itemName: listing.item_name,
+      itemType: listing.item_type,
+      quantity: listing.quantity,
+      sellerId: listing.seller_id,
+      sellerName: listing.seller_name,
+      previousBidderId,
+      previousBidAmount,
+      previousBidAmountFormatted: previousBidAmount
+        ? currencyService.formatCurrency(previousBidAmount).formatted
+        : null,
+      status: AUCTION_STATUS.SOLD,
+      message: `Buyout successful! Purchased ${listing.quantity}x ${listing.item_name} for ${currencyService.formatCurrency(listing.buyout_price_copper).formatted}`
+    };
+  } catch (error) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+      error: error.message || 'Database error during buyout'
+    };
+  }
+}
+
+/**
+ * Get all auction listings where the character is the current highest bidder
+ * @param {number} characterId - Character ID
+ * @param {Object} [options] - Options
+ * @param {string} [options.status] - Filter by status
+ * @param {Object} [options.dbConnection] - Database connection
+ * @returns {Promise<Object>} Listings or error
+ */
+async function getListingsByBidder(characterId, options = {}) {
+  const dbConn = options.dbConnection || db;
+
+  const charValidation = validateCharacterId(characterId);
+  if (!charValidation.valid) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.INVALID_CHARACTER,
+      error: charValidation.error
+    };
+  }
+
+  try {
+    let query = `
+      SELECT al.*, i.name AS item_name, i.type AS item_type,
+             c.name AS seller_name
+      FROM auction_listings al
+      JOIN items i ON al.item_id = i.id
+      JOIN characters c ON al.seller_id = c.id
+      WHERE al.current_bidder_id = ?`;
+
+    const params = [characterId];
+
+    if (options.status) {
+      query += ' AND al.status = ?';
+      params.push(options.status);
+    }
+
+    query += ' ORDER BY al.expires_at ASC';
+
+    const listings = await dbConn.query(query, params);
+
+    return {
+      success: true,
+      characterId,
+      count: listings.length,
+      listings: listings.map(listing => ({
+        id: listing.id,
+        sellerId: listing.seller_id,
+        sellerName: listing.seller_name,
+        itemId: listing.item_id,
+        itemName: listing.item_name,
+        itemType: listing.item_type,
+        quantity: listing.quantity,
+        startingBidCopper: listing.starting_bid_copper,
+        currentBidCopper: listing.current_bid_copper,
+        currentBidFormatted: listing.current_bid_copper
+          ? currencyService.formatCurrency(listing.current_bid_copper).formatted
+          : null,
+        buyoutPriceCopper: listing.buyout_price_copper,
+        buyoutPriceFormatted: listing.buyout_price_copper
+          ? currencyService.formatCurrency(listing.buyout_price_copper).formatted
+          : null,
+        status: listing.status,
+        expiresAt: listing.expires_at,
+        createdAt: listing.created_at
+      }))
+    };
+  } catch (error) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+      error: error.message || 'Database error while fetching bids'
+    };
+  }
+}
+
 module.exports = {
   // Constants
   AUCTION_RESULT_CODES,
@@ -969,6 +1403,7 @@ module.exports = {
   // Fee/expiration calculation
   calculateListingFee,
   calculateExpiration,
+  calculateMinimumBid,
 
   // Listing management
   createListing,
@@ -976,6 +1411,11 @@ module.exports = {
   getListingsBySeller,
   getActiveListingCount,
   cancelListing,
+
+  // Bidding
+  placeBid,
+  buyout,
+  getListingsByBidder,
 
   // Search and browse
   searchListings,

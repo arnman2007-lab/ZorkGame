@@ -317,6 +317,191 @@ router.get('/character/:characterId', authenticate, async (req, res, next) => {
 });
 
 /**
+ * POST /api/auction/:listingId/bid
+ * Place a bid on an auction listing
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Request body:
+ * - characterId: ID of the character placing the bid
+ * - bidAmountCopper: Bid amount in copper
+ *
+ * Response:
+ * - 200: Bid placed successfully
+ * - 400: Invalid input or bid too low
+ * - 401: Not authenticated
+ * - 403: Not authorized
+ * - 404: Listing not found
+ * - 500: Server error
+ */
+router.post('/:listingId/bid', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const listingId = parseInt(req.params.listingId, 10);
+    const { characterId, bidAmountCopper } = req.body;
+
+    if (isNaN(listingId)) {
+      return res.error('Invalid listing ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    if (characterId === undefined || characterId === null) {
+      return res.error('characterId is required', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const parsedCharacterId = parseInt(characterId, 10);
+    if (isNaN(parsedCharacterId)) {
+      return res.error('Invalid characterId', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    if (bidAmountCopper === undefined || bidAmountCopper === null) {
+      return res.error('bidAmountCopper is required', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const parsedBidAmount = parseInt(bidAmountCopper, 10);
+    if (isNaN(parsedBidAmount)) {
+      return res.error('Invalid bidAmountCopper', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const result = await auctionService.placeBid(
+      {
+        listingId,
+        bidderId: parsedCharacterId,
+        bidAmountCopper: parsedBidAmount
+      },
+      { userId }
+    );
+
+    if (!result.success) {
+      const { AUCTION_RESULT_CODES } = auctionService;
+
+      if (result.errorCode === AUCTION_RESULT_CODES.NOT_AUTHORIZED) {
+        return res.forbidden(result.error);
+      }
+      if (result.errorCode === AUCTION_RESULT_CODES.AUCTION_NOT_FOUND) {
+        return res.notFound(result.error);
+      }
+      // Include minimum bid info for BID_TOO_LOW errors
+      if (result.errorCode === AUCTION_RESULT_CODES.BID_TOO_LOW) {
+        return res.error(result.error, {
+          code: result.errorCode,
+          minimumBid: result.minimumBid,
+          minimumBidFormatted: result.minimumBidFormatted
+        }, 400);
+      }
+      return res.error(result.error, { code: result.errorCode }, 400);
+    }
+
+    return res.success(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/auction/:listingId/buyout
+ * Execute a buyout on an auction listing
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Request body:
+ * - characterId: ID of the character performing the buyout
+ *
+ * Response:
+ * - 200: Buyout successful
+ * - 400: Invalid input or no buyout available
+ * - 401: Not authenticated
+ * - 403: Not authorized
+ * - 404: Listing not found
+ * - 500: Server error
+ */
+router.post('/:listingId/buyout', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const listingId = parseInt(req.params.listingId, 10);
+    const { characterId } = req.body;
+
+    if (isNaN(listingId)) {
+      return res.error('Invalid listing ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    if (characterId === undefined || characterId === null) {
+      return res.error('characterId is required', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const parsedCharacterId = parseInt(characterId, 10);
+    if (isNaN(parsedCharacterId)) {
+      return res.error('Invalid characterId', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const result = await auctionService.buyout(
+      {
+        listingId,
+        buyerId: parsedCharacterId
+      },
+      { userId }
+    );
+
+    if (!result.success) {
+      const { AUCTION_RESULT_CODES } = auctionService;
+
+      if (result.errorCode === AUCTION_RESULT_CODES.NOT_AUTHORIZED) {
+        return res.forbidden(result.error);
+      }
+      if (result.errorCode === AUCTION_RESULT_CODES.AUCTION_NOT_FOUND) {
+        return res.notFound(result.error);
+      }
+      return res.error(result.error, { code: result.errorCode }, 400);
+    }
+
+    return res.success(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /api/auction/bids/:characterId
+ * Get all auction listings where the character is the current highest bidder
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Query parameters:
+ * - status: (optional) Filter by status (active, sold, expired, cancelled)
+ *
+ * Response:
+ * - 200: Listings retrieved successfully
+ * - 400: Invalid character ID
+ * - 401: Not authenticated
+ * - 500: Server error
+ */
+router.get('/bids/:characterId', authenticate, async (req, res, next) => {
+  try {
+    const characterId = parseInt(req.params.characterId, 10);
+
+    if (isNaN(characterId)) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const { status } = req.query;
+
+    const result = await auctionService.getListingsByBidder(characterId, {
+      status: status || undefined
+    });
+
+    if (!result.success) {
+      return res.error(result.error, { code: result.errorCode }, 400);
+    }
+
+    return res.success(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * DELETE /api/auction/:listingId
  * Cancel an auction listing (seller only, only if no bids)
  *
