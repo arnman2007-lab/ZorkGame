@@ -1770,6 +1770,101 @@ function testItemDurabilityMigrationFileExists() {
     console.log('  - Migration file exists: PASSED');
 }
 
+function testAuctionListingsMigrationFileExists() {
+    console.log('Testing auction_listings migration file exists...');
+    const filePath = path.join(migrationsDir, '030_create_auction_listings_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('030_create_auction_listings_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testAuctionListingsTableSchema() {
+    console.log('Testing auction_listings table schema structure...');
+    const filePath = path.join(migrationsDir, '030_create_auction_listings_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    // Check CREATE TABLE statement
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('auction_listings')) {
+        throw new Error('Table name should be "auction_listings"');
+    }
+    console.log('  - CREATE TABLE auction_listings statement: PASSED');
+
+    // Check required columns
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'seller_id', pattern: /seller_id\s+(int|bigint)/i },
+        { name: 'item_id', pattern: /item_id\s+(int|bigint)/i },
+        { name: 'quantity', pattern: /quantity\s+(int|bigint)/i },
+        { name: 'starting_bid_copper', pattern: /starting_bid_copper\s+(int|bigint)/i },
+        { name: 'current_bid_copper', pattern: /current_bid_copper\s+(int|bigint)/i },
+        { name: 'buyout_price_copper', pattern: /buyout_price_copper\s+(int|bigint)/i },
+        { name: 'current_bidder_id', pattern: /current_bidder_id\s+(int|bigint)/i },
+        { name: 'status', pattern: /status\s+(enum|varchar)/i },
+        { name: 'expires_at', pattern: /expires_at\s+timestamp/i },
+        { name: 'created_at', pattern: /created_at\s+timestamp/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    // Check primary key
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    // Check auto_increment
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    // Check foreign key to characters table (seller_id)
+    if (!sql.includes('foreign key') || !sql.includes('references characters')) {
+        throw new Error('Missing FOREIGN KEY reference to characters table');
+    }
+    console.log('  - Foreign key to characters table: PASSED');
+
+    // Check foreign key to items table
+    if (!sql.includes('references items')) {
+        throw new Error('Missing FOREIGN KEY reference to items table');
+    }
+    console.log('  - Foreign key to items table: PASSED');
+
+    // Check index on seller_id
+    if (!sql.includes('idx_seller_id') && !(sql.includes('index') && sql.includes('seller_id'))) {
+        throw new Error('Missing INDEX on seller_id column');
+    }
+    console.log('  - INDEX on seller_id column: PASSED');
+
+    // Check index on item_id
+    if (!sql.includes('idx_item_id') && !(sql.includes('index') && sql.includes('item_id'))) {
+        throw new Error('Missing INDEX on item_id column');
+    }
+    console.log('  - INDEX on item_id column: PASSED');
+
+    // Check index on status
+    if (!sql.includes('idx_status') && !(sql.includes('index') && sql.includes('status'))) {
+        throw new Error('Missing INDEX on status column');
+    }
+    console.log('  - INDEX on status column: PASSED');
+
+    // Check index on expires_at
+    if (!sql.includes('idx_expires_at') && !(sql.includes('index') && sql.includes('expires_at'))) {
+        throw new Error('Missing INDEX on expires_at column');
+    }
+    console.log('  - INDEX on expires_at column: PASSED');
+}
+
 function testItemDurabilityMigrationSchema() {
     console.log('Testing item durability migration schema...');
     const filePath = path.join(migrationsDir, '026_add_item_durability.sql');
@@ -1872,6 +1967,8 @@ function runTests() {
         testEquipmentSlotsMigrationSchema();
         testItemDurabilityMigrationFileExists();
         testItemDurabilityMigrationSchema();
+        testAuctionListingsMigrationFileExists();
+        testAuctionListingsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {

@@ -4275,3 +4275,28 @@
   - To integrate with listCommand: use filterItemsByCategory() or resolveCategory() for category parsing
   - This completes the Shop System section of Phase 6 - next is Auction House!
 ---
+
+## Iteration 113 - Create auction listing table schema
+- What was implemented:
+  - Created migration 030_create_auction_listings_table.sql
+  - Table stores player-to-player auction listings with bidding support
+  - Columns: id, seller_id, item_id, quantity, starting_bid_copper, current_bid_copper, buyout_price_copper, current_bidder_id, status (ENUM: active/sold/expired/cancelled), expires_at, created_at, updated_at
+  - Foreign keys: seller_id -> characters(id) CASCADE, item_id -> items(id) CASCADE, current_bidder_id -> characters(id) SET NULL
+  - Indexes: seller_id, item_id, current_bidder_id, status, expires_at, composite (status, expires_at)
+  - Added schema tests in tests/schema.test.js for the new migration
+
+- Files changed:
+  - database/migrations/030_create_auction_listings_table.sql (new)
+  - tests/schema.test.js (updated - added auction_listings tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Auction listings table is at migration 030
+  - Status uses ENUM for auction states: active, sold, expired, cancelled
+  - Currency stored in copper (INT UNSIGNED) - matches existing currency pattern
+  - current_bidder_id uses SET NULL on delete to preserve auction history
+  - composite index (status, expires_at) useful for finding active auctions due to expire
+  - buyout_price_copper is optional (nullable) - not all auctions need buyout
+  - current_bid_copper is nullable - starts null until first bid placed
+  - Next task: "Add auction creation endpoint (POST /api/auction)"
+---
