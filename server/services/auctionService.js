@@ -7,6 +7,7 @@
 const db = require('../database');
 const inventoryService = require('./inventoryService');
 const currencyService = require('./currencyService');
+const currencyTransactionService = require('./currencyTransactionService');
 
 // Auction result codes
 const AUCTION_RESULT_CODES = {
@@ -46,8 +47,10 @@ const DEFAULT_CONFIG = {
   minDurationHours: 1, // 1 hour min
   defaultDurationHours: 24, // 24 hours default
   maxActiveListingsPerCharacter: 25,
-  listingFeePercent: 5, // 5% listing fee based on starting bid
+  listingFeePercent: 5, // 5% listing fee based on starting bid (paid upfront)
   minListingFee: 1, // 1 copper minimum fee
+  salesFeePercent: 10, // 10% sales fee/commission on final sale price
+  minSalesFee: 1, // 1 copper minimum sales fee
   // Bidding configuration
   minBidIncrement: 1, // Minimum bid increment in copper (flat amount)
   minBidIncrementPercent: 5, // Minimum bid increment as percentage of current bid
@@ -124,6 +127,54 @@ function validateCharacterId(characterId) {
 function calculateListingFee(startingBidCopper) {
   const fee = Math.floor(startingBidCopper * (config.listingFeePercent / 100));
   return Math.max(fee, config.minListingFee);
+}
+
+/**
+ * Calculate sales fee (commission) based on final sale price
+ * @param {number} salePriceCopper - Final sale price in copper
+ * @returns {number} Sales fee in copper
+ */
+function calculateSalesFee(salePriceCopper) {
+  const fee = Math.floor(salePriceCopper * (config.salesFeePercent / 100));
+  return Math.max(fee, config.minSalesFee);
+}
+
+/**
+ * Calculate the seller's proceeds after sales fee deduction
+ * @param {number} salePriceCopper - Final sale price in copper
+ * @returns {{ grossAmount: number, salesFee: number, netAmount: number }}
+ */
+function calculateSellerProceeds(salePriceCopper) {
+  const salesFee = calculateSalesFee(salePriceCopper);
+  const netAmount = salePriceCopper - salesFee;
+  return {
+    grossAmount: salePriceCopper,
+    salesFee,
+    netAmount: Math.max(0, netAmount)
+  };
+}
+
+/**
+ * Get fee summary for a potential auction
+ * @param {number} startingBidCopper - Starting bid in copper
+ * @param {number} [expectedSalePriceCopper] - Optional expected sale price for fee estimation
+ * @returns {{ listingFee: number, salesFeePercent: number, estimatedSalesFee: number|null, listingFeeFormatted: string, estimatedSalesFeeFormatted: string|null }}
+ */
+function getFeeSummary(startingBidCopper, expectedSalePriceCopper = null) {
+  const listingFee = calculateListingFee(startingBidCopper);
+  const estimatedSalesFee = expectedSalePriceCopper ? calculateSalesFee(expectedSalePriceCopper) : null;
+
+  return {
+    listingFee,
+    listingFeeFormatted: currencyService.formatCurrency(listingFee).formatted,
+    listingFeePercent: config.listingFeePercent,
+    salesFeePercent: config.salesFeePercent,
+    minSalesFee: config.minSalesFee,
+    estimatedSalesFee,
+    estimatedSalesFeeFormatted: estimatedSalesFee
+      ? currencyService.formatCurrency(estimatedSalesFee).formatted
+      : null
+  };
 }
 
 /**
@@ -318,6 +369,25 @@ async function createListing(params, options = {}) {
     // Calculate listing fee
     const listingFee = calculateListingFee(startingBidCopper);
 
+    // Check if seller can afford listing fee
+    const sellerCurrency = await dbConn.queryOne(
+      'SELECT currency_copper FROM characters WHERE id = ?',
+      [sellerId]
+    );
+    const sellerBalance = sellerCurrency ? (sellerCurrency.currency_copper || 0) : 0;
+
+    if (sellerBalance < listingFee) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.INSUFFICIENT_FUNDS,
+        error: `Insufficient funds for listing fee. Need ${currencyService.formatCurrency(listingFee).formatted}, have ${currencyService.formatCurrency(sellerBalance).formatted}`,
+        listingFee,
+        listingFeeFormatted: currencyService.formatCurrency(listingFee).formatted,
+        currentBalance: sellerBalance,
+        currentBalanceFormatted: currencyService.formatCurrency(sellerBalance).formatted
+      };
+    }
+
     // Calculate expiration
     const expiresAt = calculateExpiration(durationHours);
 
@@ -325,6 +395,12 @@ async function createListing(params, options = {}) {
     await dbConn.query('START TRANSACTION');
 
     try {
+      // Deduct listing fee from seller
+      await dbConn.query(
+        'UPDATE characters SET currency_copper = currency_copper - ? WHERE id = ?',
+        [listingFee, sellerId]
+      );
+
       // Remove items from inventory
       if (quantity === inventoryItem.quantity) {
         // Remove entire stack
@@ -337,17 +413,18 @@ async function createListing(params, options = {}) {
         );
       }
 
-      // Create auction listing
+      // Create auction listing (now includes listing_fee_copper)
       const insertResult = await dbConn.query(
         `INSERT INTO auction_listings
-         (seller_id, item_id, quantity, starting_bid_copper, buyout_price_copper, status, expires_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         (seller_id, item_id, quantity, starting_bid_copper, buyout_price_copper, listing_fee_copper, status, expires_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           sellerId,
           inventoryItem.item_id,
           quantity,
           startingBidCopper,
           buyoutPriceCopper,
+          listingFee,
           AUCTION_STATUS.ACTIVE,
           expiresAt
         ]
@@ -1270,35 +1347,76 @@ async function buyout(params, options = {}) {
     const previousBidderId = listing.current_bidder_id;
     const previousBidAmount = listing.current_bid_copper;
 
-    // Update the listing - set as sold with buyout
-    await dbConn.query(
-      `UPDATE auction_listings
-       SET current_bid_copper = ?, current_bidder_id = ?, status = ?, updated_at = NOW()
-       WHERE id = ?`,
-      [listing.buyout_price_copper, buyerId, AUCTION_STATUS.SOLD, listingId]
-    );
+    // Calculate sales fee and seller proceeds
+    const proceeds = calculateSellerProceeds(listing.buyout_price_copper);
 
-    return {
-      success: true,
-      listingId,
-      buyerId,
-      buyerName: buyer.name,
-      buyoutPriceCopper: listing.buyout_price_copper,
-      buyoutPriceFormatted: currencyService.formatCurrency(listing.buyout_price_copper).formatted,
-      itemId: listing.item_id,
-      itemName: listing.item_name,
-      itemType: listing.item_type,
-      quantity: listing.quantity,
-      sellerId: listing.seller_id,
-      sellerName: listing.seller_name,
-      previousBidderId,
-      previousBidAmount,
-      previousBidAmountFormatted: previousBidAmount
-        ? currencyService.formatCurrency(previousBidAmount).formatted
-        : null,
-      status: AUCTION_STATUS.SOLD,
-      message: `Buyout successful! Purchased ${listing.quantity}x ${listing.item_name} for ${currencyService.formatCurrency(listing.buyout_price_copper).formatted}`
-    };
+    // Start transaction for buyout
+    await dbConn.query('START TRANSACTION');
+
+    try {
+      // Transfer item to buyer
+      const addResult = await inventoryService.addItemToInventory(
+        buyerId,
+        listing.item_id,
+        listing.quantity
+      );
+
+      if (!addResult.success) {
+        await dbConn.query('ROLLBACK');
+        return {
+          success: false,
+          errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+          error: addResult.error || 'Failed to transfer item to buyer'
+        };
+      }
+
+      // Transfer net proceeds to seller (after sales fee deduction)
+      if (proceeds.netAmount > 0) {
+        await dbConn.query(
+          'UPDATE characters SET currency_copper = currency_copper + ? WHERE id = ?',
+          [proceeds.netAmount, listing.seller_id]
+        );
+      }
+
+      // Update the listing - set as sold with buyout and record sales fee
+      await dbConn.query(
+        `UPDATE auction_listings
+         SET current_bid_copper = ?, current_bidder_id = ?, status = ?, sales_fee_copper = ?, updated_at = NOW()
+         WHERE id = ?`,
+        [listing.buyout_price_copper, buyerId, AUCTION_STATUS.SOLD, proceeds.salesFee, listingId]
+      );
+
+      await dbConn.query('COMMIT');
+
+      return {
+        success: true,
+        listingId,
+        buyerId,
+        buyerName: buyer.name,
+        buyoutPriceCopper: listing.buyout_price_copper,
+        buyoutPriceFormatted: currencyService.formatCurrency(listing.buyout_price_copper).formatted,
+        itemId: listing.item_id,
+        itemName: listing.item_name,
+        itemType: listing.item_type,
+        quantity: listing.quantity,
+        sellerId: listing.seller_id,
+        sellerName: listing.seller_name,
+        previousBidderId,
+        previousBidAmount,
+        previousBidAmountFormatted: previousBidAmount
+          ? currencyService.formatCurrency(previousBidAmount).formatted
+          : null,
+        salesFeeCopper: proceeds.salesFee,
+        salesFeeFormatted: currencyService.formatCurrency(proceeds.salesFee).formatted,
+        sellerProceedsCopper: proceeds.netAmount,
+        sellerProceedsFormatted: currencyService.formatCurrency(proceeds.netAmount).formatted,
+        status: AUCTION_STATUS.SOLD,
+        message: `Buyout successful! Purchased ${listing.quantity}x ${listing.item_name} for ${currencyService.formatCurrency(listing.buyout_price_copper).formatted}`
+      };
+    } catch (err) {
+      await dbConn.query('ROLLBACK');
+      throw err;
+    }
   } catch (error) {
     return {
       success: false,
@@ -1501,6 +1619,9 @@ async function processExpiredAuction(listingId, options = {}) {
 
     try {
       if (hasWinningBid) {
+        // Calculate sales fee and seller proceeds
+        const proceeds = calculateSellerProceeds(listing.current_bid_copper);
+
         // Winner gets the item
         const addResult = await inventoryService.addItemToInventory(
           listing.current_bidder_id,
@@ -1517,10 +1638,18 @@ async function processExpiredAuction(listingId, options = {}) {
           };
         }
 
-        // Mark as sold
+        // Transfer net proceeds to seller (after sales fee deduction)
+        if (proceeds.netAmount > 0) {
+          await dbConn.query(
+            'UPDATE characters SET currency_copper = currency_copper + ? WHERE id = ?',
+            [proceeds.netAmount, listing.seller_id]
+          );
+        }
+
+        // Mark as sold with sales fee recorded
         await dbConn.query(
-          'UPDATE auction_listings SET status = ? WHERE id = ?',
-          [AUCTION_STATUS.SOLD, listingId]
+          'UPDATE auction_listings SET status = ?, sales_fee_copper = ? WHERE id = ?',
+          [AUCTION_STATUS.SOLD, proceeds.salesFee, listingId]
         );
 
         await dbConn.query('COMMIT');
@@ -1538,7 +1667,11 @@ async function processExpiredAuction(listingId, options = {}) {
           winnerName: listing.bidder_name,
           winningBidCopper: listing.current_bid_copper,
           winningBidFormatted: currencyService.formatCurrency(listing.current_bid_copper).formatted,
-          message: `Auction sold! ${listing.quantity}x ${listing.item_name} transferred to ${listing.bidder_name} for ${currencyService.formatCurrency(listing.current_bid_copper).formatted}`
+          salesFeeCopper: proceeds.salesFee,
+          salesFeeFormatted: currencyService.formatCurrency(proceeds.salesFee).formatted,
+          sellerProceedsCopper: proceeds.netAmount,
+          sellerProceedsFormatted: currencyService.formatCurrency(proceeds.netAmount).formatted,
+          message: `Auction sold! ${listing.quantity}x ${listing.item_name} transferred to ${listing.bidder_name} for ${currencyService.formatCurrency(listing.current_bid_copper).formatted}. Seller received ${currencyService.formatCurrency(proceeds.netAmount).formatted} after ${currencyService.formatCurrency(proceeds.salesFee).formatted} sales fee.`
         };
       } else {
         // No bids - return item to seller
@@ -1691,8 +1824,11 @@ module.exports = {
 
   // Fee/expiration calculation
   calculateListingFee,
+  calculateSalesFee,
+  calculateSellerProceeds,
   calculateExpiration,
   calculateMinimumBid,
+  getFeeSummary,
 
   // Listing management
   createListing,

@@ -16,8 +16,11 @@ const {
   validateAmount,
   validateCharacterId,
   calculateListingFee,
+  calculateSalesFee,
+  calculateSellerProceeds,
   calculateExpiration,
   calculateMinimumBid,
+  getFeeSummary,
   createListing,
   getListing,
   getListingsBySeller,
@@ -494,10 +497,22 @@ function createMockDb(options = {}) {
   const listings = options.listings || [];
   let lastInsertId = options.lastInsertId || 1;
 
+  // Add default currency to characters if not specified
+  characters.forEach(c => {
+    if (c.currency_copper === undefined) {
+      c.currency_copper = 10000; // Default 1 gold for testing
+    }
+  });
+
   return {
     queryOne: async (sql, params) => {
       if (sql.includes('FROM characters') && sql.includes('WHERE id')) {
-        return characters.find(c => c.id === params[0]) || null;
+        const character = characters.find(c => c.id === params[0]) || null;
+        // Return currency_copper if specifically querying for it
+        if (sql.includes('currency_copper') && character) {
+          return { currency_copper: character.currency_copper || 10000 };
+        }
+        return character;
       }
       if (sql.includes('COUNT(*)') && sql.includes('auction_listings')) {
         const count = listings.filter(l =>
@@ -539,6 +554,14 @@ function createMockDb(options = {}) {
       if (sql === 'START TRANSACTION' || sql === 'COMMIT' || sql === 'ROLLBACK') {
         return;
       }
+      if (sql.includes('UPDATE characters SET currency_copper')) {
+        // Handle currency update (deduction of listing fee)
+        const character = characters.find(c => c.id === params[1]);
+        if (character) {
+          character.currency_copper = (character.currency_copper || 0) - params[0];
+        }
+        return;
+      }
       if (sql.includes('DELETE FROM inventory')) {
         const idx = inventory.findIndex(i => i.id === params[0]);
         if (idx >= 0) inventory.splice(idx, 1);
@@ -550,6 +573,7 @@ function createMockDb(options = {}) {
         return;
       }
       if (sql.includes('INSERT INTO auction_listings')) {
+        // Updated to handle listing_fee_copper (params order changed)
         const newListing = {
           id: lastInsertId++,
           seller_id: params[0],
@@ -557,8 +581,9 @@ function createMockDb(options = {}) {
           quantity: params[2],
           starting_bid_copper: params[3],
           buyout_price_copper: params[4],
-          status: params[5],
-          expires_at: params[6]
+          listing_fee_copper: params[5],
+          status: params[6],
+          expires_at: params[7]
         };
         listings.push(newListing);
         return { insertId: newListing.id };
@@ -1689,6 +1714,7 @@ function createBiddingMockDb(options = {}) {
   const characters = options.characters || [];
   const items = options.items || [];
   const listings = options.listings || [];
+  let currencyTransfers = [];
 
   return {
     queryOne: async (sql, params) => {
@@ -1717,7 +1743,26 @@ function createBiddingMockDb(options = {}) {
       return null;
     },
     query: async (sql, params) => {
-      // Handle bid update
+      if (sql === 'START TRANSACTION' || sql === 'COMMIT' || sql === 'ROLLBACK') {
+        return;
+      }
+      // Handle currency transfer to seller (for buyout)
+      if (sql.includes('UPDATE characters SET currency_copper = currency_copper +')) {
+        currencyTransfers.push({ characterId: params[1], amount: params[0] });
+        return;
+      }
+      // Handle bid/buyout update with sales_fee_copper
+      if (sql.includes('UPDATE auction_listings') && sql.includes('current_bid_copper') && sql.includes('sales_fee_copper')) {
+        const listing = listings.find(l => l.id === params[params.length - 1]);
+        if (listing) {
+          listing.current_bid_copper = params[0];
+          listing.current_bidder_id = params[1];
+          listing.status = params[2];
+          listing.sales_fee_copper = params[3];
+        }
+        return;
+      }
+      // Handle bid update (without sales fee)
       if (sql.includes('UPDATE auction_listings') && sql.includes('current_bid_copper')) {
         const listing = listings.find(l => l.id === params[params.length - 1]);
         if (listing) {
@@ -1748,7 +1793,8 @@ function createBiddingMockDb(options = {}) {
         });
       }
       return [];
-    }
+    },
+    getCurrencyTransfers: () => currencyTransfers
   };
 }
 
@@ -2494,6 +2540,7 @@ function createExpirationMockDb(options = {}) {
   const listings = options.listings || [];
   const inventoryAddCalls = [];
   let inventoryAddShouldFail = options.inventoryAddShouldFail || false;
+  let currencyTransfers = [];
 
   return {
     queryOne: async (sql, params) => {
@@ -2520,7 +2567,21 @@ function createExpirationMockDb(options = {}) {
       if (sql === 'START TRANSACTION' || sql === 'COMMIT' || sql === 'ROLLBACK') {
         return;
       }
-      // Handle status update
+      // Handle currency transfer to seller
+      if (sql.includes('UPDATE characters SET currency_copper = currency_copper +')) {
+        currencyTransfers.push({ characterId: params[1], amount: params[0] });
+        return;
+      }
+      // Handle status and sales_fee update
+      if (sql.includes('UPDATE auction_listings SET status') && sql.includes('sales_fee_copper')) {
+        const listing = listings.find(l => l.id === params[2]);
+        if (listing) {
+          listing.status = params[0];
+          listing.sales_fee_copper = params[1];
+        }
+        return;
+      }
+      // Handle status update only
       if (sql.includes('UPDATE auction_listings SET status')) {
         const listing = listings.find(l => l.id === params[1]);
         if (listing) {
@@ -2553,6 +2614,7 @@ function createExpirationMockDb(options = {}) {
     },
     getInventoryAddCalls: () => inventoryAddCalls,
     setInventoryAddShouldFail: (val) => { inventoryAddShouldFail = val; },
+    getCurrencyTransfers: () => currencyTransfers,
     // Mock inventory service hook
     _inventoryMock: {
       addItem: (charId, itemId, qty) => {
@@ -3010,6 +3072,530 @@ testAsync('processExpiredAuctions tracks failed processing', async () => {
   assertTrue(result.success);
   // Result depends on inventory service mock behavior
   assertTrue(result.processed >= 0);
+});
+
+// ==========================================
+// Sales Fee Calculation Tests
+// ==========================================
+
+console.log('\n--- Sales Fee Calculation Tests ---');
+
+test('calculateSalesFee calculates 10% fee on sale price', () => {
+  beforeEach();
+
+  const fee = calculateSalesFee(1000);
+  assertEqual(fee, 100, 'Should be 10% of 1000');
+});
+
+test('calculateSalesFee respects minimum fee', () => {
+  beforeEach();
+
+  const fee = calculateSalesFee(5); // 10% of 5 = 0.5, rounds down to 0
+  assertEqual(fee, 1, 'Should be minimum fee of 1');
+});
+
+test('calculateSalesFee uses configured percentage', () => {
+  beforeEach();
+  configure({ salesFeePercent: 15 });
+
+  const fee = calculateSalesFee(1000);
+  assertEqual(fee, 150, 'Should be 15% of 1000');
+});
+
+test('calculateSalesFee uses configured minimum', () => {
+  beforeEach();
+  configure({ salesFeePercent: 10, minSalesFee: 10 });
+
+  const fee = calculateSalesFee(50); // 10% of 50 = 5, less than min
+  assertEqual(fee, 10, 'Should be minimum fee of 10');
+});
+
+test('calculateSalesFee floors fractional amounts', () => {
+  beforeEach();
+
+  const fee = calculateSalesFee(123);
+  assertEqual(fee, 12, 'Should floor 12.3 to 12');
+});
+
+// ==========================================
+// Seller Proceeds Calculation Tests
+// ==========================================
+
+console.log('\n--- Seller Proceeds Calculation Tests ---');
+
+test('calculateSellerProceeds returns gross, fee, and net', () => {
+  beforeEach();
+
+  const result = calculateSellerProceeds(1000);
+  assertEqual(result.grossAmount, 1000, 'Gross should be sale price');
+  assertEqual(result.salesFee, 100, 'Fee should be 10%');
+  assertEqual(result.netAmount, 900, 'Net should be gross minus fee');
+});
+
+test('calculateSellerProceeds handles small amounts', () => {
+  beforeEach();
+
+  const result = calculateSellerProceeds(10);
+  assertEqual(result.grossAmount, 10);
+  assertEqual(result.salesFee, 1); // Minimum fee
+  assertEqual(result.netAmount, 9);
+});
+
+test('calculateSellerProceeds prevents negative net', () => {
+  beforeEach();
+  configure({ salesFeePercent: 100 }); // 100% fee (edge case)
+
+  const result = calculateSellerProceeds(100);
+  assertEqual(result.netAmount, 0, 'Net should not go negative');
+});
+
+test('calculateSellerProceeds handles large amounts', () => {
+  beforeEach();
+
+  const result = calculateSellerProceeds(1000000); // 1 million copper
+  assertEqual(result.grossAmount, 1000000);
+  assertEqual(result.salesFee, 100000); // 10%
+  assertEqual(result.netAmount, 900000);
+});
+
+// ==========================================
+// Fee Summary Tests
+// ==========================================
+
+console.log('\n--- Fee Summary Tests ---');
+
+test('getFeeSummary returns listing fee info', () => {
+  beforeEach();
+
+  const summary = getFeeSummary(1000);
+  assertEqual(summary.listingFee, 50, 'Listing fee should be 5% of 1000');
+  assertEqual(summary.listingFeePercent, 5);
+  assertEqual(summary.salesFeePercent, 10);
+  assertNull(summary.estimatedSalesFee, 'No estimated sales fee without expected price');
+});
+
+test('getFeeSummary includes estimated sales fee when provided', () => {
+  beforeEach();
+
+  const summary = getFeeSummary(1000, 2000);
+  assertEqual(summary.listingFee, 50); // 5% of 1000
+  assertEqual(summary.estimatedSalesFee, 200); // 10% of 2000
+  assertNotNull(summary.estimatedSalesFeeFormatted);
+});
+
+test('getFeeSummary includes formatted values', () => {
+  beforeEach();
+
+  const summary = getFeeSummary(10000); // 1 gold
+  assertNotNull(summary.listingFeeFormatted);
+  assertTrue(summary.listingFeeFormatted.includes('5'), 'Should contain fee value');
+});
+
+// ==========================================
+// Default Config Sales Fee Tests
+// ==========================================
+
+console.log('\n--- Default Config Sales Fee Tests ---');
+
+test('DEFAULT_CONFIG includes salesFeePercent', () => {
+  assertEqual(DEFAULT_CONFIG.salesFeePercent, 10);
+});
+
+test('DEFAULT_CONFIG includes minSalesFee', () => {
+  assertEqual(DEFAULT_CONFIG.minSalesFee, 1);
+});
+
+test('getConfig includes sales fee settings', () => {
+  beforeEach();
+
+  const config = getConfig();
+  assertEqual(config.salesFeePercent, 10);
+  assertEqual(config.minSalesFee, 1);
+});
+
+test('configure allows changing sales fee settings', () => {
+  beforeEach();
+  configure({ salesFeePercent: 15, minSalesFee: 5 });
+
+  const config = getConfig();
+  assertEqual(config.salesFeePercent, 15);
+  assertEqual(config.minSalesFee, 5);
+});
+
+// ==========================================
+// Create Listing with Fee Deduction Tests
+// ==========================================
+
+console.log('\n--- Create Listing with Fee Deduction Tests ---');
+
+testAsync('createListing checks seller can afford listing fee', async () => {
+  beforeEach();
+
+  // Seller with not enough currency
+  const mockDb = {
+    queryOne: async (sql, params) => {
+      if (sql.includes('FROM characters WHERE id')) {
+        // Check if this is the currency check query
+        if (sql.includes('currency_copper')) {
+          return { currency_copper: 0 }; // Poor seller
+        }
+        return { id: 1, user_id: 100, name: 'PoorSeller' };
+      }
+      if (sql.includes('FROM inventory')) {
+        return { id: 1, item_id: 10, quantity: 5, equipped: false, item_name: 'Sword', item_type: 'weapon' };
+      }
+      if (sql.includes('COUNT(*)')) {
+        return { count: 0 };
+      }
+      return null;
+    },
+    query: async () => []
+  };
+
+  const result = await createListing({
+    sellerId: 1,
+    inventoryId: 1,
+    quantity: 1,
+    startingBidCopper: 1000 // Would require 50 copper listing fee
+  }, { dbConnection: mockDb });
+
+  assertFalse(result.success);
+  assertEqual(result.errorCode, AUCTION_RESULT_CODES.INSUFFICIENT_FUNDS);
+  assertTrue(result.error.includes('Insufficient funds for listing fee'));
+  assertEqual(result.listingFee, 50);
+});
+
+testAsync('createListing deducts listing fee from seller', async () => {
+  beforeEach();
+
+  let sellerCurrencyUpdated = false;
+  let listingFeeDeducted = 0;
+  let listingFeeStored = null;
+
+  const mockDb = {
+    queryOne: async (sql, params) => {
+      if (sql.includes('FROM characters WHERE id')) {
+        if (sql.includes('currency_copper')) {
+          return { currency_copper: 1000 };
+        }
+        return { id: 1, user_id: 100, name: 'Seller' };
+      }
+      if (sql.includes('FROM inventory')) {
+        return { id: 1, item_id: 10, quantity: 5, equipped: false, item_name: 'Sword', item_type: 'weapon' };
+      }
+      if (sql.includes('COUNT(*)')) {
+        return { count: 0 };
+      }
+      return null;
+    },
+    query: async (sql, params) => {
+      if (sql === 'START TRANSACTION') return;
+      if (sql === 'COMMIT') return;
+      if (sql === 'ROLLBACK') return;
+      if (sql.includes('UPDATE characters SET currency_copper')) {
+        sellerCurrencyUpdated = true;
+        listingFeeDeducted = params[0];
+      }
+      if (sql.includes('INSERT INTO auction_listings')) {
+        // params: [sellerId, itemId, quantity, startingBid, buyout, listingFee, status, expiresAt]
+        listingFeeStored = params[5];
+        return { insertId: 1 };
+      }
+      if (sql.includes('DELETE FROM inventory') || sql.includes('UPDATE inventory')) {
+        return;
+      }
+      return [];
+    }
+  };
+
+  const result = await createListing({
+    sellerId: 1,
+    inventoryId: 1,
+    quantity: 1,
+    startingBidCopper: 1000
+  }, { dbConnection: mockDb });
+
+  assertTrue(result.success);
+  assertTrue(sellerCurrencyUpdated, 'Should update seller currency');
+  assertEqual(listingFeeDeducted, 50, 'Should deduct 5% listing fee');
+  assertEqual(listingFeeStored, 50, 'Should store listing fee in listing');
+});
+
+// ==========================================
+// Buyout with Sales Fee Tests
+// ==========================================
+
+console.log('\n--- Buyout with Sales Fee Tests ---');
+
+testAsync('buyout calculates and applies sales fee', async () => {
+  beforeEach();
+
+  let sellerReceivedAmount = 0;
+  let salesFeeStored = null;
+
+  const mockDb = {
+    queryOne: async (sql, params) => {
+      if (sql.includes('FROM auction_listings')) {
+        return {
+          id: 1,
+          seller_id: 1,
+          item_id: 10,
+          quantity: 1,
+          starting_bid_copper: 500,
+          current_bid_copper: null,
+          buyout_price_copper: 1000,
+          current_bidder_id: null,
+          status: 'active',
+          expires_at: new Date(Date.now() + 86400000).toISOString(),
+          item_name: 'Sword',
+          item_type: 'weapon',
+          seller_name: 'Seller',
+          seller_user_id: 100,
+          bidder_name: null
+        };
+      }
+      if (sql.includes('FROM characters WHERE id')) {
+        return { id: 2, user_id: 200, name: 'Buyer' };
+      }
+      return null;
+    },
+    query: async (sql, params) => {
+      if (sql === 'START TRANSACTION') return;
+      if (sql === 'COMMIT') return;
+      if (sql === 'ROLLBACK') return;
+      if (sql.includes('UPDATE characters SET currency_copper = currency_copper +')) {
+        sellerReceivedAmount = params[0];
+      }
+      if (sql.includes('UPDATE auction_listings') && sql.includes('sales_fee_copper')) {
+        // Query: SET current_bid_copper = ?, current_bidder_id = ?, status = ?, sales_fee_copper = ?, updated_at = NOW() WHERE id = ?
+        // params: [buyout_price, buyer_id, status, sales_fee, listing_id]
+        salesFeeStored = params[3]; // sales_fee_copper param position
+      }
+      return [];
+    }
+  };
+
+  // Mock inventory service
+  const originalAddItem = require('../server/services/inventoryService').addItemToInventory;
+  require('../server/services/inventoryService').addItemToInventory = async () => ({ success: true });
+
+  const result = await buyout({
+    listingId: 1,
+    buyerId: 2
+  }, { dbConnection: mockDb });
+
+  // Restore
+  require('../server/services/inventoryService').addItemToInventory = originalAddItem;
+
+  assertTrue(result.success);
+  assertEqual(result.salesFeeCopper, 100, 'Sales fee should be 10% of 1000');
+  assertEqual(result.sellerProceedsCopper, 900, 'Seller proceeds should be 900');
+  assertEqual(sellerReceivedAmount, 900, 'Seller should receive net proceeds');
+  assertEqual(salesFeeStored, 100, 'Sales fee should be stored in listing');
+});
+
+testAsync('buyout returns formatted fee info', async () => {
+  beforeEach();
+
+  const mockDb = {
+    queryOne: async (sql) => {
+      if (sql.includes('FROM auction_listings')) {
+        return {
+          id: 1,
+          seller_id: 1,
+          item_id: 10,
+          quantity: 1,
+          starting_bid_copper: 5000,
+          current_bid_copper: null,
+          buyout_price_copper: 10000, // 1 gold
+          current_bidder_id: null,
+          status: 'active',
+          expires_at: new Date(Date.now() + 86400000).toISOString(),
+          item_name: 'Rare Sword',
+          item_type: 'weapon',
+          seller_name: 'Seller',
+          seller_user_id: 100,
+          bidder_name: null
+        };
+      }
+      if (sql.includes('FROM characters WHERE id')) {
+        return { id: 2, user_id: 200, name: 'Buyer' };
+      }
+      return null;
+    },
+    query: async () => []
+  };
+
+  const originalAddItem = require('../server/services/inventoryService').addItemToInventory;
+  require('../server/services/inventoryService').addItemToInventory = async () => ({ success: true });
+
+  const result = await buyout({
+    listingId: 1,
+    buyerId: 2
+  }, { dbConnection: mockDb });
+
+  require('../server/services/inventoryService').addItemToInventory = originalAddItem;
+
+  assertTrue(result.success);
+  assertNotNull(result.salesFeeFormatted);
+  assertNotNull(result.sellerProceedsFormatted);
+  assertEqual(result.salesFeeCopper, 1000); // 10% of 10000
+  assertEqual(result.sellerProceedsCopper, 9000);
+});
+
+// ==========================================
+// Process Expired Auction with Sales Fee Tests
+// ==========================================
+
+console.log('\n--- Process Expired Auction with Sales Fee Tests ---');
+
+testAsync('processExpiredAuction with bid applies sales fee', async () => {
+  beforeEach();
+
+  let sellerReceivedAmount = 0;
+  let salesFeeStored = null;
+
+  const mockDb = {
+    queryOne: async (sql) => {
+      if (sql.includes('FROM auction_listings')) {
+        return {
+          id: 1,
+          seller_id: 1,
+          item_id: 10,
+          quantity: 1,
+          starting_bid_copper: 100,
+          current_bid_copper: 500, // Winning bid
+          buyout_price_copper: null,
+          current_bidder_id: 2,
+          status: 'active',
+          expires_at: new Date(Date.now() - 1000).toISOString(),
+          item_name: 'Sword',
+          item_type: 'weapon',
+          seller_name: 'Seller',
+          bidder_name: 'Winner'
+        };
+      }
+      return null;
+    },
+    query: async (sql, params) => {
+      if (sql === 'START TRANSACTION') return;
+      if (sql === 'COMMIT') return;
+      if (sql === 'ROLLBACK') return;
+      if (sql.includes('UPDATE characters SET currency_copper = currency_copper +')) {
+        sellerReceivedAmount = params[0];
+      }
+      if (sql.includes('UPDATE auction_listings') && sql.includes('sales_fee_copper')) {
+        salesFeeStored = params[1]; // sales_fee_copper param position in this query
+      }
+      return [];
+    }
+  };
+
+  const originalAddItem = require('../server/services/inventoryService').addItemToInventory;
+  require('../server/services/inventoryService').addItemToInventory = async () => ({ success: true });
+
+  const result = await processExpiredAuction(1, { dbConnection: mockDb });
+
+  require('../server/services/inventoryService').addItemToInventory = originalAddItem;
+
+  assertTrue(result.success);
+  assertEqual(result.outcome, 'sold');
+  assertEqual(result.salesFeeCopper, 50, 'Sales fee should be 10% of 500');
+  assertEqual(result.sellerProceedsCopper, 450, 'Seller proceeds should be 450');
+  assertEqual(sellerReceivedAmount, 450, 'Seller should receive net proceeds');
+  assertEqual(salesFeeStored, 50, 'Sales fee should be stored');
+});
+
+testAsync('processExpiredAuction with no bids does not apply sales fee', async () => {
+  beforeEach();
+
+  let sellerReceivedCurrency = false;
+
+  const mockDb = {
+    queryOne: async (sql) => {
+      if (sql.includes('FROM auction_listings')) {
+        return {
+          id: 1,
+          seller_id: 1,
+          item_id: 10,
+          quantity: 1,
+          starting_bid_copper: 100,
+          current_bid_copper: null, // No bids
+          buyout_price_copper: null,
+          current_bidder_id: null,
+          status: 'active',
+          expires_at: new Date(Date.now() - 1000).toISOString(),
+          item_name: 'Sword',
+          item_type: 'weapon',
+          seller_name: 'Seller',
+          bidder_name: null
+        };
+      }
+      return null;
+    },
+    query: async (sql) => {
+      if (sql === 'START TRANSACTION') return;
+      if (sql === 'COMMIT') return;
+      if (sql === 'ROLLBACK') return;
+      if (sql.includes('UPDATE characters SET currency_copper')) {
+        sellerReceivedCurrency = true;
+      }
+      return [];
+    }
+  };
+
+  const originalAddItem = require('../server/services/inventoryService').addItemToInventory;
+  require('../server/services/inventoryService').addItemToInventory = async () => ({ success: true });
+
+  const result = await processExpiredAuction(1, { dbConnection: mockDb });
+
+  require('../server/services/inventoryService').addItemToInventory = originalAddItem;
+
+  assertTrue(result.success);
+  assertEqual(result.outcome, 'expired');
+  assertFalse(sellerReceivedCurrency, 'Seller should not receive currency for expired listing');
+  assertTrue(result.salesFeeCopper === undefined, 'No sales fee for expired listing');
+});
+
+testAsync('processExpiredAuction includes fee info in result', async () => {
+  beforeEach();
+
+  const mockDb = {
+    queryOne: async (sql) => {
+      if (sql.includes('FROM auction_listings')) {
+        return {
+          id: 1,
+          seller_id: 1,
+          item_id: 10,
+          quantity: 1,
+          starting_bid_copper: 100,
+          current_bid_copper: 1000,
+          buyout_price_copper: null,
+          current_bidder_id: 2,
+          status: 'active',
+          expires_at: new Date(Date.now() - 1000).toISOString(),
+          item_name: 'Sword',
+          item_type: 'weapon',
+          seller_name: 'Seller',
+          bidder_name: 'Winner'
+        };
+      }
+      return null;
+    },
+    query: async () => []
+  };
+
+  const originalAddItem = require('../server/services/inventoryService').addItemToInventory;
+  require('../server/services/inventoryService').addItemToInventory = async () => ({ success: true });
+
+  const result = await processExpiredAuction(1, { dbConnection: mockDb });
+
+  require('../server/services/inventoryService').addItemToInventory = originalAddItem;
+
+  assertTrue(result.success);
+  assertNotNull(result.salesFeeFormatted);
+  assertNotNull(result.sellerProceedsFormatted);
+  assertTrue(result.message.includes('sales fee'), 'Message should mention sales fee');
 });
 
 // ==========================================
