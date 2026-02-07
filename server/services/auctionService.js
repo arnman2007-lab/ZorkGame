@@ -1383,6 +1383,288 @@ async function getListingsByBidder(characterId, options = {}) {
   }
 }
 
+/**
+ * Get all expired auctions that are still marked as active
+ * @param {Object} [options] - Options
+ * @param {Object} [options.dbConnection] - Database connection for dependency injection
+ * @param {number} [options.limit] - Maximum number of expired auctions to return (default: 100)
+ * @returns {Promise<Object>} List of expired auctions
+ */
+async function getExpiredAuctions(options = {}) {
+  const dbConn = options.dbConnection || db;
+  const limit = options.limit || 100;
+
+  try {
+    const listings = await dbConn.query(
+      `SELECT al.*, i.name AS item_name, i.type AS item_type,
+              c.name AS seller_name,
+              cb.name AS bidder_name
+       FROM auction_listings al
+       JOIN items i ON al.item_id = i.id
+       JOIN characters c ON al.seller_id = c.id
+       LEFT JOIN characters cb ON al.current_bidder_id = cb.id
+       WHERE al.status = ? AND al.expires_at <= NOW()
+       ORDER BY al.expires_at ASC
+       LIMIT ?`,
+      [AUCTION_STATUS.ACTIVE, limit]
+    );
+
+    return {
+      success: true,
+      count: listings.length,
+      listings: listings.map(listing => ({
+        id: listing.id,
+        sellerId: listing.seller_id,
+        sellerName: listing.seller_name,
+        itemId: listing.item_id,
+        itemName: listing.item_name,
+        itemType: listing.item_type,
+        quantity: listing.quantity,
+        startingBidCopper: listing.starting_bid_copper,
+        currentBidCopper: listing.current_bid_copper,
+        currentBidderId: listing.current_bidder_id,
+        currentBidderName: listing.bidder_name,
+        buyoutPriceCopper: listing.buyout_price_copper,
+        status: listing.status,
+        expiresAt: listing.expires_at,
+        createdAt: listing.created_at
+      }))
+    };
+  } catch (error) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+      error: error.message || 'Database error while fetching expired auctions'
+    };
+  }
+}
+
+/**
+ * Process a single expired auction
+ * - If there's a winning bid: marks as 'sold', item goes to winner
+ * - If no bids: marks as 'expired', item returns to seller
+ * @param {number} listingId - Auction listing ID
+ * @param {Object} [options] - Options
+ * @param {Object} [options.dbConnection] - Database connection for dependency injection
+ * @returns {Promise<Object>} Result of processing
+ */
+async function processExpiredAuction(listingId, options = {}) {
+  const dbConn = options.dbConnection || db;
+
+  try {
+    // Get the listing with full details
+    const listing = await dbConn.queryOne(
+      `SELECT al.*, i.name AS item_name, i.type AS item_type,
+              c.name AS seller_name,
+              cb.name AS bidder_name
+       FROM auction_listings al
+       JOIN items i ON al.item_id = i.id
+       JOIN characters c ON al.seller_id = c.id
+       LEFT JOIN characters cb ON al.current_bidder_id = cb.id
+       WHERE al.id = ?`,
+      [listingId]
+    );
+
+    if (!listing) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.AUCTION_NOT_FOUND,
+        error: 'Auction listing not found'
+      };
+    }
+
+    // Only process active auctions
+    if (listing.status !== AUCTION_STATUS.ACTIVE) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.AUCTION_NOT_ACTIVE,
+        error: `Cannot process auction with status: ${listing.status}`
+      };
+    }
+
+    // Check if auction is actually expired
+    const now = new Date();
+    const expiresAt = new Date(listing.expires_at);
+    if (now < expiresAt) {
+      return {
+        success: false,
+        errorCode: AUCTION_RESULT_CODES.INVALID_AMOUNT,
+        error: 'Auction has not yet expired'
+      };
+    }
+
+    // Determine if there's a winning bid
+    const hasWinningBid = listing.current_bid_copper !== null && listing.current_bidder_id !== null;
+
+    // Start transaction
+    await dbConn.query('START TRANSACTION');
+
+    try {
+      if (hasWinningBid) {
+        // Winner gets the item
+        const addResult = await inventoryService.addItemToInventory(
+          listing.current_bidder_id,
+          listing.item_id,
+          listing.quantity
+        );
+
+        if (!addResult.success) {
+          await dbConn.query('ROLLBACK');
+          return {
+            success: false,
+            errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+            error: addResult.error || 'Failed to transfer item to winner'
+          };
+        }
+
+        // Mark as sold
+        await dbConn.query(
+          'UPDATE auction_listings SET status = ? WHERE id = ?',
+          [AUCTION_STATUS.SOLD, listingId]
+        );
+
+        await dbConn.query('COMMIT');
+
+        return {
+          success: true,
+          listingId,
+          outcome: 'sold',
+          itemId: listing.item_id,
+          itemName: listing.item_name,
+          quantity: listing.quantity,
+          sellerId: listing.seller_id,
+          sellerName: listing.seller_name,
+          winnerId: listing.current_bidder_id,
+          winnerName: listing.bidder_name,
+          winningBidCopper: listing.current_bid_copper,
+          winningBidFormatted: currencyService.formatCurrency(listing.current_bid_copper).formatted,
+          message: `Auction sold! ${listing.quantity}x ${listing.item_name} transferred to ${listing.bidder_name} for ${currencyService.formatCurrency(listing.current_bid_copper).formatted}`
+        };
+      } else {
+        // No bids - return item to seller
+        const addResult = await inventoryService.addItemToInventory(
+          listing.seller_id,
+          listing.item_id,
+          listing.quantity
+        );
+
+        if (!addResult.success) {
+          await dbConn.query('ROLLBACK');
+          return {
+            success: false,
+            errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+            error: addResult.error || 'Failed to return item to seller'
+          };
+        }
+
+        // Mark as expired
+        await dbConn.query(
+          'UPDATE auction_listings SET status = ? WHERE id = ?',
+          [AUCTION_STATUS.EXPIRED, listingId]
+        );
+
+        await dbConn.query('COMMIT');
+
+        return {
+          success: true,
+          listingId,
+          outcome: 'expired',
+          itemId: listing.item_id,
+          itemName: listing.item_name,
+          quantity: listing.quantity,
+          sellerId: listing.seller_id,
+          sellerName: listing.seller_name,
+          message: `Auction expired with no bids. ${listing.quantity}x ${listing.item_name} returned to ${listing.seller_name}`
+        };
+      }
+    } catch (err) {
+      await dbConn.query('ROLLBACK');
+      throw err;
+    }
+  } catch (error) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+      error: error.message || 'Database error during auction expiration processing'
+    };
+  }
+}
+
+/**
+ * Process all expired auctions in a batch
+ * @param {Object} [options] - Options
+ * @param {Object} [options.dbConnection] - Database connection for dependency injection
+ * @param {number} [options.batchSize] - Maximum number of auctions to process per call (default: 100)
+ * @returns {Promise<Object>} Summary of processed auctions
+ */
+async function processExpiredAuctions(options = {}) {
+  const dbConn = options.dbConnection || db;
+  const batchSize = options.batchSize || 100;
+
+  const results = {
+    success: true,
+    processed: 0,
+    sold: 0,
+    expired: 0,
+    failed: 0,
+    details: []
+  };
+
+  try {
+    // Get expired auctions
+    const expiredResult = await getExpiredAuctions({
+      dbConnection: dbConn,
+      limit: batchSize
+    });
+
+    if (!expiredResult.success) {
+      return {
+        success: false,
+        errorCode: expiredResult.errorCode,
+        error: expiredResult.error
+      };
+    }
+
+    // Process each expired auction
+    for (const listing of expiredResult.listings) {
+      const processResult = await processExpiredAuction(listing.id, { dbConnection: dbConn });
+
+      results.processed++;
+
+      if (processResult.success) {
+        if (processResult.outcome === 'sold') {
+          results.sold++;
+        } else if (processResult.outcome === 'expired') {
+          results.expired++;
+        }
+        results.details.push({
+          listingId: listing.id,
+          success: true,
+          outcome: processResult.outcome,
+          itemName: processResult.itemName,
+          message: processResult.message
+        });
+      } else {
+        results.failed++;
+        results.details.push({
+          listingId: listing.id,
+          success: false,
+          error: processResult.error
+        });
+      }
+    }
+
+    return results;
+  } catch (error) {
+    return {
+      success: false,
+      errorCode: AUCTION_RESULT_CODES.DATABASE_ERROR,
+      error: error.message || 'Database error during batch expiration processing',
+      ...results
+    };
+  }
+}
+
 module.exports = {
   // Constants
   AUCTION_RESULT_CODES,
@@ -1419,5 +1701,10 @@ module.exports = {
 
   // Search and browse
   searchListings,
-  getActiveItemTypes
+  getActiveItemTypes,
+
+  // Expiration handling
+  getExpiredAuctions,
+  processExpiredAuction,
+  processExpiredAuctions
 };

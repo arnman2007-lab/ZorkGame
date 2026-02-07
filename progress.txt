@@ -4385,3 +4385,80 @@
   - Route order matters: /search and /types must be defined BEFORE /:listingId to avoid matching
   - Next task: "Add bidding system with minimum increments"
 ---
+
+## Iteration 116 - Add bidding system with minimum increments
+- What was implemented:
+  - Added bidding configuration to auctionService: minBidIncrement (1 copper), minBidIncrementPercent (5%)
+  - Added new AUCTION_RESULT_CODES for bidding: BID_TOO_LOW, ALREADY_HIGHEST_BIDDER, OWN_AUCTION, AUCTION_EXPIRED, AUCTION_NOT_ACTIVE, INSUFFICIENT_FUNDS, NO_BUYOUT
+  - Implemented calculateMinimumBid(listing) function that uses the higher of flat minimum or percentage-based increment
+  - Implemented placeBid(params, options) function with full validation:
+    - Validates bidder ID and bid amount
+    - Checks listing exists and is active
+    - Checks auction hasn't expired
+    - Prevents seller from bidding on own auction
+    - Prevents bidding if already highest bidder
+    - Enforces minimum bid increment (5% of current bid or 1 copper, whichever is higher)
+    - Returns previous bidder info for outbid notifications
+  - Implemented buyout(params, options) function:
+    - Validates buyer ID
+    - Checks listing exists, is active, and has buyout option
+    - Prevents seller from buying own auction
+    - Marks listing as sold immediately
+    - Returns previous bidder info for outbid notifications
+  - Implemented getListingsByBidder(characterId, options) function:
+    - Returns all listings where character is current highest bidder
+    - Optional status filter
+    - Returns formatted currency values
+  - Added 3 new API routes:
+    - POST /api/auction/:listingId/bid - Place a bid
+    - POST /api/auction/:listingId/buyout - Execute buyout
+    - GET /api/auction/bids/:characterId - Get character's active bids
+  - Added 36 new tests covering all bidding functionality (118 total tests passing)
+
+- Files changed:
+  - server/services/auctionService.js (updated - added bidding functions and config)
+  - server/routes/auction.js (updated - added bid, buyout, and bids routes)
+  - tests/auctionService.test.js (updated - added 36 bidding tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Bidding service functions are in auctionService.js:
+    - placeBid({ listingId, bidderId, bidAmountCopper }, { dbConnection, userId }) -> bid result
+    - buyout({ listingId, buyerId }, { dbConnection, userId }) -> buyout result
+    - getListingsByBidder(characterId, { status, dbConnection }) -> character's bids
+    - calculateMinimumBid(listing) -> minimum required bid in copper
+  - Minimum bid is: max(minBidIncrement, Math.floor(currentBid * minBidIncrementPercent/100)) + currentBid
+  - Both placeBid and buyout return previousBidderId and previousBidAmount for notification purposes
+  - Route order gotcha: /bids/:characterId must be defined BEFORE /:listingId to avoid matching
+  - Authorization check uses options.userId to verify character belongs to authenticated user
+  - Buyout immediately marks listing as SOLD status
+  - Next task: "Create auction expiration handler"
+---
+
+## Iteration 117 - Create auction expiration handler
+- What was implemented:
+  - Verified existing service functions in auctionService.js:
+    - getExpiredAuctions({ dbConnection, limit }) -> lists expired auctions still marked as active
+    - processExpiredAuction(listingId, { dbConnection }) -> processes single expired auction
+    - processExpiredAuctions({ dbConnection, batchSize }) -> batch processes all expired auctions
+  - Added 2 new API routes to server/routes/auction.js:
+    - GET /api/auction/expired - Get all pending expired auctions
+    - POST /api/auction/process-expired - Trigger expiration processing (for cron/admin)
+  - Routes handle: auctions with bids (item to winner, status=sold) and without bids (item to seller, status=expired)
+  - All 131 auction tests pass
+
+- Files changed:
+  - server/routes/auction.js (updated - added /expired and /process-expired routes)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Expiration service functions are in auctionService.js:
+    - getExpiredAuctions({ dbConnection, limit }) -> { success, count, listings }
+    - processExpiredAuction(listingId, { dbConnection }) -> { success, outcome: 'sold'|'expired', ... }
+    - processExpiredAuctions({ dbConnection, batchSize }) -> { success, processed, sold, expired, failed, details }
+  - Route order gotcha: /expired and /process-expired must be defined BEFORE /:listingId
+  - For auctions with winning bid: item transferred to winner, status=sold
+  - For auctions without bids: item returned to seller, status=expired
+  - Use POST /api/auction/process-expired for cron jobs to process expired auctions
+  - Next task: "Add auction winner notification"
+---

@@ -240,6 +240,89 @@ router.get('/types', authenticate, async (req, res, next) => {
 });
 
 /**
+ * GET /api/auction/expired
+ * Get all expired auctions that are still marked as active (pending processing)
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Query parameters:
+ * - limit: (optional) Maximum number of results (default: 100)
+ *
+ * Response:
+ * - 200: Expired listings retrieved successfully
+ * - 401: Not authenticated
+ * - 500: Server error
+ */
+router.get('/expired', authenticate, async (req, res, next) => {
+  try {
+    const limit = req.query.limit
+      ? parseInt(req.query.limit, 10)
+      : undefined;
+
+    const result = await auctionService.getExpiredAuctions({
+      limit: isNaN(limit) ? undefined : limit
+    });
+
+    if (!result.success) {
+      return res.error(result.error, { code: result.errorCode }, 500);
+    }
+
+    return res.success({
+      count: result.count,
+      listings: result.listings
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /api/auction/process-expired
+ * Process all expired auctions (for cron jobs or admin use)
+ *
+ * This endpoint handles expired auctions:
+ * - Auctions with bids: item transferred to winner, marked as 'sold'
+ * - Auctions without bids: item returned to seller, marked as 'expired'
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Query parameters:
+ * - batchSize: (optional) Maximum number of auctions to process (default: 100)
+ *
+ * Response:
+ * - 200: Processing complete with summary
+ * - 401: Not authenticated
+ * - 500: Server error
+ */
+router.post('/process-expired', authenticate, async (req, res, next) => {
+  try {
+    const batchSize = req.query.batchSize
+      ? parseInt(req.query.batchSize, 10)
+      : undefined;
+
+    const result = await auctionService.processExpiredAuctions({
+      batchSize: isNaN(batchSize) ? undefined : batchSize
+    });
+
+    if (!result.success) {
+      return res.error(result.error, { code: result.errorCode }, 500);
+    }
+
+    return res.success({
+      processed: result.processed,
+      sold: result.sold,
+      expired: result.expired,
+      failed: result.failed,
+      details: result.details
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
  * GET /api/auction/:listingId
  * Get details of a specific auction listing
  *
