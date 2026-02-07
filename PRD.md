@@ -179,7 +179,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create auction search/browse endpoint
 - [x] Add bidding system with minimum increments
 - [x] Create auction expiration handler
-- [ ] Add auction winner notification
+- [x] Add auction winner notification
 - [ ] Create auction house tax/fee system
 
 ---

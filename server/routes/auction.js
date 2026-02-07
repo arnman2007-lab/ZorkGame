@@ -7,6 +7,7 @@ const express = require('express');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const { authenticate } = require('../middleware/authMiddleware');
 const auctionService = require('../services/auctionService');
+const auctionNotificationService = require('../services/auctionNotificationService');
 
 const router = express.Router();
 
@@ -310,6 +311,37 @@ router.post('/process-expired', authenticate, async (req, res, next) => {
       return res.error(result.error, { code: result.errorCode }, 500);
     }
 
+    // Send notifications for each processed auction
+    for (const detail of result.details) {
+      if (!detail.success) continue;
+
+      if (detail.outcome === 'sold') {
+        // Notify winner and seller for sold auctions
+        auctionNotificationService.notifyAuctionComplete({
+          winnerId: detail.winnerId,
+          winnerName: detail.winnerName,
+          sellerId: detail.sellerId,
+          sellerName: detail.sellerName,
+          listingId: detail.listingId,
+          itemName: detail.itemName,
+          itemId: detail.itemId,
+          quantity: detail.quantity,
+          winningBidCopper: detail.winningBidCopper,
+          soldPriceCopper: detail.winningBidCopper,
+          wasBuyout: false
+        });
+      } else if (detail.outcome === 'expired') {
+        // Notify seller for expired auctions (no bids)
+        auctionNotificationService.notifyAuctionExpired({
+          sellerId: detail.sellerId,
+          listingId: detail.listingId,
+          itemName: detail.itemName,
+          itemId: detail.itemId,
+          quantity: detail.quantity
+        });
+      }
+    }
+
     return res.success({
       processed: result.processed,
       sold: result.sold,
@@ -475,6 +507,11 @@ router.post('/:listingId/bid', authenticate, async (req, res, next) => {
       return res.error(result.error, { code: result.errorCode }, 400);
     }
 
+    // Send notification to previous bidder if they were outbid
+    if (result.previousBidderId) {
+      auctionNotificationService.notifyBidPlaced(result);
+    }
+
     return res.success(result);
   } catch (err) {
     next(err);
@@ -538,6 +575,23 @@ router.post('/:listingId/buyout', authenticate, async (req, res, next) => {
       return res.error(result.error, { code: result.errorCode }, 400);
     }
 
+    // Send notifications for buyout: winner, seller, and previous bidder if any
+    auctionNotificationService.notifyAuctionComplete({
+      winnerId: result.buyerId,
+      winnerName: result.buyerName,
+      sellerId: result.sellerId,
+      sellerName: result.sellerName,
+      listingId: result.listingId,
+      itemName: result.itemName,
+      itemId: result.itemId,
+      quantity: result.quantity,
+      winningBidCopper: result.buyoutPriceCopper,
+      soldPriceCopper: result.buyoutPriceCopper,
+      wasBuyout: true,
+      previousBidderId: result.previousBidderId,
+      previousBidAmount: result.previousBidAmount
+    });
+
     return res.success(result);
   } catch (err) {
     next(err);
@@ -579,6 +633,73 @@ router.get('/bids/:characterId', authenticate, async (req, res, next) => {
     }
 
     return res.success(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * GET /api/auction/notifications/:characterId
+ * Get pending auction notifications for a character
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Notifications retrieved successfully
+ * - 400: Invalid character ID
+ * - 401: Not authenticated
+ * - 500: Server error
+ */
+router.get('/notifications/:characterId', authenticate, async (req, res, next) => {
+  try {
+    const characterId = parseInt(req.params.characterId, 10);
+
+    if (isNaN(characterId)) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    const notifications = auctionNotificationService.getPendingNotifications(characterId);
+    const isOnline = auctionNotificationService.isCharacterOnline(characterId);
+
+    return res.success({
+      characterId,
+      isOnline,
+      count: notifications.length,
+      notifications
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * DELETE /api/auction/notifications/:characterId
+ * Clear pending auction notifications for a character
+ *
+ * Request headers:
+ * - Authorization: Bearer <token>
+ *
+ * Response:
+ * - 200: Notifications cleared successfully
+ * - 400: Invalid character ID
+ * - 401: Not authenticated
+ * - 500: Server error
+ */
+router.delete('/notifications/:characterId', authenticate, async (req, res, next) => {
+  try {
+    const characterId = parseInt(req.params.characterId, 10);
+
+    if (isNaN(characterId)) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+
+    auctionNotificationService.clearPendingNotifications(characterId);
+
+    return res.success({
+      characterId,
+      message: 'Notifications cleared'
+    });
   } catch (err) {
     next(err);
   }

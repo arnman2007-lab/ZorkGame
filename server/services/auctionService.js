@@ -1641,7 +1641,14 @@ async function processExpiredAuctions(options = {}) {
           listingId: listing.id,
           success: true,
           outcome: processResult.outcome,
+          itemId: processResult.itemId,
           itemName: processResult.itemName,
+          quantity: processResult.quantity,
+          sellerId: processResult.sellerId,
+          sellerName: processResult.sellerName,
+          winnerId: processResult.winnerId,
+          winnerName: processResult.winnerName,
+          winningBidCopper: processResult.winningBidCopper,
           message: processResult.message
         });
       } else {

@@ -4462,3 +4462,50 @@
   - Use POST /api/auction/process-expired for cron jobs to process expired auctions
   - Next task: "Add auction winner notification"
 ---
+
+## Iteration 118 - Add auction winner notification
+- What was implemented:
+  - Created server/services/auctionNotificationService.js with comprehensive notification system
+  - Notification types: AUCTION_WON, AUCTION_SOLD, AUCTION_OUTBID, AUCTION_EXPIRED, AUCTION_CANCELLED
+  - Character registration for WebSocket delivery
+  - Pending notification queue for offline players with max limit
+  - Auto-delivery of pending notifications when players come online
+  - High-level functions: notifyAuctionWinner, notifyAuctionSeller, notifyOutbidPlayer, notifyAuctionExpired, notifyAuctionCancelled
+  - Composite functions: notifyAuctionComplete (handles winner, seller, previous bidder), notifyBidPlaced (handles outbid)
+  - Integrated notification service into server/routes/auction.js:
+    - Bid endpoint: notifies previous bidder when outbid
+    - Buyout endpoint: notifies winner, seller, and previous bidder
+    - Process-expired endpoint: notifies winners/sellers for sold auctions, sellers for expired auctions
+  - Added GET /api/auction/notifications/:characterId to view pending notifications
+  - Added DELETE /api/auction/notifications/:characterId to clear notifications
+  - Updated processExpiredAuctions in auctionService.js to include all notification-relevant data in details
+  - 40 tests in tests/auctionNotificationService.test.js
+
+- Files changed:
+  - server/services/auctionNotificationService.js (new - notification service)
+  - server/routes/auction.js (updated - integrated notifications)
+  - server/services/auctionService.js (updated - expanded processExpiredAuctions details)
+  - tests/auctionNotificationService.test.js (new - 40 tests)
+  - package.json (updated - added test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Auction notification service is at server/services/auctionNotificationService.js
+  - Import: const auctionNotificationService = require('./services/auctionNotificationService')
+  - NOTIFICATION_TYPES: AUCTION_WON, AUCTION_SOLD, AUCTION_OUTBID, AUCTION_EXPIRED, AUCTION_CANCELLED, BID_PLACED, BUYOUT_COMPLETED
+  - Key functions:
+    - setWebSocketServer(wss) -> configure WebSocket for delivery
+    - registerCharacter(characterId, clientId) -> register player connection (auto-delivers pending)
+    - unregisterCharacter(characterId) -> unregister on disconnect
+    - isCharacterOnline(characterId) -> check connection status
+    - sendNotification(characterId, notification) -> send or queue notification
+    - notifyAuctionComplete(auctionResult) -> sends to winner, seller, outbid player
+    - notifyBidPlaced(bidResult) -> sends to outbid player
+    - notifyAuctionExpired({sellerId, listingId, ...}) -> sends to seller
+    - getPendingNotifications(characterId) -> view pending notifications
+    - clearPendingNotifications(characterId) -> clear pending notifications
+  - Pending notifications queue: maxPendingNotifications default 100
+  - Routes added: GET/DELETE /api/auction/notifications/:characterId
+  - processExpiredAuctions details now include: itemId, quantity, sellerId, sellerName, winnerId, winnerName, winningBidCopper
+  - Next task: "Create auction house tax/fee system"
+---
