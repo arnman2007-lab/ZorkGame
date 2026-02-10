@@ -631,6 +631,409 @@ async function getCharacterSkillsByCategory(characterId, category) {
 }
 
 // ============================================
+// Skill Level-Up Handler
+// ============================================
+
+/**
+ * Add experience to a character's skill and handle level-ups
+ * @param {number} characterId - Character ID
+ * @param {string} skillName - Skill name
+ * @param {number} expAmount - Amount of experience to add
+ * @returns {Promise<Object>} Result with experience added, level changes, and notifications
+ */
+async function addSkillExperience(characterId, skillName, expAmount) {
+  if (!characterId || !skillName) {
+    return {
+      success: false,
+      error: 'Character ID and skill name are required'
+    };
+  }
+
+  if (!isValidSkill(skillName)) {
+    return {
+      success: false,
+      error: `Invalid skill name: ${skillName}`
+    };
+  }
+
+  if (!expAmount || expAmount <= 0) {
+    return {
+      success: true,
+      expAdded: 0,
+      leveledUp: false,
+      skillName,
+      message: 'No experience to add'
+    };
+  }
+
+  const normalizedSkillName = skillName.toLowerCase().trim();
+
+  try {
+    // Get current skill data or create new skill entry
+    const currentSkill = await db.queryOne(
+      'SELECT id, skill_level, experience FROM skills WHERE character_id = ? AND skill_name = ?',
+      [characterId, normalizedSkillName]
+    );
+
+    let oldLevel, oldExp, oldRank;
+    let skillId;
+
+    if (currentSkill) {
+      oldLevel = currentSkill.skill_level;
+      oldExp = currentSkill.experience;
+      oldRank = getRankFromLevel(oldLevel);
+      skillId = currentSkill.id;
+    } else {
+      // Skill doesn't exist yet, create it
+      oldLevel = 1;
+      oldExp = 0;
+      oldRank = 'NOVICE';
+      skillId = null;
+    }
+
+    // Calculate new experience and level
+    const newExp = oldExp + expAmount;
+    const newLevel = Math.min(getLevelFromExp(newExp), EXP_CURVE.maxLevel);
+    const newRank = getRankFromLevel(newLevel);
+
+    // Determine if level or rank changed
+    const leveledUp = newLevel > oldLevel;
+    const rankChanged = newRank !== oldRank;
+    const levelsGained = newLevel - oldLevel;
+
+    // Update or insert skill record
+    if (skillId) {
+      await db.query(
+        'UPDATE skills SET skill_level = ?, experience = ? WHERE id = ?',
+        [newLevel, newExp, skillId]
+      );
+    } else {
+      await db.query(
+        'INSERT INTO skills (character_id, skill_name, skill_level, experience) VALUES (?, ?, ?, ?)',
+        [characterId, normalizedSkillName, newLevel, newExp]
+      );
+    }
+
+    // Get skill display info
+    const skillInfo = getSkillInfo(normalizedSkillName);
+    const displayName = skillInfo?.displayName || normalizedSkillName;
+
+    // Build result
+    const result = {
+      success: true,
+      skillName: normalizedSkillName,
+      displayName,
+      expAdded: expAmount,
+      oldExp,
+      newExp,
+      oldLevel,
+      newLevel,
+      leveledUp,
+      levelsGained,
+      oldRank,
+      newRank,
+      rankChanged,
+      newRankName: getRankDisplayName(newRank),
+      isMaxLevel: newLevel >= EXP_CURVE.maxLevel
+    };
+
+    // Add progress info
+    const progress = getExpProgress(newExp);
+    result.progress = progress;
+
+    // Generate notification message
+    result.notification = generateLevelUpNotification(result);
+
+    return result;
+  } catch (err) {
+    return {
+      success: false,
+      error: `Failed to add skill experience: ${err.message}`
+    };
+  }
+}
+
+/**
+ * Generate notification message for skill experience gain
+ * @param {Object} result - Result from addSkillExperience
+ * @returns {string} Notification message
+ */
+function generateLevelUpNotification(result) {
+  const lines = [];
+
+  // Experience gain line
+  lines.push(`+${result.expAdded} ${result.displayName} experience`);
+
+  // Level up notification
+  if (result.leveledUp) {
+    if (result.levelsGained === 1) {
+      lines.push(`Your ${result.displayName} skill has increased to level ${result.newLevel}!`);
+    } else {
+      lines.push(`Your ${result.displayName} skill has increased by ${result.levelsGained} levels to level ${result.newLevel}!`);
+    }
+
+    // Rank change notification
+    if (result.rankChanged) {
+      lines.push(`You have achieved ${result.newRankName} rank in ${result.displayName}!`);
+    }
+
+    // Max level notification
+    if (result.isMaxLevel) {
+      lines.push(`Congratulations! You have mastered ${result.displayName}!`);
+    }
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Process experience gain from an activity and update skill
+ * Combines calculateExpGain with addSkillExperience
+ * @param {number} characterId - Character ID
+ * @param {string} skillName - Skill name
+ * @param {Object} options - Options for experience calculation
+ * @returns {Promise<Object>} Combined result
+ */
+async function processSkillExperience(characterId, skillName, options = {}) {
+  // Calculate experience from activity
+  const expResult = calculateExpGain(options);
+
+  if (!expResult.success) {
+    return {
+      success: false,
+      error: expResult.error
+    };
+  }
+
+  if (expResult.expGained === 0) {
+    return {
+      success: true,
+      expGained: 0,
+      leveledUp: false,
+      skillName,
+      message: 'No experience gained (activity too trivial)'
+    };
+  }
+
+  // Add experience to skill
+  const addResult = await addSkillExperience(characterId, skillName, expResult.expGained);
+
+  if (!addResult.success) {
+    return addResult;
+  }
+
+  // Combine results
+  return {
+    ...addResult,
+    activityType: options.activityType,
+    baseExp: expResult.baseExp,
+    difficultyMod: expResult.difficultyMod,
+    bonusMultiplier: expResult.bonusMultiplier,
+    firstTimeMultiplier: expResult.firstTimeMultiplier
+  };
+}
+
+/**
+ * Batch add experience to multiple skills
+ * @param {number} characterId - Character ID
+ * @param {Array<{skillName: string, expAmount: number}>} skillExps - Array of skill/exp pairs
+ * @returns {Promise<Object>} Combined results
+ */
+async function addMultipleSkillExperience(characterId, skillExps) {
+  if (!characterId || !Array.isArray(skillExps)) {
+    return {
+      success: false,
+      error: 'Character ID and skill experience array are required'
+    };
+  }
+
+  const results = [];
+  const levelUps = [];
+  const errors = [];
+
+  for (const { skillName, expAmount } of skillExps) {
+    const result = await addSkillExperience(characterId, skillName, expAmount);
+    results.push(result);
+
+    if (!result.success) {
+      errors.push({ skillName, error: result.error });
+    } else if (result.leveledUp) {
+      levelUps.push({
+        skillName: result.displayName,
+        oldLevel: result.oldLevel,
+        newLevel: result.newLevel,
+        rankChanged: result.rankChanged,
+        newRankName: result.newRankName
+      });
+    }
+  }
+
+  return {
+    success: errors.length === 0,
+    results,
+    levelUps,
+    errors,
+    totalLevelUps: levelUps.length
+  };
+}
+
+/**
+ * Check if a skill would level up with given experience
+ * Does not modify database - for preview purposes
+ * @param {number} characterId - Character ID
+ * @param {string} skillName - Skill name
+ * @param {number} expAmount - Experience to add
+ * @returns {Promise<Object>} Preview of what would happen
+ */
+async function previewSkillExperience(characterId, skillName, expAmount) {
+  if (!characterId || !skillName) {
+    return {
+      success: false,
+      error: 'Character ID and skill name are required'
+    };
+  }
+
+  const currentSkill = await getCharacterSkill(characterId, skillName);
+  const oldLevel = currentSkill.skillLevel;
+  const oldExp = currentSkill.experience;
+  const oldRank = getRankFromLevel(oldLevel);
+
+  const newExp = oldExp + expAmount;
+  const newLevel = Math.min(getLevelFromExp(newExp), EXP_CURVE.maxLevel);
+  const newRank = getRankFromLevel(newLevel);
+
+  const progress = getExpProgress(newExp);
+
+  return {
+    success: true,
+    skillName,
+    currentLevel: oldLevel,
+    currentExp: oldExp,
+    currentRank: oldRank,
+    currentRankName: getRankDisplayName(oldRank),
+    expToAdd: expAmount,
+    newLevel,
+    newExp,
+    newRank,
+    newRankName: getRankDisplayName(newRank),
+    wouldLevelUp: newLevel > oldLevel,
+    levelsGained: newLevel - oldLevel,
+    wouldRankUp: newRank !== oldRank,
+    progress,
+    isMaxLevel: newLevel >= EXP_CURVE.maxLevel
+  };
+}
+
+/**
+ * Set skill to a specific level (admin function)
+ * @param {number} characterId - Character ID
+ * @param {string} skillName - Skill name
+ * @param {number} level - Target level
+ * @returns {Promise<Object>} Result
+ */
+async function setSkillLevel(characterId, skillName, level) {
+  if (!characterId || !skillName) {
+    return {
+      success: false,
+      error: 'Character ID and skill name are required'
+    };
+  }
+
+  if (!isValidSkill(skillName)) {
+    return {
+      success: false,
+      error: `Invalid skill name: ${skillName}`
+    };
+  }
+
+  const targetLevel = Math.min(Math.max(1, level), EXP_CURVE.maxLevel);
+  const targetExp = getTotalExpForLevel(targetLevel);
+  const normalizedSkillName = skillName.toLowerCase().trim();
+
+  try {
+    const existing = await db.queryOne(
+      'SELECT id FROM skills WHERE character_id = ? AND skill_name = ?',
+      [characterId, normalizedSkillName]
+    );
+
+    if (existing) {
+      await db.query(
+        'UPDATE skills SET skill_level = ?, experience = ? WHERE id = ?',
+        [targetLevel, targetExp, existing.id]
+      );
+    } else {
+      await db.query(
+        'INSERT INTO skills (character_id, skill_name, skill_level, experience) VALUES (?, ?, ?, ?)',
+        [characterId, normalizedSkillName, targetLevel, targetExp]
+      );
+    }
+
+    const rank = getRankFromLevel(targetLevel);
+    const skillInfo = getSkillInfo(normalizedSkillName);
+
+    return {
+      success: true,
+      skillName: normalizedSkillName,
+      displayName: skillInfo?.displayName || normalizedSkillName,
+      level: targetLevel,
+      experience: targetExp,
+      rank,
+      rankName: getRankDisplayName(rank)
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: `Failed to set skill level: ${err.message}`
+    };
+  }
+}
+
+/**
+ * Reset a skill to level 1 (admin function)
+ * @param {number} characterId - Character ID
+ * @param {string} skillName - Skill name
+ * @returns {Promise<Object>} Result
+ */
+async function resetSkill(characterId, skillName) {
+  return setSkillLevel(characterId, skillName, 1);
+}
+
+/**
+ * Delete a skill from a character (admin function)
+ * @param {number} characterId - Character ID
+ * @param {string} skillName - Skill name
+ * @returns {Promise<Object>} Result
+ */
+async function deleteSkill(characterId, skillName) {
+  if (!characterId || !skillName) {
+    return {
+      success: false,
+      error: 'Character ID and skill name are required'
+    };
+  }
+
+  const normalizedSkillName = skillName.toLowerCase().trim();
+
+  try {
+    const result = await db.query(
+      'DELETE FROM skills WHERE character_id = ? AND skill_name = ?',
+      [characterId, normalizedSkillName]
+    );
+
+    return {
+      success: true,
+      deleted: result.affectedRows > 0,
+      skillName: normalizedSkillName
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: `Failed to delete skill: ${err.message}`
+    };
+  }
+}
+
+// ============================================
 // Formatting Functions
 // ============================================
 
@@ -737,6 +1140,16 @@ module.exports = {
   getCharacterSkill,
   getAllCharacterSkills,
   getCharacterSkillsByCategory,
+
+  // Skill level-up handler functions
+  addSkillExperience,
+  generateLevelUpNotification,
+  processSkillExperience,
+  addMultipleSkillExperience,
+  previewSkillExperience,
+  setSkillLevel,
+  resetSkill,
+  deleteSkill,
 
   // Formatting functions
   formatExp,

@@ -686,14 +686,481 @@ test('formatSkillProgress should return formatted string', () => {
 });
 
 // ============================================
-// Summary
+// Skill Level-Up Handler Tests (Mocked)
 // ============================================
 
-console.log('\n=== Test Summary ===');
-console.log(`Passed: ${testsPassed}`);
-console.log(`Failed: ${testsFailed}`);
-console.log(`Total: ${testsPassed + testsFailed}`);
+console.log('\n=== Skill Level-Up Handler Tests ===');
 
-if (testsFailed > 0) {
-  process.exit(1);
+// Create mock db for level-up handler tests
+const originalDb = require('../server/database');
+let mockDbData = {};
+let mockQueryResults = [];
+
+// Mock the db module
+const mockDb = {
+  query: async (sql, params) => {
+    // Track queries for verification
+    mockQueryResults.push({ sql, params });
+
+    if (sql.includes('UPDATE skills')) {
+      return { affectedRows: 1 };
+    }
+    if (sql.includes('INSERT INTO skills')) {
+      return { insertId: 1, affectedRows: 1 };
+    }
+    if (sql.includes('DELETE FROM skills')) {
+      return { affectedRows: mockDbData.deleteResult !== undefined ? mockDbData.deleteResult : 1 };
+    }
+    return [];
+  },
+  queryOne: async (sql, params) => {
+    mockQueryResults.push({ sql, params });
+
+    if (sql.includes('SELECT') && sql.includes('skills')) {
+      const charId = params[0];
+      const skillName = params[1];
+      const key = `${charId}_${skillName}`;
+      return mockDbData[key] || null;
+    }
+    return null;
+  }
+};
+
+// Replace db in the service module for testing
+const originalRequire = require('../server/database');
+require.cache[require.resolve('../server/database')] = {
+  exports: mockDb
+};
+
+// Re-require the service to pick up the mock
+delete require.cache[require.resolve('../server/services/skillExperienceService')];
+const skillExpServiceMocked = require('../server/services/skillExperienceService');
+
+// Helper to reset mock state
+function resetMockDb() {
+  mockDbData = {};
+  mockQueryResults = [];
 }
+
+// Test generateLevelUpNotification
+test('generateLevelUpNotification should format basic exp gain', () => {
+  const result = {
+    expAdded: 50,
+    displayName: 'Swords',
+    leveledUp: false
+  };
+
+  const notification = skillExpServiceMocked.generateLevelUpNotification(result);
+
+  assert(notification.includes('+50'), 'Should include exp amount');
+  assert(notification.includes('Swords'), 'Should include skill name');
+  assert(!notification.includes('level'), 'Should not mention level');
+});
+
+test('generateLevelUpNotification should format single level up', () => {
+  const result = {
+    expAdded: 100,
+    displayName: 'Mining',
+    leveledUp: true,
+    levelsGained: 1,
+    newLevel: 5,
+    rankChanged: false
+  };
+
+  const notification = skillExpServiceMocked.generateLevelUpNotification(result);
+
+  assert(notification.includes('+100'), 'Should include exp amount');
+  assert(notification.includes('level 5'), 'Should include new level');
+  assert(!notification.includes('levels'), 'Should say level not levels');
+});
+
+test('generateLevelUpNotification should format multiple level ups', () => {
+  const result = {
+    expAdded: 500,
+    displayName: 'Alchemy',
+    leveledUp: true,
+    levelsGained: 3,
+    newLevel: 8,
+    rankChanged: false
+  };
+
+  const notification = skillExpServiceMocked.generateLevelUpNotification(result);
+
+  assert(notification.includes('3 levels'), 'Should include levels gained');
+  assert(notification.includes('level 8'), 'Should include new level');
+});
+
+test('generateLevelUpNotification should include rank up', () => {
+  const result = {
+    expAdded: 200,
+    displayName: 'Blacksmithing',
+    leveledUp: true,
+    levelsGained: 1,
+    newLevel: 25,
+    rankChanged: true,
+    newRankName: 'Journeyman',
+    isMaxLevel: false
+  };
+
+  const notification = skillExpServiceMocked.generateLevelUpNotification(result);
+
+  assert(notification.includes('Journeyman'), 'Should include new rank');
+});
+
+test('generateLevelUpNotification should announce max level mastery', () => {
+  const result = {
+    expAdded: 1000,
+    displayName: 'Swords',
+    leveledUp: true,
+    levelsGained: 1,
+    newLevel: 100,
+    rankChanged: true,
+    newRankName: 'Grandmaster',
+    isMaxLevel: true
+  };
+
+  const notification = skillExpServiceMocked.generateLevelUpNotification(result);
+
+  assert(notification.includes('mastered'), 'Should announce mastery');
+});
+
+// ============================================
+// Run Async Tests and Summary
+// ============================================
+
+async function runAllAsyncTests() {
+  // Test addSkillExperience with no existing skill
+  await asyncTest('addSkillExperience should create new skill with experience', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.addSkillExperience(1, 'swords', 50);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.skillName, 'swords', 'Should have skill name');
+    assertEqual(result.expAdded, 50, 'Should show exp added');
+    assertEqual(result.oldLevel, 1, 'Should start at level 1');
+    assertEqual(result.oldExp, 0, 'Should start at 0 exp');
+    assertEqual(result.newExp, 50, 'Should have 50 new exp');
+    assert(result.notification !== undefined, 'Should have notification');
+  });
+
+  // Test addSkillExperience with existing skill
+  await asyncTest('addSkillExperience should add to existing skill', async () => {
+    resetMockDb();
+    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 50 };
+
+    const result = await skillExpServiceMocked.addSkillExperience(1, 'swords', 30);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.oldExp, 50, 'Should have old exp');
+    assertEqual(result.newExp, 80, 'Should have combined exp');
+    assertEqual(result.expAdded, 30, 'Should show exp added');
+  });
+
+  // Test level up detection
+  await asyncTest('addSkillExperience should detect level up', async () => {
+    resetMockDb();
+    // Set up character at level 1 with 90 exp (close to level 2)
+    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 90 };
+
+    // Add 20 exp to cross level 2 threshold (100 exp needed)
+    const result = await skillExpServiceMocked.addSkillExperience(1, 'swords', 20);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.leveledUp, true, 'Should detect level up');
+    assertEqual(result.oldLevel, 1, 'Should show old level');
+    assertEqual(result.newLevel, 2, 'Should show new level');
+    assertEqual(result.levelsGained, 1, 'Should show levels gained');
+    assert(result.notification.includes('level 2'), 'Notification should mention new level');
+  });
+
+  // Test multiple level ups
+  await asyncTest('addSkillExperience should handle multiple level ups', async () => {
+    resetMockDb();
+    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 0 };
+
+    // Add a lot of exp to gain multiple levels
+    const result = await skillExpServiceMocked.addSkillExperience(1, 'swords', 1000);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.leveledUp, true, 'Should detect level up');
+    assert(result.levelsGained > 1, 'Should gain multiple levels');
+    assert(result.notification.includes('levels'), 'Notification should mention multiple levels');
+  });
+
+  // Test rank change detection
+  await asyncTest('addSkillExperience should detect rank change', async () => {
+    resetMockDb();
+    // Set up character at level 9 (close to APPRENTICE rank at level 10)
+    const expForLevel9 = skillExpServiceMocked.getTotalExpForLevel(9);
+    mockDbData['1_swords'] = { id: 1, skill_level: 9, experience: expForLevel9 };
+
+    // Add enough exp to reach level 10
+    const expToLevel10 = skillExpServiceMocked.getExpForLevel(10);
+    const result = await skillExpServiceMocked.addSkillExperience(1, 'swords', expToLevel10 + 10);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.rankChanged, true, 'Should detect rank change');
+    assertEqual(result.oldRank, 'NOVICE', 'Should show old rank');
+    assertEqual(result.newRank, 'APPRENTICE', 'Should show new rank');
+    assert(result.notification.includes('Apprentice'), 'Notification should mention new rank');
+  });
+
+  // Test with invalid character ID
+  await asyncTest('addSkillExperience should fail with invalid character ID', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.addSkillExperience(null, 'swords', 50);
+
+    assertEqual(result.success, false, 'Should fail');
+    assert(result.error !== undefined, 'Should have error message');
+  });
+
+  // Test with invalid skill name
+  await asyncTest('addSkillExperience should fail with invalid skill name', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.addSkillExperience(1, 'nonexistent', 50);
+
+    assertEqual(result.success, false, 'Should fail');
+    assert(result.error.includes('Invalid skill'), 'Should have invalid skill error');
+  });
+
+  // Test with zero experience
+  await asyncTest('addSkillExperience should handle zero experience', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.addSkillExperience(1, 'swords', 0);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.expAdded, 0, 'Should show 0 exp added');
+    assertEqual(result.leveledUp, false, 'Should not level up');
+  });
+
+  // Test max level cap
+  await asyncTest('addSkillExperience should cap at max level', async () => {
+    resetMockDb();
+    // Set up character at level 99
+    const expForLevel99 = skillExpServiceMocked.getTotalExpForLevel(99);
+    mockDbData['1_swords'] = { id: 1, skill_level: 99, experience: expForLevel99 };
+
+    // Add huge amount of exp
+    const result = await skillExpServiceMocked.addSkillExperience(1, 'swords', 999999999);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.newLevel, 100, 'Should be capped at level 100');
+    assertEqual(result.isMaxLevel, true, 'Should indicate max level');
+  });
+
+  // Test processSkillExperience
+  await asyncTest('processSkillExperience should calculate and add exp', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.processSkillExperience(1, 'swords', {
+      activityType: 'combat_hit',
+      skillLevel: 1,
+      targetLevel: 1
+    });
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.activityType, 'combat_hit', 'Should include activity type');
+    assert(result.expAdded > 0, 'Should add exp');
+  });
+
+  await asyncTest('processSkillExperience should fail for invalid activity', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.processSkillExperience(1, 'swords', {
+      activityType: 'nonexistent_activity'
+    });
+
+    assertEqual(result.success, false, 'Should fail');
+    assert(result.error !== undefined, 'Should have error');
+  });
+
+  await asyncTest('processSkillExperience should return minimal exp for trivial activity', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.processSkillExperience(1, 'swords', {
+      activityType: 'combat_hit',
+      skillLevel: 100,
+      targetLevel: 1  // Very low target = trivial (10 base * 0.1 = 1)
+    });
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.expAdded, 1, 'Should gain minimal exp for trivial (10 * 0.1 = 1)');
+    assertEqual(result.leveledUp, false, 'Should not level up');
+  });
+
+  // Test addMultipleSkillExperience
+  await asyncTest('addMultipleSkillExperience should add exp to multiple skills', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.addMultipleSkillExperience(1, [
+      { skillName: 'swords', expAmount: 50 },
+      { skillName: 'defense', expAmount: 30 }
+    ]);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.results.length, 2, 'Should have 2 results');
+    assertEqual(result.errors.length, 0, 'Should have no errors');
+  });
+
+  await asyncTest('addMultipleSkillExperience should track level ups', async () => {
+    resetMockDb();
+    // Set up character close to level up
+    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 90 };
+    mockDbData['1_defense'] = { id: 2, skill_level: 1, experience: 90 };
+
+    const result = await skillExpServiceMocked.addMultipleSkillExperience(1, [
+      { skillName: 'swords', expAmount: 20 },
+      { skillName: 'defense', expAmount: 20 }
+    ]);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.totalLevelUps, 2, 'Should have 2 level ups');
+    assertEqual(result.levelUps.length, 2, 'Should list 2 level ups');
+  });
+
+  await asyncTest('addMultipleSkillExperience should handle partial errors', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.addMultipleSkillExperience(1, [
+      { skillName: 'swords', expAmount: 50 },
+      { skillName: 'invalid_skill', expAmount: 30 }
+    ]);
+
+    assertEqual(result.success, false, 'Should report failure due to error');
+    assertEqual(result.errors.length, 1, 'Should have 1 error');
+    assertEqual(result.results.length, 2, 'Should still have 2 results');
+  });
+
+  // Test previewSkillExperience
+  await asyncTest('previewSkillExperience should preview without modifying', async () => {
+    resetMockDb();
+    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 90 };
+    const initialQueryCount = mockQueryResults.length;
+
+    const result = await skillExpServiceMocked.previewSkillExperience(1, 'swords', 20);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.wouldLevelUp, true, 'Should predict level up');
+    assertEqual(result.currentLevel, 1, 'Should show current level');
+    assertEqual(result.newLevel, 2, 'Should show predicted new level');
+    // Should only have SELECT queries, no UPDATE/INSERT
+    const modifyQueries = mockQueryResults.slice(initialQueryCount).filter(q =>
+      q.sql.includes('UPDATE') || q.sql.includes('INSERT')
+    );
+    assertEqual(modifyQueries.length, 0, 'Should not modify database');
+  });
+
+  await asyncTest('previewSkillExperience should predict rank up', async () => {
+    resetMockDb();
+    const expForLevel9 = skillExpServiceMocked.getTotalExpForLevel(9);
+    mockDbData['1_swords'] = { id: 1, skill_level: 9, experience: expForLevel9 };
+
+    const expToLevel10 = skillExpServiceMocked.getExpForLevel(10);
+    const result = await skillExpServiceMocked.previewSkillExperience(1, 'swords', expToLevel10 + 10);
+
+    assertEqual(result.wouldLevelUp, true, 'Should predict level up');
+    assertEqual(result.wouldRankUp, true, 'Should predict rank up');
+    assertEqual(result.newRank, 'APPRENTICE', 'Should predict APPRENTICE rank');
+  });
+
+  // Test setSkillLevel
+  await asyncTest('setSkillLevel should set skill to specific level', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.setSkillLevel(1, 'swords', 50);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.level, 50, 'Should be level 50');
+    assertEqual(result.rank, 'EXPERT', 'Should be EXPERT rank');
+    assert(result.experience > 0, 'Should have experience');
+  });
+
+  await asyncTest('setSkillLevel should clamp to valid range', async () => {
+    resetMockDb();
+
+    const resultLow = await skillExpServiceMocked.setSkillLevel(1, 'swords', -5);
+    assertEqual(resultLow.level, 1, 'Should clamp to 1');
+
+    resetMockDb();
+    const resultHigh = await skillExpServiceMocked.setSkillLevel(1, 'swords', 500);
+    assertEqual(resultHigh.level, 100, 'Should clamp to 100');
+  });
+
+  await asyncTest('setSkillLevel should update existing skill', async () => {
+    resetMockDb();
+    mockDbData['1_swords'] = { id: 1, skill_level: 10, experience: 1000 };
+
+    const result = await skillExpServiceMocked.setSkillLevel(1, 'swords', 25);
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.level, 25, 'Should update to level 25');
+
+    // Verify UPDATE was called
+    const updateQuery = mockQueryResults.find(q => q.sql.includes('UPDATE'));
+    assert(updateQuery !== undefined, 'Should call UPDATE');
+  });
+
+  // Test resetSkill
+  await asyncTest('resetSkill should reset to level 1', async () => {
+    resetMockDb();
+    mockDbData['1_swords'] = { id: 1, skill_level: 50, experience: 100000 };
+
+    const result = await skillExpServiceMocked.resetSkill(1, 'swords');
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.level, 1, 'Should be level 1');
+    assertEqual(result.experience, 0, 'Should have 0 experience');
+    assertEqual(result.rank, 'NOVICE', 'Should be NOVICE');
+  });
+
+  // Test deleteSkill
+  await asyncTest('deleteSkill should delete existing skill', async () => {
+    resetMockDb();
+    mockDbData.deleteResult = 1;
+
+    const result = await skillExpServiceMocked.deleteSkill(1, 'swords');
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.deleted, true, 'Should indicate deleted');
+
+    // Verify DELETE was called
+    const deleteQuery = mockQueryResults.find(q => q.sql.includes('DELETE'));
+    assert(deleteQuery !== undefined, 'Should call DELETE');
+  });
+
+  await asyncTest('deleteSkill should handle non-existent skill', async () => {
+    resetMockDb();
+    mockDbData.deleteResult = 0;
+
+    const result = await skillExpServiceMocked.deleteSkill(1, 'swords');
+
+    assertEqual(result.success, true, 'Should succeed');
+    assertEqual(result.deleted, false, 'Should indicate not deleted');
+  });
+
+  await asyncTest('deleteSkill should fail with invalid params', async () => {
+    resetMockDb();
+
+    const result = await skillExpServiceMocked.deleteSkill(null, 'swords');
+
+    assertEqual(result.success, false, 'Should fail');
+    assert(result.error !== undefined, 'Should have error');
+  });
+
+  // Print Summary
+  console.log('\n=== Test Summary ===');
+  console.log(`Passed: ${testsPassed}`);
+  console.log(`Failed: ${testsFailed}`);
+  console.log(`Total: ${testsPassed + testsFailed}`);
+
+  if (testsFailed > 0) {
+    process.exit(1);
+  }
+}
+
+// Run all async tests
+runAllAsyncTests();

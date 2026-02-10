@@ -188,7 +188,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Skill System
 - [x] Create skill experience gain calculator
-- [ ] Add skill level-up handler
+- [x] Add skill level-up handler
 - [ ] Create "skills" command to display character skills
 - [ ] Add skill usage validation (level requirements)
 - [ ] Create skill training system (NPCs teach skills)
