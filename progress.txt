@@ -4914,3 +4914,85 @@
   - Integrates with existing combatExperienceService pattern but adds quest and crafting
   - Next task: "Add level-up handler with stat point distribution"
 ---
+
+## Iteration 127 - Add level-up handler with stat point distribution
+- What was implemented:
+  - Created server/services/levelUpHandler.js - comprehensive level-up and stat distribution system
+  - Created database/migrations/033_add_character_stat_points.sql - adds stat_points, allocated_stats_json, max_health, max_mana columns
+  - Features:
+    - Exponential experience curve: base 100 exp, 1.15 growth factor
+    - Max level: 100
+    - 5 stat points awarded per level
+    - Milestone bonuses: level 10 (+2), 25 (+3), 50 (+5), 75 (+5), 100 (+10)
+    - Six allocatable stats: strength, agility, intelligence, wisdom, constitution, charisma
+    - Derived stat bonuses: constitution (+5 max health), wisdom (+3 max mana), intelligence (+2 max mana)
+    - Experience curve functions: getExpRequiredForLevel, getExpForNextLevel, getLevelForExp, getExpProgress
+    - Stat point functions: getStatPointsForLevel, getTotalStatPointsForLevel, isValidStat, parseAllocatedStats
+    - Level-up functions: checkLevelUp, processLevelUp, processLevelUpWithNotifications
+    - Stat allocation: allocateStatPoints, allocateMultipleStats
+    - Query functions: getStatAllocationStatus, getEffectiveStats
+    - Formatting: formatLevelUp, formatStatAllocation, formatExpProgress
+  - 73 tests in tests/levelUpHandler.test.js
+
+- Files changed:
+  - server/services/levelUpHandler.js (new - level-up handler service)
+  - database/migrations/033_add_character_stat_points.sql (new - stat points migration)
+  - tests/levelUpHandler.test.js (new - 73 tests)
+  - package.json (updated - added test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Level-up handler is at server/services/levelUpHandler.js
+  - Import: const levelUpHandler = require('./services/levelUpHandler')
+  - Key functions:
+    - processLevelUp(characterId) -> { success, leveledUp, oldLevel, newLevel, statPointsEarned, ... }
+    - processLevelUpWithNotifications(characterId) -> includes notifications array
+    - allocateStatPoints(characterId, statName, points) -> allocate points to a stat
+    - allocateMultipleStats(characterId, { strength: 2, agility: 3 }) -> batch allocation
+    - getStatAllocationStatus(characterId) -> current allocation info
+    - getEffectiveStats(characterId) -> combined base + race + class + allocated stats
+    - getLevelForExp(totalExp) -> calculate level from experience
+    - getExpProgress(level, exp) -> progress bar info
+  - Experience at level 2: 100 (base), grows exponentially by 1.15x per level
+  - Call processLevelUp after awarding experience to check for level-ups
+  - Integrates with classService and raceService for effective stats calculation
+  - Next task: "Create level requirement curve (exponential growth)"
+---
+
+## Iteration 128 - Create level requirement curve (exponential growth)
+- What was implemented:
+  - Created server/services/levelRequirementCurve.js - dedicated exponential experience curve service
+  - Core curve functions: getExpForLevelTransition, getTotalExpForLevel, getLevelFromExp, getProgressDetails
+  - Lookup table system with caching for fast access (generateLookupTable, getLookupTable, getFromLookupTable)
+  - Curve analysis functions: getExpRange, getExpBetweenLevels, estimateLevelGain, getCurveStatistics
+  - Four curve presets: standard (1.15x), casual (1.10x), hardcore (1.20x), accelerated (1.08x)
+  - Preset management: getPresets, getPreset, getActiveCurve, setActiveCurve, resetToStandard
+  - Curve comparison function: compareCurves for analyzing different progression rates
+  - Formatting functions: formatExp, formatProgressBar, formatLevelRequirement, formatCurveTable
+  - Validation functions: validateLevel, validateExp
+  - 64 tests in tests/levelRequirementCurve.test.js
+
+- Files changed:
+  - server/services/levelRequirementCurve.js (new - exponential curve service)
+  - tests/levelRequirementCurve.test.js (new - 64 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Level requirement curve service is at server/services/levelRequirementCurve.js
+  - Import: const levelRequirementCurve = require('./services/levelRequirementCurve')
+  - Key functions:
+    - getTotalExpForLevel(level, curve?) -> total exp needed to reach level
+    - getExpForLevelTransition(fromLevel, curve?) -> exp for single level-up
+    - getLevelFromExp(totalExp, curve?) -> calculate level from exp (binary search)
+    - getProgressDetails(level, totalExp, curve?) -> { expInCurrentLevel, expForNextLevel, percentage, ... }
+    - estimateLevelGain(currentLevel, currentExp, expGained, curve?) -> preview level-ups
+    - getCurveStatistics(curve?) -> curve analysis including milestones, halfway point
+  - Curve presets: standard, casual, hardcore, accelerated
+  - Use setActiveCurve('preset') or setActiveCurve({ baseExp, growthFactor, maxLevel }) to change curve
+  - Lookup table is auto-cached for performance (getLookupTable)
+  - formatCurveTable(startLevel, endLevel) for ASCII visualization
+  - This service is standalone and independent of levelUpHandler.js
+  - levelUpHandler.js has its own curve implementation for backwards compatibility
+  - Use this service when you need detailed curve analysis, comparisons, or custom curves
+  - Next task: "Add level-up notification and celebration"
+---
