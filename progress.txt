@@ -4776,3 +4776,141 @@
   - Cost multipliers by type: basic=1.0, advanced=1.5, master=2.0, specialized=1.25
   - Next task: "Add skill decay for unused skills (optional)"
 ---
+
+## Iteration 125 - Add skill decay for unused skills (optional)
+- What was implemented:
+  - Created database/migrations/032_add_skill_last_used.sql - adds last_used column to skills table
+  - Created server/services/skillDecayService.js - comprehensive skill decay system
+  - Default config: 30 days inactivity threshold, 7-day decay intervals, 2-5% exp decay
+  - Features:
+    - Configuration management: getConfig, setConfig, resetConfig, setDecayEnabled
+    - Immunity system: addImmuneSkill, removeImmuneSkill, addImmuneCategory, removeImmuneCategory
+    - Decay calculations: isSkillImmune, getDaysSinceLastUse, calculateDecay
+    - Skill usage tracking: markSkillUsed, getSkillLastUsed
+    - Decay application: applySkillDecay, applyAllSkillDecay, previewAllSkillDecay
+    - At-risk detection: getSkillsAtRiskOfDecay (with warning days parameter)
+    - Formatting: formatDecayNotification, formatDecayWarning, formatSkillDecayStatus, formatDecaySummary
+  - 54 tests in tests/skillDecayService.test.js
+
+- Files changed:
+  - database/migrations/032_add_skill_last_used.sql (new - adds last_used column)
+  - server/services/skillDecayService.js (new - skill decay service)
+  - tests/skillDecayService.test.js (new - 54 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Skill decay service is at server/services/skillDecayService.js
+  - Import: const skillDecayService = require('./services/skillDecayService')
+  - Key functions:
+    - markSkillUsed(characterId, skillName) - call when skill is used
+    - applySkillDecay(characterId, skillName) - apply decay to single skill
+    - applyAllSkillDecay(characterId) - apply decay to all character skills
+    - previewAllSkillDecay(characterId) - preview without applying
+    - getSkillsAtRiskOfDecay(characterId, warningDays) - get at-risk and decaying skills
+    - calculateDecay(skill) - calculate decay for skill object
+  - Default decay settings:
+    - inactivityThresholdDays: 30 (days before decay starts)
+    - decayIntervalDays: 7 (how often decay is applied)
+    - baseDecayPercent: 2% (base exp loss per interval)
+    - maxDecayPercent: 5% (cap on decay percent)
+    - minimumSkillLevel: 1 (skills won't go below this)
+  - Configuration can be changed at runtime with setConfig()
+  - Skills/categories can be made immune to decay
+  - Decay increases slightly with more intervals past threshold (sqrt scaling)
+  - Database migration adds last_used TIMESTAMP column with index
+  - Next task: "Create skill mastery bonuses at milestones"
+---
+
+## Iteration 126 - Create skill mastery bonuses at milestones
+- What was implemented:
+  - Created server/services/skillMasteryService.js - comprehensive skill mastery bonus system
+  - Milestone levels: 10 (Apprentice), 25 (Journeyman), 50 (Expert), 75 (Master), 100 (Grandmaster)
+  - Features:
+    - getMilestoneTierName(milestone) - get tier name for a milestone
+    - getHighestMilestoneReached(skillLevel) - get highest milestone for a level
+    - getMilestonesReached(skillLevel) - get all milestones reached at a level
+    - getNextMilestone(skillLevel) - get next milestone to achieve
+    - getLevelsUntilNextMilestone(skillLevel) - levels remaining to next milestone
+    - isMilestoneLevel(level) - check if a level is a milestone
+    - getSkillCategory(skillName) - get category from skillExperienceService
+    - getMilestoneBonuses(category, milestone) - get bonuses for a category at milestone
+    - getSkillBonuses(skillName, skillLevel) - get all bonuses for a skill at level
+    - getBonusValue(skillName, skillLevel, bonusType) - get specific bonus value
+    - applyBonus(baseValue, bonusPercent, isReduction) - apply bonus to a value
+    - getCharacterMasteries(characterId) - get all mastery info for character
+    - getCharacterCategoryBonuses(characterId, category) - get combined bonuses for category
+    - getNewlyAchievedMilestones(oldLevel, newLevel) - detect milestone achievements
+    - generateMilestoneNotification(skillName, milestone, category) - create achievement notification
+    - processSkillLevelUp(skillName, oldLevel, newLevel) - check for mastery achievements
+    - formatSkillMastery(skillName, skillLevel) - format mastery info for display
+    - formatCharacterMasteries(masteryData) - format all character masteries
+    - formatMilestoneAchievement(notification) - format achievement message
+    - formatBonusSummary(skillName, skillLevel) - short bonus summary
+  - Bonus types by category:
+    - Combat: damage, crit_chance, speed, efficiency, cooldown, experience
+    - Crafting: success_rate, quality, efficiency, speed, yield, experience
+    - Gathering: yield, success_rate, speed, efficiency, quality, experience
+    - Magic: potency, efficiency, crit_chance, cooldown, speed, experience
+    - Utility: success_rate, efficiency, speed, cooldown, quality, experience
+  - 67 tests in tests/skillMasteryService.test.js
+
+- Files changed:
+  - server/services/skillMasteryService.js (new - skill mastery bonus service)
+  - tests/skillMasteryService.test.js (new - 67 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Skill mastery service is at server/services/skillMasteryService.js
+  - Import: const skillMasteryService = require('./services/skillMasteryService')
+  - Key functions:
+    - getSkillBonuses(skillName, skillLevel) -> all bonuses for skill
+    - getBonusValue(skillName, skillLevel, bonusType) -> specific bonus %
+    - processSkillLevelUp(skillName, oldLevel, newLevel) -> check for achievements
+    - applyBonus(baseValue, bonusPercent, isReduction) -> apply bonus to value
+  - Milestone levels: 10, 25, 50, 75, 100
+  - Tier names: Apprentice, Journeyman, Expert, Master, Grandmaster
+  - Bonus types: damage, crit_chance, efficiency, speed, quality, yield, potency, success_rate, cooldown, experience
+  - Bonuses are cumulative - higher milestones give higher values, taking the best
+  - Level 100 in any skill grants +10% experience bonus for that skill
+  - Use with skillExperienceService for level-up detection
+  - Next task: "Create experience gain calculator (combat, quests, crafting)"
+---
+
+## Iteration 124 - Create experience gain calculator (combat, quests, crafting)
+- What was implemented:
+  - Created unified experience gain service: server/services/experienceGainService.js
+  - Three experience sources: COMBAT, QUEST, CRAFTING
+  - Combat calculator: base exp from NPC level/stats, level difference bonus/penalty, performance modifiers (crits, no damage taken, low health finish)
+  - Quest calculator: difficulty tiers (trivial, easy, normal, hard, epic, legendary), player level scaling, first completion bonus, speed bonus, optional objectives bonus
+  - Crafting calculator: difficulty tiers, quality modifiers (failure, normal, exceptional, masterwork), skill level penalty for over-leveled recipes, first craft bonus
+  - Global bonus calculator: rest bonus (+50%), event bonus, party bonus (+10% per member, max 50%), guild bonus (+5%), custom bonus
+  - Award functions: awardExperience, awardCombatExperience, awardQuestExperience, awardCraftingExperience, awardMultipleExperience
+  - Preview function for UI display without awarding
+  - Formatting functions: formatExperienceGain (detailed), formatExperienceGainCompact
+  - Configurable with getConfig, setConfig, resetConfig
+  - 67 tests in tests/experienceGainService.test.js
+
+- Files changed:
+  - server/services/experienceGainService.js (new)
+  - tests/experienceGainService.test.js (new - 67 tests)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Experience gain service is at server/services/experienceGainService.js
+  - Import: const experienceGainService = require('./services/experienceGainService')
+  - Key functions:
+    - calculateCombatExperience({ playerLevel, npcLevel, npcMaxHealth, npcAttack, combatStats, bonuses }) -> { source, baseExp, levelModifier, performanceModifier, totalExp, breakdown }
+    - calculateQuestExperience({ playerLevel, difficulty, firstCompletion, speedBonus, optionalObjectives, totalOptionals, baseReward, bonuses }) -> { source, baseExp, levelScale, completionBonus, totalExp, breakdown }
+    - calculateCraftingExperience({ playerLevel, skillLevel, recipeLevel, difficulty, quality, firstCraft, baseReward, bonuses }) -> { source, baseExp, skillModifier, qualityModifier, firstCraftBonus, totalExp, breakdown }
+    - calculateGlobalBonus({ restBonus, eventBonus, partyMembers, guildBonus, customBonus }) -> multiplier
+    - awardExperience(characterId, expAmount, source, metadata) -> { success, previousExp, expGained, newExp }
+    - previewExperienceGain(source, params) -> calculation without database update
+  - Combat level modifier: +10% per level higher NPC (max 200%), -5% per level lower (min 10%)
+  - Quest difficulty tiers: trivial(25), easy(50), normal(100), hard(200), epic(500), legendary(1000)
+  - Crafting quality: failure(10%), normal(100%), exceptional(150%), masterwork(200%)
+  - All experience values clamped to min/max per source type
+  - This is different from combatExperienceService (combat-only) - this is the unified calculator for ALL sources
+  - Integrates with existing combatExperienceService pattern but adds quest and crafting
+  - Next task: "Add level-up handler with stat point distribution"
+---
