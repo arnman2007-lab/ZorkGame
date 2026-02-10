@@ -193,7 +193,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add skill usage validation (level requirements)
 - [x] Create skill training system (NPCs teach skills)
 - [x] Add skill decay for unused skills (optional)
-- [ ] Create skill mastery bonuses at milestones
+- [x] Create skill mastery bonuses at milestones
 
 ### Experience & Leveling
 - [ ] Create experience gain calculator (combat, quests, crafting)
