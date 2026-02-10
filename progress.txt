@@ -4626,3 +4626,50 @@
   - Process skill exp combines calculateExpGain + addSkillExperience in one call
   - Next task: "Create 'skills' command to display character skills"
 ---
+
+## Iteration 122 - Create "skills" command to display character skills
+- What was implemented:
+  - Created server/commands/skillsCommand.js - comprehensive skills display command
+  - Command aliases: skills, skill, abilities, talents, proficiencies, stats skills, check skills, view skills
+  - Prefixes for subcommands: "skills " and "skill "
+  - Three subcommand types: ALL (default), CATEGORY, DETAIL
+  - Category aliases: combat/weapons/fighting, crafting/professions, gathering/harvesting, magic/spells/arcane, utility/misc
+  - Functions:
+    - isSkillsCommand(input) - check if input is a skills command
+    - parseSkillsCommand(input) - parse input to determine subcommand and options
+    - executeSkills(characterId, options) - main execution handler
+    - executeAllSkills(characterId) - display all skills grouped by category
+    - executeCategorySkills(characterId, category) - display skills in one category
+    - executeSkillDetail(characterId, skillName) - detailed view of one skill
+    - executeSkillsCommand(characterId, input) - parse and execute in one call
+    - formatSkillLine(skill, options) - format single skill for list display
+    - formatSkillsResult(result, options) - format full result for text output
+  - Progress bars for skill advancement using skillExperienceService.generateProgressBar
+  - Rank progression display with current rank indicator
+  - Support for multi-word skill names (e.g., "two handed swords" -> "two_handed_swords")
+  - 100 tests in tests/skillsCommand.test.js
+
+- Files changed:
+  - server/commands/skillsCommand.js (new - comprehensive skills display command)
+  - tests/skillsCommand.test.js (new - 100 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Skills command is at server/commands/skillsCommand.js
+  - Import: const skillsCommand = require('./commands/skillsCommand')
+  - Key functions:
+    - isSkillsCommand(input) -> boolean
+    - parseSkillsCommand(input) -> { isSkills, subcommand, category?, skillName?, unknownSkill? }
+    - executeSkillsCommand(characterId, input) -> { success, isSkillsCommand, subcommand, ... }
+    - formatSkillsResult(result) -> string (text output for player)
+  - Uses skillExperienceService for all skill data:
+    - getAllCharacterSkills(characterId)
+    - getCharacterSkillsByCategory(characterId, category)
+    - getCharacterSkill(characterId, skillName)
+    - getSkillInfo(skillName), getExpProgress(exp), getRankFromLevel(level)
+  - Category display order: combat, magic, crafting, gathering, utility
+  - Detail view shows rank thresholds with <-- marker for current rank
+  - Multi-word skill names converted via spaces to underscores
+  - Empty string handling: use explicit null/undefined check, not !input
+  - Next task: "Add skill usage validation (level requirements)"
+---
