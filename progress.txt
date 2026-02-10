@@ -4720,3 +4720,59 @@
   - Uses skillExperienceService for skill data and validation
   - Next task: "Create skill training system (NPCs teach skills)"
 ---
+
+## Iteration 124 - Create skill training system (NPCs teach skills)
+- What was implemented:
+  - Created server/services/skillTrainingService.js - comprehensive NPC skill training system
+  - Trainer types: BASIC (level 25), ADVANCED (level 75), MASTER (level 100), SPECIALIZED (level 50)
+  - Features:
+    - loadTrainer(npcId, data) - load trainer from NPC dialogue_json or training data
+    - getTrainer(npcId) - get trainer data for NPC
+    - isTrainer(npcId), isTrainerAvailable(npcId) - check trainer status
+    - getTrainableSkills(npcId) - list skills trainer teaches
+    - teachesSkill(npcId, skillName) - check if trainer teaches specific skill
+    - calculateTrainingCost(npcId, skillName, currentLevel) - calculate training cost in copper
+    - calculateBulkTrainingCost(npcId, skillName, currentLevel, targetLevel) - cost for multiple levels
+    - validateTraining(characterId, npcId, skillName, characterData) - validate training requirements
+    - trainSkill(characterId, npcId, skillName, characterData) - execute training (deduct cost, add exp)
+    - learnSkill(characterId, npcId, skillName, characterData) - same as trainSkill for new skills
+    - formatTrainerInfo(npcId) - format trainer details for display
+    - formatTrainingOptions(characterId, npcId) - format available training with costs
+  - Admin functions: setTrainerAvailability, addSkillToTrainer, removeSkillFromTrainer
+  - Training cooldowns per character/skill with checkCooldown, clearCooldown
+  - Event system: TRAINING_STARTED, TRAINING_COMPLETED, SKILL_LEARNED, SKILL_IMPROVED, TRAINING_FAILED
+  - 88 tests in tests/skillTrainingService.test.js
+
+- Files changed:
+  - server/services/skillTrainingService.js (new - skill training service)
+  - tests/skillTrainingService.test.js (new - 88 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Skill training service is at server/services/skillTrainingService.js
+  - Import: const skillTrainingService = require('./services/skillTrainingService')
+  - Key functions:
+    - loadTrainer(npcId, trainerData) - load trainer from JSON data
+    - isTrainer(npcId) -> boolean
+    - trainSkill(characterId, npcId, skillName, { level, copper }) -> training result
+    - getTrainableSkills(npcId) -> list of skills with max levels
+    - calculateTrainingCost(npcId, skillName, currentLevel) -> cost details
+  - Trainer data structure stored in NPC dialogue_json or dedicated field:
+    ```json
+    {
+      "isTrainer": true,
+      "trainerName": "Sword Master",
+      "trainerType": "basic|advanced|master|specialized",
+      "skills": [
+        { "skillName": "swords", "maxLevel": 25, "minCharacterLevel": 5 }
+      ],
+      "greeting": "Welcome, student."
+    }
+    ```
+  - Cost formula: baseCostPerLevel * targetLevel * typeMultiplier (with 10% discount for existing skill)
+  - Uses skillExperienceService.addSkillExperience to add training experience
+  - Training validates: trainer exists, skill taught, character level, skill level, funds, cooldown
+  - Trainer max levels by type: basic=25, advanced=75, master=100, specialized=50
+  - Cost multipliers by type: basic=1.0, advanced=1.5, master=2.0, specialized=1.25
+  - Next task: "Add skill decay for unused skills (optional)"
+---
