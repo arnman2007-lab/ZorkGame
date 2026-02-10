@@ -4673,3 +4673,50 @@
   - Empty string handling: use explicit null/undefined check, not !input
   - Next task: "Add skill usage validation (level requirements)"
 ---
+
+## Iteration 123 - Add skill usage validation (level requirements)
+- What was implemented:
+  - Created server/services/skillValidationService.js - comprehensive skill requirement validation service
+  - Single skill validation: validateSkillRequirement(characterId, skillName, level) returns detailed result
+  - Multiple skill validation: validateSkillRequirements(characterId, requirements, type) with ALL/ANY modes
+  - Simple boolean APIs: meetsSkillRequirement, meetsAllSkillRequirements, meetsAnySkillRequirement
+  - Context-specific validators:
+    - validateItemSkillRequirements(characterId, item) - for items with stats_json requirements
+    - validateRecipeSkillRequirements(characterId, recipe) - for recipe skill_required field
+    - validateConnectionSkillRequirements(characterId, connection) - for special connections with requiresSkill
+    - validateAbilitySkillRequirements(characterId, ability) - for abilities with skill requirements
+  - Utility functions:
+    - formatRequirement(req) - format single requirement for display
+    - formatRequirements(reqs, type) - format multiple requirements
+    - getMissingRequirements(characterId, requirements) - get detailed info about unmet requirements
+    - validateRequirementDefinitions(requirements) - validate requirement objects are properly defined
+  - 74 tests in tests/skillValidationService.test.js
+
+- Files changed:
+  - server/services/skillValidationService.js (new - skill requirement validation service)
+  - tests/skillValidationService.test.js (new - 74 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Skill validation service is at server/services/skillValidationService.js
+  - Import: const skillValidationService = require('./services/skillValidationService')
+  - Key functions:
+    - validateSkillRequirement(characterId, skillName, requiredLevel) -> detailed result object
+    - meetsSkillRequirement(characterId, skillName, requiredLevel) -> boolean
+    - validateSkillRequirements(characterId, requirements, 'all'|'any') -> combined result
+    - validateItemSkillRequirements(characterId, item) -> result with item context
+    - validateRecipeSkillRequirements(characterId, recipe) -> result with recipe context
+    - validateConnectionSkillRequirements(characterId, connection) -> result with connection context
+    - validateAbilitySkillRequirements(characterId, ability) -> result with ability context
+  - Requirement formats supported:
+    - { skillName: 'swords', level: 10 }
+    - { skill: 'swords', requiredLevel: 10 }
+    - { name: 'swords', minLevel: 10 }
+  - Items can have requirements in stats_json: requiresSkill+requiresSkillLevel, skillRequirements[], or requirements.skills[]
+  - Recipes use skill_required field format: "skillName:level" or just "skillName"
+  - Connections use requiresSkill + requiresSkillLevel fields
+  - Constants: VALIDATION_RESULT (success, skill_too_low, skill_not_found, invalid_requirement)
+  - Constants: REQUIREMENT_TYPE (all, any)
+  - Uses skillExperienceService for skill data and validation
+  - Next task: "Create skill training system (NPCs teach skills)"
+---
