@@ -5131,3 +5131,99 @@
   - Previous iteration (130) left broken Jest-based tests - this codebase uses simple custom test framework
   - Next task: "Create experience boost items/buffs"
 ---
+
+## Iteration 132 - Create experience boost items/buffs
+- What was implemented:
+  - Created server/services/experienceBoostService.js - comprehensive experience boost system
+  - 6 boost tiers: minor (+10%), lesser (+25%), standard (+50%), greater (+75%), superior (+100%), legendary (+150%)
+  - Boost types: scroll, potion, buff, item, event, vip
+  - Stacking rules: same-type boosts replaced by higher tier, different types stack
+  - Maximum total bonus cap at +300%
+  - 9 predefined exp boost items (scrolls, potions, equipment)
+  - Equipment-based passive exp bonuses (ring_of_the_scholar, tome_of_swift_learning)
+  - Server-wide event boost system (createEventBoost, applyEventBoost)
+  - Database persistence via saveBoostsToDatabase/loadBoostsFromDatabase
+  - Character registration for session tracking
+  - 65 tests in tests/experienceBoostService.test.js
+
+- Files changed:
+  - server/services/experienceBoostService.js (new - 720+ lines, comprehensive service)
+  - tests/experienceBoostService.test.js (new - 65 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Experience boost service is at server/services/experienceBoostService.js
+  - Import: const experienceBoostService = require('./services/experienceBoostService')
+  - Key functions:
+    - applyBoost(charId, {type, tier, name, duration?, multiplier?, permanent?}) -> apply exp boost
+    - getActiveBoosts(charId) -> get all active boosts (auto-filters expired)
+    - removeBoost(charId, boostId) -> remove specific boost
+    - calculateExpBoostMultiplier(charId) -> get total multiplier with breakdown
+    - getExpBoostBonusForCharacter(charId) -> returns value for experienceGainService customBonus
+    - useExpBoostItem(charId, itemId) -> use a consumable exp boost item
+    - registerEquippedExpBoostItem(charId, itemId) -> apply passive item bonus
+    - formatActiveBoosts(charId) -> format for display
+    - createEventBoost(name, tier, duration) -> create server event boost
+  - Constants:
+    - BOOST_TYPES: scroll, potion, buff, item, event, vip
+    - BOOST_TIERS: minor, lesser, standard, greater, superior, legendary
+    - EXP_BOOST_ITEMS: predefined boost items
+    - STACKING_RULES: max 3.0 (300%), type stacking rules
+  - Integration: Call getExpBoostBonusForCharacter(charId) and pass to experienceGainService.calculateGlobalBonus as customBonus
+  - Character login: call registerCharacter(charId) to load boosts from DB
+  - Character logout: call unregisterCharacter(charId) to save and clear
+  - Next task: "Create recipe discovery system (find/buy/quest rewards)" in Phase 8
+---
+
+## Iteration 133 - Create recipe discovery system (find/buy/quest rewards)
+- What was implemented:
+  - Created server/services/recipeDiscoveryService.js - comprehensive recipe discovery system
+  - Discovery sources: found, purchased, quest_reward, trainer, crafted, gift, event, starting
+  - Recipe rarity tiers: common, uncommon, rare, epic, legendary with drop chances
+  - 16 predefined discoverable recipes across alchemy, blacksmithing, leatherworking, cooking, jewelcrafting
+  - Random discovery from locations and NPC defeats with luck modifiers
+  - Recipe learning/unlearning with database persistence
+  - Purchase pricing with rarity multipliers and discounts
+  - Trainer shop and vendor recipe listings
+  - Quest reward recipe selection with filters
+  - In-memory caching with database fallback
+  - Formatting functions for recipes, lists, and discovery notifications
+  - 66 tests in tests/recipeDiscoveryService.test.js
+
+- Files changed:
+  - server/services/recipeDiscoveryService.js (new - comprehensive discovery service)
+  - tests/recipeDiscoveryService.test.js (new - 66 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Recipe discovery service is at server/services/recipeDiscoveryService.js
+  - Import: const recipeDiscoveryService = require('./services/recipeDiscoveryService')
+  - Key functions:
+    - getRecipe(recipeId) -> get recipe data
+    - getAllRecipes() -> all predefined recipes
+    - getRecipesBySkill(skill), getRecipesByCategory(cat), getRecipesByRarity(rarity)
+    - knowsRecipe(charId, recipeId) -> check if character knows recipe
+    - getKnownRecipes(charId) -> all known recipes for character
+    - learnRecipe(charId, recipeId, source, metadata) -> learn a recipe
+    - discoverRecipeFromFind(charId, recipeId, location) -> discover from world
+    - discoverRecipeFromPurchase(charId, recipeId, price, npcName) -> purchase recipe
+    - discoverRecipeFromQuest(charId, recipeId, questId, questName) -> quest reward
+    - discoverRecipeFromTrainer(charId, recipeId, trainerName, cost) -> trainer
+    - attemptLocationDiscovery(charId, location, luck) -> roll for random find
+    - attemptNpcDiscovery(charId, npcType, luck) -> roll for NPC drop
+    - getRecipePurchasePrice(recipeId, discount) -> calculate price
+    - getTrainerShopRecipes(skill, playerLevel) -> trainer inventory
+    - selectRandomQuestRewardRecipe(skill, maxRarity, charId) -> pick quest reward
+  - Constants:
+    - DISCOVERY_SOURCES: found, purchased, quest_reward, trainer, crafted, gift, event, starting
+    - RECIPE_RARITY: common, uncommon, rare, epic, legendary
+    - RARITY_DROP_CHANCES: base drop rates by rarity
+    - RECIPE_CATEGORIES: weapons, armor, consumables, jewelry, tools, materials, enchanting, alchemy
+    - CRAFTING_SKILLS: blacksmithing, leatherworking, tailoring, alchemy, etc.
+    - DISCOVERABLE_RECIPES: predefined recipe definitions
+  - Call attemptNpcDiscovery after combat victory for recipe drops
+  - Call attemptLocationDiscovery when searching/exploring locations
+  - Use discoverRecipeFromQuest when granting quest rewards
+  - Character recipe cache uses in-memory storage with DB persistence
+  - Next task: "Add recipe learning endpoint"
+---

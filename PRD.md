@@ -209,7 +209,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 8: Crafting System
 
 ### Recipe Management
-- [ ] Create recipe discovery system (find/buy/quest rewards)
+- [x] Create recipe discovery system (find/buy/quest rewards)
 - [ ] Add recipe learning endpoint
 - [ ] Create "recipes" command to list known recipes
 - [ ] Add recipe requirement checker (skill level, materials)
