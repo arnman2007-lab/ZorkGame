@@ -5381,3 +5381,49 @@
   - Pre-existing test failures in lootDropService (3 DB connection issues) unrelated to this change
   - Next task: "Add recipe rarity tiers (common, rare, legendary)"
 ---
+
+## Iteration 138 - Add recipe rarity tiers (common, rare, legendary)
+- What was implemented:
+  - Created server/services/recipeRarityService.js - comprehensive rarity tier system
+  - 5 rarity tiers: common, uncommon, rare, epic, legendary (with metadata, colors, icons)
+  - Rarity lookup functions: getAllRarityIds(), getAllRarities(), getRarityById(), getRarityByName(), resolveRarityId()
+  - Rarity comparison: compareRarities(), isRarityAtLeast(), isRarityAtMost(), isRarityBetween(), getNextRarity(), getPreviousRarity()
+  - Recipe filtering by rarity: getRecipesByRarity(), getKnownRecipesByRarity(), groupRecipesByRarity()
+  - Range filtering: getRecipesAtLeastRarity(), getRecipesAtMostRarity(), getRecipesBetweenRarities()
+  - Sorting: sortRecipesByRarity()
+  - Statistics: getRecipeCountByRarity(), getRarityStatistics(), getHighestRarity(), getLowestRarity()
+  - Crafting bonuses: getCraftingBonusChance(), getQualityBonus(), getExperienceMultiplier(), getDropChance(), getPriceMultiplier(), calculateCraftingBonuses()
+  - Formatting: formatRarity(), formatRarityList(), formatRarityStatistics(), formatRecipesByRarity(), formatRecipeNameWithRarity()
+  - 69 comprehensive tests in tests/recipeRarityService.test.js
+
+- Files changed:
+  - server/services/recipeRarityService.js (new - rarity tier service)
+  - tests/recipeRarityService.test.js (new - 69 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Recipe rarity service is at server/services/recipeRarityService.js
+  - Import: const recipeRarityService = require('./services/recipeRarityService')
+  - Key constants:
+    - RARITIES: { COMMON, UNCOMMON, RARE, EPIC, LEGENDARY }
+    - RARITY_ORDER: ['common', 'uncommon', 'rare', 'epic', 'legendary']
+    - RARITY_METADATA: Full metadata with displayName, description, color, colorName, icon, textIcon, symbol, sortOrder, dropChance, priceMultiplier, craftingBonusChance, qualityBonus, experienceMultiplier
+    - RARITY_ALIASES: Maps aliases like 'green', 'blue', 'purple', 'orange' to rarity IDs
+  - Key functions:
+    - resolveRarityId(input) -> normalize alias/name to rarity ID
+    - compareRarities(r1, r2) -> -1/0/1 comparison result
+    - isRarityAtLeast(rarityId, minRarity) -> boolean check
+    - getRecipesAtLeastRarity(minRarity, recipes) -> filtered recipes
+    - sortRecipesByRarity(recipes, ascending) -> sorted recipes (new array)
+    - calculateCraftingBonuses(recipe, skillLevel) -> all bonuses for crafting
+    - formatRecipeNameWithRarity(recipe, options) -> name with rarity prefix
+  - Crafting bonuses by rarity:
+    - common: 0% bonus chance, 0 quality, 1.0x XP
+    - uncommon: 5% bonus chance, 5 quality, 1.25x XP
+    - rare: 10% bonus chance, 10 quality, 1.5x XP
+    - epic: 15% bonus chance, 20 quality, 2.0x XP
+    - legendary: 20% bonus chance, 35 quality, 3.0x XP
+  - Builds on existing RECIPE_RARITY and related constants from recipeDiscoveryService
+  - Pre-existing test failures in lootDropService (2 DB connection issues) unrelated to this change
+  - Next task: "Create 'craft' command with recipe selection"
+---
