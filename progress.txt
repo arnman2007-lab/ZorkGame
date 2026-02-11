@@ -5227,3 +5227,157 @@
   - Character recipe cache uses in-memory storage with DB persistence
   - Next task: "Add recipe learning endpoint"
 ---
+
+## Iteration 134 - Add recipe learning endpoint
+- What was implemented:
+  - Created server/routes/recipes.js with comprehensive recipe management endpoints
+  - POST /api/recipes/:characterId/learn - Learn a recipe with various sources
+  - GET /api/recipes/:characterId/known - List all known recipes (with optional skill filter)
+  - GET /api/recipes/:characterId/check/:recipeId - Check if character knows a recipe
+  - DELETE /api/recipes/:characterId/unlearn/:recipeId - Unlearn a recipe
+  - Character ownership validation for all endpoints
+  - Support for all 8 discovery sources: found, purchased, quest_reward, trainer, gift, event, starting, crafted
+  - Source-specific metadata support (location, pricePaid, npcName, questId, etc.)
+  - Registered routes in server/index.js at /api/recipes
+  - 25 comprehensive tests in tests/recipeLearningEndpoint.test.js
+
+- Files changed:
+  - server/routes/recipes.js (new - recipe management endpoints)
+  - server/index.js (added recipes route registration)
+  - tests/recipeLearningEndpoint.test.js (new - 25 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Recipe routes are at server/routes/recipes.js, registered at /api/recipes
+  - All recipe endpoints require authentication (JWT token in Authorization header)
+  - Endpoint patterns:
+    - POST /api/recipes/:characterId/learn - { recipeId, source, metadata }
+    - GET /api/recipes/:characterId/known?skill=alchemy - list known recipes
+    - GET /api/recipes/:characterId/check/:recipeId - check if known
+    - DELETE /api/recipes/:characterId/unlearn/:recipeId - remove recipe knowledge
+  - verifyCharacterOwnership helper validates character belongs to authenticated user
+  - Source validation uses recipeDiscoveryService.DISCOVERY_SOURCES values
+  - Each source type has specific discovery function in recipeDiscoveryService
+  - Tests use async function wrapper with setTimeout to await all async tests
+  - Pre-existing test failures in lootDropService.test.js (3 DB connection issues) - not related to recipe changes
+  - Next task: "Create 'recipes' command to list known recipes"
+---
+
+## Iteration 135 - Create "recipes" command to list known recipes
+- What was implemented:
+  - Created server/commands/recipesCommand.js - comprehensive recipes command
+  - Supports "recipes", "recipe", "recipebook", "known recipes", "my recipes", etc. aliases
+  - Subcommand types: all (list all), skill (filter by skill), category (filter by category), detail (show one recipe), search (find recipes)
+  - Skill filtering with aliases (alchemy, potions, smithing, blacksmithing, cooking, etc.)
+  - Category filtering with aliases (weapons, armor, armour, consumables, etc.)
+  - Recipe search by name, description, skill, or category
+  - Rarity display symbols: space=common, +=uncommon, *=rare, !=epic, star=legendary
+  - Formatted output with skill grouping, skill level display, and rarity indicators
+  - 132 comprehensive tests in tests/recipesCommand.test.js
+
+- Files changed:
+  - server/commands/recipesCommand.js (new - comprehensive recipes command)
+  - tests/recipesCommand.test.js (new - 132 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Recipes command is at server/commands/recipesCommand.js
+  - Import: const recipesCommand = require('./commands/recipesCommand')
+  - Key functions:
+    - isRecipesCommand(input) -> check if input is a recipes command
+    - parseRecipesCommand(input) -> parse input to determine subcommand
+    - executeRecipes(charId, options) -> execute recipes display
+    - executeRecipesCommand(charId, input) -> parse and execute
+    - executeAllRecipes(charId) -> show all grouped by skill
+    - executeSkillRecipes(charId, skill) -> filter by crafting skill
+    - executeCategoryRecipes(charId, category) -> filter by category
+    - executeRecipeDetail(charId, recipeId, recipeName) -> show one recipe
+    - executeRecipeSearch(charId, searchTerm) -> search recipes
+    - formatRecipesResult(result) -> format for text display
+    - formatRecipeLine(recipe, options) -> format single recipe line
+    - findRecipeByName(name) -> find recipe by name or id
+  - SUBCOMMAND_TYPES: ALL, SKILL, CATEGORY, DETAIL, SEARCH
+  - Command aliases accessible via getRecipesAliases(), getRecipesPrefixes()
+  - Skill aliases via getSkillAliases(), category aliases via getCategoryAliases()
+  - Integrates with recipeDiscoveryService for recipe data and known recipes
+  - Next task: "Add recipe requirement checker (skill level, materials)"
+---
+
+## Iteration 136 - Add recipe requirement checker (skill level, materials)
+- What was implemented:
+  - Created server/services/recipeRequirementService.js - comprehensive requirement validation
+  - Skill level checking: checkSkillRequirement(), checkSkillRequirementBatch()
+  - Material checking: checkMaterialRequirement(), checkMaterialRequirementBatch()
+  - Combined checking: checkAllRequirements() - checks skill, materials, recipe knowledge
+  - Utility functions: getCraftableRecipes(), getMissingRequirements()
+  - Formatting functions: formatRequirementCheck(), formatMissingRequirements(), formatCraftableRecipes()
+  - 55 comprehensive tests in tests/recipeRequirementService.test.js
+
+- Files changed:
+  - server/services/recipeRequirementService.js (new - requirement checking service)
+  - tests/recipeRequirementService.test.js (new - 55 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Recipe requirement service is at server/services/recipeRequirementService.js
+  - Import: const recipeRequirementService = require('./services/recipeRequirementService')
+  - Key functions:
+    - checkSkillRequirement(charId, recipeId) -> check skill level requirement
+    - checkMaterialRequirement(charId, recipeId) -> check material availability
+    - checkAllRequirements(charId, recipeId, options) -> comprehensive check
+    - getCraftableRecipes(charId, options) -> list recipes char can craft now
+    - getMissingRequirements(charId, recipeId) -> user-friendly missing list
+    - formatRequirementCheck(result) -> format for display
+    - formatMissingRequirements(result) -> format missing list
+    - formatCraftableRecipes(result) -> format craftable list
+  - Constants:
+    - REQUIREMENT_STATUS: MET, NOT_MET, UNKNOWN
+    - CHECK_TYPE: SKILL_LEVEL, MATERIALS, RECIPE_KNOWN, ALL
+  - checkAllRequirements options:
+    - checkKnown: true/false - whether to check recipe knowledge
+    - checkSkill: true/false - whether to check skill requirement
+    - checkMaterials: true/false - whether to check material requirements
+  - Integrates with recipeDiscoveryService for recipe data and known recipes
+  - Integrates with skillExperienceService.getCharacterSkill for skill levels
+  - Integrates with inventoryService.hasItem for material checking
+  - Pre-existing test failures in lootDropService (3 DB connection issues) unrelated
+  - Next task: "Create recipe categorization (weapons, armor, consumables)"
+---
+
+## Iteration 137 - Create recipe categorization (weapons, armor, consumables)
+- What was implemented:
+  - Created server/services/recipeCategoryService.js - comprehensive category system
+  - Category constants: CATEGORIES, CATEGORY_METADATA (with descriptions, icons, relatedSkills, itemTypes)
+  - Category aliases: CATEGORY_ALIASES for user-friendly input parsing
+  - 8 categories: weapons, armor, consumables, jewelry, tools, materials, enchanting, alchemy
+  - Category lookup functions: getAllCategoryIds(), getAllCategories(), getCategoryById(), getCategoryByName()
+  - Resolution functions: resolveCategoryId(), isValidCategory(), getCategoryDisplayName/Description/Icon/RelatedSkills/Aliases()
+  - Recipe filtering: getRecipesByCategory(), getKnownRecipesByCategory(), groupRecipesByCategory(), filterRecipes()
+  - Statistics: getRecipeCountByCategory(), getCategoryStatistics(), getTotalRecipeCount(), getLargestCategory()
+  - Formatting: formatCategory(), formatCategoryList(), formatCategoryStatistics(), formatRecipesByCategory()
+  - Category suggestions: suggestCategoryForRecipe(), validateRecipeCategory()
+  - 82 comprehensive tests in tests/recipeCategoryService.test.js
+
+- Files changed:
+  - server/services/recipeCategoryService.js (new - category service)
+  - tests/recipeCategoryService.test.js (new - 82 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Recipe category service is at server/services/recipeCategoryService.js
+  - Import: const recipeCategoryService = require('./services/recipeCategoryService')
+  - Key constants:
+    - CATEGORIES: { WEAPONS, ARMOR, CONSUMABLES, JEWELRY, TOOLS, MATERIALS, ENCHANTING, ALCHEMY }
+    - CATEGORY_METADATA: Full metadata with name, displayName, description, icon, textIcon, sortOrder, relatedSkills, itemTypes
+    - CATEGORY_ALIASES: Maps aliases like 'armour', 'potions' to category IDs
+  - Key functions:
+    - resolveCategoryId(input) -> normalize alias/name to category ID
+    - filterRecipes(filters, recipes) -> filter by category/skill/rarity/level/purchasable/discoverable
+    - getCategoryStatistics(characterId) -> stats with totalRecipes, knownRecipes, completionPercent
+    - formatRecipesByCategory(recipes, options) -> formatted grouped display
+    - validateRecipeCategory(recipe) -> validation with suggestions
+  - Categories already defined in recipeDiscoveryService.RECIPE_CATEGORIES, this service adds metadata and utilities
+  - All existing recipes already have category assigned (weapons, armor, consumables, jewelry, enchanting, alchemy)
+  - Pre-existing test failures in lootDropService (3 DB connection issues) unrelated to this change
+  - Next task: "Add recipe rarity tiers (common, rare, legendary)"
+---

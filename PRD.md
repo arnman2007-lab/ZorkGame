@@ -213,7 +213,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add recipe learning endpoint
 - [x] Create "recipes" command to list known recipes
 - [x] Add recipe requirement checker (skill level, materials)
-- [ ] Create recipe categorization (weapons, armor, consumables)
+- [x] Create recipe categorization (weapons, armor, consumables)
 - [ ] Add recipe rarity tiers (common, rare, legendary)
 
 ### Crafting Actions
