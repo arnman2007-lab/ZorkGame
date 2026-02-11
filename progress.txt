@@ -4996,3 +4996,43 @@
   - Use this service when you need detailed curve analysis, comparisons, or custom curves
   - Next task: "Add level-up notification and celebration"
 ---
+
+## Iteration 129 - Add level-up notification and celebration
+- What was implemented:
+  - Created server/services/levelUpNotificationService.js - comprehensive level-up celebration system
+  - Notification types: LEVEL_UP, MILESTONE_REACHED, STAT_POINTS_EARNED, MAX_LEVEL_REACHED, MULTI_LEVEL_UP, CELEBRATION_BROADCAST
+  - ASCII art templates for different celebration tiers: simple, standard, milestone, major, maxLevel
+  - Configurable celebration messages for each tier
+  - WebSocket integration for real-time notifications
+  - Pending notification queue for offline players
+  - Room broadcast support for level-up celebrations
+  - Celebration tier detection based on milestone levels (10, 25, 50, 75, 100) and major milestones (50, 100)
+  - High-level functions: notifyLevelUp, notifyMilestones, broadcastLevelUp, celebrateLevelUp
+  - 85 tests in tests/levelUpNotificationService.test.js
+
+- Files changed:
+  - server/services/levelUpNotificationService.js (new - level-up notification service)
+  - tests/levelUpNotificationService.test.js (new - 85 tests)
+  - package.json (updated - added test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Level-up notification service is at server/services/levelUpNotificationService.js
+  - Import: const levelUpNotificationService = require('./services/levelUpNotificationService')
+  - Key functions:
+    - celebrateLevelUp(levelUpResult, locationId) -> sends all celebration notifications
+    - notifyLevelUp(levelUpResult) -> sends personal level-up notification
+    - notifyMilestones(levelUpResult) -> sends milestone bonus notifications
+    - broadcastLevelUp(levelUpResult, locationId) -> broadcasts to other players in room
+    - createLevelUpNotification({...}) -> creates notification object
+    - createCelebrationBroadcast({...}) -> creates room broadcast object
+    - formatExpProgressBar(progress) -> formats exp bar with unicode blocks
+    - formatCompactLevelUp(name, oldLevel, newLevel) -> compact level-up message
+  - Celebration tiers: 'standard', 'milestone' (10,25,75), 'major' (50,100), 'maxLevel'
+  - Configure with: configure({ broadcastToRoom: true, onlyBroadcastMilestones: false })
+  - WebSocket setup: setWebSocketServer(wss), setRoomTracker(tracker)
+  - Character registration: registerCharacter(charId, clientId), unregisterCharacter(charId)
+  - Follows same pattern as auctionNotificationService.js
+  - Integrates with levelUpHandler.js - call celebrateLevelUp after processLevelUp
+  - Next task: "Create stat point allocation system"
+---
