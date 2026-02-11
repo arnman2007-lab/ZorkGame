@@ -200,7 +200,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add level-up handler with stat point distribution
 - [x] Create level requirement curve (exponential growth)
 - [x] Add level-up notification and celebration
-- [ ] Create stat point allocation system
+- [x] Create stat point allocation system
 - [ ] Add level milestone rewards (new abilities)
 - [ ] Create experience boost items/buffs
 
