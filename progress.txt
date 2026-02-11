@@ -5036,3 +5036,98 @@
   - Integrates with levelUpHandler.js - call celebrateLevelUp after processLevelUp
   - Next task: "Create stat point allocation system"
 ---
+
+## Iteration 130 - Create stat point allocation system
+- What was implemented:
+  - Created server/services/statPointAllocationService.js - comprehensive stat point allocation service
+  - Core allocation functions: getStatStatus, allocateStat, allocateMultipleStats
+  - Preview system: previewAllocation for testing allocations before committing
+  - Build templates: warrior, tank, mage, healer, rogue, balanced with distribution ratios
+  - Respec system: respecStats, getRespecInfo with cost scaling and cooldown
+  - Effective stats calculation combining base + race + class + allocated stats
+  - Stat validation and normalization (full names and abbreviations: str, agi, int, wis, con, cha)
+  - Derived stat bonuses (constitution->health, wisdom/intelligence->mana)
+  - Created server/commands/statsCommand.js - command handler for stats-related commands
+  - Command parsing for: stats, allocate, respec, preview, template, effective, help
+  - Created database/migrations/034_add_character_respec_tracking.sql
+  - 116 tests in tests/statPointAllocationService.test.js and tests/statsCommand.test.js
+
+- Files changed:
+  - server/services/statPointAllocationService.js (new - comprehensive allocation service)
+  - server/commands/statsCommand.js (new - stats command handler)
+  - database/migrations/034_add_character_respec_tracking.sql (new - respec tracking columns)
+  - tests/statPointAllocationService.test.js (new - 71 tests)
+  - tests/statsCommand.test.js (new - 45 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Stat point allocation service is at server/services/statPointAllocationService.js
+  - Import: const statPointAllocationService = require('./services/statPointAllocationService')
+  - Key functions:
+    - getStatStatus(characterId) -> full allocation status with unallocated points
+    - allocateStat(characterId, statName, points) -> allocate to single stat
+    - allocateMultipleStats(characterId, { str: 3, agi: 2 }) -> batch allocation
+    - previewAllocation(characterId, allocations) -> preview without committing
+    - allocateByTemplate(characterId, 'warrior') -> apply build template
+    - respecStats(characterId, force?) -> reset all allocated stats
+    - getRespecInfo(characterId) -> get cost, cooldown, availability
+    - getEffectiveStats(characterId) -> combined stats from all sources
+    - normalizeStat('str') -> 'strength' (handles abbreviations)
+  - Stats command is at server/commands/statsCommand.js
+  - Commands: stats, allocate [stat] [points], respec, stats effective, stats templates
+  - Build templates: warrior (str/con), tank (con focused), mage (int/wis), healer (wis/int), rogue (agi/str), balanced
+  - Stat caps: 200 points max per stat
+  - Derived bonuses: +5 HP per CON, +3 MP per WIS, +2 MP per INT
+  - First respec is free, then costs scale with level
+  - 24-hour cooldown between respecs (configurable)
+  - Builds on levelUpHandler.js for base allocation logic
+  - Next task: "Add level milestone rewards (new abilities)"
+---
+
+## Iteration 131 - Add level milestone rewards (new abilities)
+- What was implemented:
+  - Created server/services/levelMilestoneRewardsService.js - comprehensive milestone rewards system
+  - Created database/migrations/035_create_character_milestone_rewards_table.sql
+  - Milestone levels: 10, 25, 50, 75, 100 (matching levelUpHandler.js)
+  - Class-specific milestone abilities for 9 classes: Warrior, Mage, Rogue, Cleric, Ranger, Paladin, Necromancer, Bard, Monk
+  - Each class has 5 unique abilities (one per milestone level) with detailed effects
+  - Universal passive bonuses at each milestone (exp bonus, health/mana bonus, crit chance, damage bonus, all stats)
+  - Reward types: ability, passive_bonus, stat_boost, special_unlock
+  - Database tracking of claimed rewards with unique constraint
+  - Ability access checking and retroactive claiming
+  - Formatting functions for notifications and ability displays
+  - 49 tests in tests/levelMilestoneRewardsService.test.js
+
+- Files changed:
+  - database/migrations/035_create_character_milestone_rewards_table.sql (new - reward tracking table)
+  - server/services/levelMilestoneRewardsService.js (new - 1539 lines, comprehensive service)
+  - tests/levelMilestoneRewardsService.test.js (new - 49 tests)
+  - package.json (updated - added test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Level milestone rewards service is at server/services/levelMilestoneRewardsService.js
+  - Import: const levelMilestoneRewardsService = require('./services/levelMilestoneRewardsService')
+  - Key functions:
+    - getMilestoneRewards(className, milestoneLevel) -> get rewards at specific milestone
+    - getAllAvailableRewards(className, level) -> all rewards up to level
+    - getMilestoneAbilityById(abilityId) -> find ability by ID
+    - getClassMilestoneAbilities(className) -> all abilities for a class
+    - grantMilestoneRewards(charId, className, oldLevel, newLevel) -> grant on level-up
+    - hasAbilityAccess(charId, abilityId) -> check if character can use ability
+    - getAvailableAbilities(charId) -> get all unlocked abilities
+    - getActivePassiveBonuses(charId) -> get cumulative passive bonuses
+    - formatMilestoneRewardsNotification(grantResult) -> format for display
+    - formatClassMilestoneAbilities(className, level) -> format ability list
+  - Constants:
+    - MILESTONE_LEVELS: [10, 25, 50, 75, 100]
+    - REWARD_TYPES: ability, passive_bonus, stat_boost, special_unlock
+    - CLASS_MILESTONE_ABILITIES: detailed ability definitions per class
+    - UNIVERSAL_MILESTONE_BONUSES: bonuses that apply to all classes
+  - Abilities have: id, name, description, type, target, manaCost, cooldown, effects
+  - Ability effects include: damageMultiplier, stun, healing, buffs, debuffs, AoE, etc.
+  - Call grantMilestoneRewards after levelUpHandler.processLevelUp for automatic rewards
+  - Use getActivePassiveBonuses in combat/stat calculations for passive effects
+  - Previous iteration (130) left broken Jest-based tests - this codebase uses simple custom test framework
+  - Next task: "Create experience boost items/buffs"
+---
