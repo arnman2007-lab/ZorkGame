@@ -5427,3 +5427,78 @@
   - Pre-existing test failures in lootDropService (2 DB connection issues) unrelated to this change
   - Next task: "Create 'craft' command with recipe selection"
 ---
+
+## Iteration 139 - Create "craft" command with recipe selection
+- What was implemented:
+  - Created server/commands/craftCommand.js - full craft command implementation
+  - Command aliases: craft, make, create, build, forge, brew, cook, construct, assemble
+  - Subcommands: list (show craftable recipes), select (craft specific recipe), help
+  - Parsing: isCraftCommand(), parseCraftCommand() for command recognition
+  - Recipe finding: findRecipeForCrafting(), findMatchingRecipes() with exact/partial match
+  - Execution: executeCraftList(), executeCraftSelect(), executeCraftHelp(), executeCraftCommand()
+  - Formatting: formatCraftResult(), formatCraftRecipeLine() with rarity symbols
+  - Alias management: getCraftAliases(), getCraftPrefixes(), addCraftAlias(), addCraftPrefix()
+  - 133 comprehensive tests in tests/craftCommand.test.js
+
+- Files changed:
+  - server/commands/craftCommand.js (new - craft command)
+  - tests/craftCommand.test.js (new - 133 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Craft command is at server/commands/craftCommand.js
+  - Import: const craftCommand = require("./commands/craftCommand")
+  - Key constants:
+    - CRAFT_ALIASES: ["craft", "make", "create", "build", "forge", "brew", "cook", "construct", "assemble"]
+    - SUBCOMMAND_TYPES: { LIST, SELECT, HELP }
+    - RARITY_SYMBOLS: { common: " ", uncommon: "+", rare: "*", epic: "!", legendary: "★" }
+  - Key functions:
+    - isCraftCommand(input) -> boolean
+    - parseCraftCommand(input) -> { isCraft, subcommand, recipeName, ... }
+    - executeCraftCommand(characterId, input, options) -> full execution result
+    - formatCraftResult(result, options) -> formatted text output
+  - Integrates with recipeDiscoveryService for recipe data
+  - Integrates with recipeRequirementService for requirement checking
+  - Pre-existing test failures in lootDropService (3 DB connection issues) unrelated
+  - Next task: "Add material consumption validator"
+---
+
+## Iteration 140 - Add material consumption validator
+- What was implemented:
+  - Created server/services/materialConsumptionService.js - comprehensive material validation and consumption system
+  - Validation functions: validateMaterials(), validateMaterialsBatch(), calculateMaterialRequirements()
+  - Consumption functions: consumeMaterials() (with transaction support), restoreMaterials()
+  - Utility functions: getMaterialCostSummary(), getMaxCraftableQuantity(), compareMaterialRequirements()
+  - Formatting functions: formatMaterialValidation(), formatConsumptionResult(), formatMaxCraftable()
+  - Supports craft quantity multipliers for batch crafting
+  - Dry run mode to check what would be consumed without actually consuming
+  - Transaction-based consumption with rollback on failure
+  - Material restoration for refunds/testing
+  - 50 comprehensive tests in tests/materialConsumptionService.test.js
+
+- Files changed:
+  - server/services/materialConsumptionService.js (new - material consumption service)
+  - tests/materialConsumptionService.test.js (new - 50 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Material consumption service is at server/services/materialConsumptionService.js
+  - Import: const materialConsumptionService = require('./services/materialConsumptionService')
+  - Key constants:
+    - CONSUMPTION_STATUS: { SUCCESS, PARTIAL, FAILED }
+    - VALIDATION_ERROR: { CHARACTER_ID_REQUIRED, RECIPE_ID_REQUIRED, RECIPE_NOT_FOUND, INSUFFICIENT_MATERIALS, ... }
+  - Key functions:
+    - validateMaterials(characterId, recipeId, craftQuantity) -> detailed validation result
+    - consumeMaterials(characterId, recipeId, craftQuantity, options) -> consume with transaction
+    - restoreMaterials(characterId, materials) -> restore for refunds
+    - getMaxCraftableQuantity(characterId, recipeId) -> how many can be crafted
+    - compareMaterialRequirements(recipeId1, recipeId2) -> compare two recipes
+  - Options for consumeMaterials:
+    - validateFirst: true (default) - validate before consuming
+    - dryRun: false (default) - if true, only validate without consuming
+  - Integrates with recipeDiscoveryService for recipe data
+  - Integrates with inventoryService for inventory checking/manipulation
+  - Uses database transactions (START TRANSACTION, COMMIT, ROLLBACK) for atomic consumption
+  - Pre-existing test failures in lootDropService (DB connection issues) unrelated
+  - Next task: "Create crafting success/failure calculator (skill-based)"
+---
