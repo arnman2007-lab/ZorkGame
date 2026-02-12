@@ -219,7 +219,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Crafting Actions
 - [x] Create "craft" command with recipe selection
 - [x] Add material consumption validator
-- [ ] Create crafting success/failure calculator (skill-based)
+- [x] Create crafting success/failure calculator (skill-based)
 - [ ] Add crafting experience gain
 - [ ] Create crafted item quality system (normal, exceptional, masterwork)
 - [ ] Add crafting time delays (prevent spam)
