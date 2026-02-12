@@ -223,7 +223,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add crafting experience gain
 - [x] Create crafted item quality system (normal, exceptional, masterwork)
 - [x] Add crafting time delays (prevent spam)
-- [ ] Create batch crafting option
+- [x] Create batch crafting option
 
 ---
 

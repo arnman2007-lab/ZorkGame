@@ -5628,3 +5628,102 @@
   - Uses itemPropertiesParser for stats parsing
   - Next task: "Add crafting time delays (prevent spam)"
 ---
+
+## Iteration 144 - Add crafting time delays (prevent spam)
+- What was implemented:
+  - Created server/services/craftingTimeDelayService.js - comprehensive crafting cooldown system
+  - Global cooldown: 2 seconds between any crafting attempts
+  - Recipe-specific cooldown: 5+ seconds (based on rarity) for same recipe
+  - Rate limiting: max 20 crafts per minute with tracking
+  - Rarity-based delay multipliers (common 1.0x to legendary 3.0x)
+  - Skill-based delay reduction (2% per level above requirement, up to 50%)
+  - Batch crafting delay scaling with diminishing returns
+  - Equipment/buff speed bonuses supported
+  - Per-character cooldown tracking with cleanup
+  - Comprehensive formatting functions for UI display
+  - Configuration system with admin-adjustable parameters
+  - 61 comprehensive tests in tests/craftingTimeDelayService.test.js
+
+- Files changed:
+  - server/services/craftingTimeDelayService.js (new - crafting time delay service)
+  - tests/craftingTimeDelayService.test.js (new - 61 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Crafting time delay service is at server/services/craftingTimeDelayService.js
+  - Import: const craftingTimeDelayService = require('./services/craftingTimeDelayService')
+  - Key constants:
+    - TIME: { SECOND: 1000, MINUTE: 60000, HOUR: 3600000 }
+    - DELAY_CONFIG: globalCooldown (2s), sameRecipeCooldown (5s), maxCraftsPerMinute (20)
+    - COOLDOWN_TYPE: { GLOBAL, RECIPE, SKILL }
+    - Rarity multipliers: common (1.0), uncommon (1.25), rare (1.5), epic (2.0), legendary (3.0)
+  - Key functions:
+    - canCraft(characterId) -> { canCraft, reason, remainingMs, message }
+    - canCraftRecipe(characterId, recipeId) -> recipe-specific cooldown check
+    - checkCraftingCooldowns(characterId, recipeId, options) -> comprehensive check
+    - recordCraftingAction(characterId, recipeId) -> records craft, sets cooldowns
+    - clearCooldowns(characterId, options) -> clears specific/all cooldowns
+    - getCooldowns(characterId) -> all cooldown state for character
+    - calculateCraftingDelay(options) -> delay calculation with breakdown
+    - calculateBatchDelay(recipeId, quantity, options) -> batch delay calculation
+  - Formatting: formatCooldownTime, formatCooldownStatus, formatCraftCheck
+  - Configuration: getDelayConfig, updateDelayConfig, resetDelayConfig
+  - Integrates with recipeDiscoveryService for recipe data
+  - Uses in-memory Map for cooldown tracking (per-character, per-recipe)
+  - Auto-cleans expired cooldowns on access
+  - Next task: "Create batch crafting option"
+---
+
+## Iteration 145 - Create batch crafting option
+- What was implemented:
+  - Created server/services/batchCraftingService.js - comprehensive batch crafting system
+  - Batch crafting allows crafting multiple items in a single action (1-100 items)
+  - Full integration with all crafting services: materials, success rolls, experience, quality, time delays
+  - Batch validation: character ID, recipe ID, quantity, skill level, materials, cooldowns
+  - Per-character batch tracking with status management (pending, in_progress, completed, failed, partial)
+  - Material aggregation and refunds on failures
+  - Quality determination for each crafted item
+  - Experience calculation with diminishing returns for batch crafts
+  - Preview function for UI display before crafting
+  - Batch management: get active batches, get batch by ID, clear completed, cancel pending
+  - Configuration system for admin-adjustable batch limits
+  - Comprehensive formatting functions for display
+  - 65 comprehensive tests in tests/batchCraftingService.test.js
+
+- Files changed:
+  - server/services/batchCraftingService.js (new - batch crafting service)
+  - tests/batchCraftingService.test.js (new - 65 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Batch crafting service is at server/services/batchCraftingService.js
+  - Import: const batchCraftingService = require('./services/batchCraftingService')
+  - Key constants:
+    - BATCH_CONFIG: minQuantity (1), maxQuantity (100), defaultQuantity (1), maxQueuedBatches (5)
+    - BATCH_STATUS: PENDING, IN_PROGRESS, COMPLETED, FAILED, CANCELLED, PARTIAL
+    - BATCH_ERROR: INVALID_CHARACTER_ID, INVALID_RECIPE_ID, INVALID_QUANTITY, etc.
+  - Key functions:
+    - validateBatchRequest(characterId, recipeId, quantity, options) -> validation result
+    - executeBatchCraft(characterId, recipeId, quantity, options) -> batch craft result
+    - previewBatchCraft(characterId, recipeId, quantity, options) -> preview info
+    - getActiveBatches(characterId) -> active batches info
+    - getBatch(characterId, batchId) -> specific batch details
+    - clearCompletedBatches(characterId) -> cleanup result
+    - cancelBatch(characterId, batchId) -> cancel pending batch
+  - Utility functions:
+    - aggregateMaterials(materials) -> aggregated by itemId
+    - aggregateProducedItems(items) -> aggregated by quality
+  - Formatting: formatBatchResult, formatBatchPreview, formatActiveBatches
+  - Configuration: getBatchConfig, updateBatchConfig
+  - Integrates with:
+    - materialConsumptionService for material validation/consumption
+    - craftingSuccessService for individual craft rolls
+    - craftingExperienceService for batch experience calculation
+    - craftedItemQualityService for quality determination
+    - craftingTimeDelayService for cooldown management
+    - recipeDiscoveryService for recipe data
+    - inventoryService for adding produced items
+  - Service converts characterId to string internally - tests/mocks must handle both
+  - Explicit null/undefined check needed for quantity (0 should be rejected, not defaulted)
+  - Next task: Phase 9 Social Features - "Create room-specific chat broadcaster"
+---
