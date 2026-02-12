@@ -217,7 +217,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add recipe rarity tiers (common, rare, legendary)
 
 ### Crafting Actions
-- [ ] Create "craft" command with recipe selection
+- [x] Create "craft" command with recipe selection
 - [ ] Add material consumption validator
 - [ ] Create crafting success/failure calculator (skill-based)
 - [ ] Add crafting experience gain
