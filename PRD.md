@@ -222,7 +222,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create crafting success/failure calculator (skill-based)
 - [x] Add crafting experience gain
 - [x] Create crafted item quality system (normal, exceptional, masterwork)
-- [ ] Add crafting time delays (prevent spam)
+- [x] Add crafting time delays (prevent spam)
 - [ ] Create batch crafting option
 
 ---

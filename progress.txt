@@ -5502,3 +5502,129 @@
   - Pre-existing test failures in lootDropService (DB connection issues) unrelated
   - Next task: "Create crafting success/failure calculator (skill-based)"
 ---
+
+## Iteration 141 - Create crafting success/failure calculator (skill-based)
+- What was implemented:
+  - Created server/services/craftingSuccessService.js - comprehensive crafting success/failure calculation
+  - Outcome types: CRITICAL_SUCCESS, SUCCESS, PARTIAL_SUCCESS, FAILURE, CRITICAL_FAILURE
+  - Difficulty tiers: TRIVIAL, EASY, NORMAL, CHALLENGING, HARD, VERY_HARD, EXTREME
+  - Success rate calculation based on: skill level, required level, rarity bonuses, equipment/buff bonuses
+  - Critical success/failure chance calculation with skill-based modifiers
+  - Partial success for salvaging failed crafts
+  - Outcome rolling with deterministic option for testing
+  - Output quantity and material refund calculations
+  - Batch success rate calculation for multiple recipes
+  - Formatting functions for display
+  - 63 comprehensive tests in tests/craftingSuccessService.test.js
+
+- Files changed:
+  - server/services/craftingSuccessService.js (new - crafting success calculator)
+  - tests/craftingSuccessService.test.js (new - 63 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Crafting success service is at server/services/craftingSuccessService.js
+  - Import: const craftingSuccessService = require('./services/craftingSuccessService')
+  - Key constants:
+    - CRAFTING_OUTCOME: { CRITICAL_SUCCESS, SUCCESS, PARTIAL_SUCCESS, FAILURE, CRITICAL_FAILURE }
+    - OUTCOME_DATA: Full metadata for each outcome (name, description, icon, multipliers)
+    - SUCCESS_CONFIG: Base rates, caps, and modifiers
+    - DIFFICULTY_TIERS: TRIVIAL to EXTREME with modifiers
+  - Key functions:
+    - calculateSuccessRate(options) -> { rate, ratePercent, breakdown, difficulty }
+    - calculateCriticalSuccessChance(options) -> number (0-0.25)
+    - calculateCriticalFailureChance(options) -> number (0.01-0.30)
+    - calculatePartialSuccessChance(options) -> number (0-0.60)
+    - rollCraftingOutcome(probabilities, forcedRoll?) -> complete outcome with all data
+    - performCraftingRoll(characterId, recipeId, options) -> async full crafting attempt
+    - calculateBatchSuccessRates(characterId, recipeIds, options) -> async batch results
+  - Outcome effects:
+    - CRITICAL_SUCCESS: 150% output, +25 quality, 25% material refund, 2x XP
+    - SUCCESS: 100% output, normal quality, no refund, 1x XP
+    - PARTIAL_SUCCESS: 50% output, -10 quality, no refund, 0.5x XP
+    - FAILURE: 0 output, 50% material refund, 0.25x XP
+    - CRITICAL_FAILURE: 0 output, 0% refund, 0.1x XP
+  - Difficulty modifiers: skill-required difference affects success rate (+1%/level above, -3%/level below)
+  - Integrates with recipeDiscoveryService, recipeRarityService, skillExperienceService
+  - Pre-existing test failures in lootDropService (2 DB connection issues) unrelated
+  - Next task: "Add crafting experience gain"
+---
+
+## Iteration 142 - Add crafting experience gain
+- What was implemented:
+  - Created server/services/craftingExperienceService.js - comprehensive crafting XP system
+  - Experience calculation based on: recipe level, rarity, outcome, difficulty, first-time bonus
+  - Batch crafting support with diminishing returns (90% per subsequent item)
+  - Integration with craftingSuccessService outcomes and skillExperienceService
+  - Preview function to show potential XP gain before crafting
+  - Formatting functions for display
+  - 54 comprehensive tests in tests/craftingExperienceService.test.js
+
+- Files changed:
+  - server/services/craftingExperienceService.js (new - crafting experience service)
+  - tests/craftingExperienceService.test.js (new - 54 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Crafting experience service is at server/services/craftingExperienceService.js
+  - Import: const craftingExperienceService = require('./services/craftingExperienceService')
+  - Key constants:
+    - CRAFTING_EXP_CONFIG: baseExp (25), minExp (1), maxExpPerCraft (500), firstCraftBonus (2.0)
+    - OUTCOME_EXP_MULTIPLIERS: critical_success (2.0), success (1.0), partial_success (0.5), failure (0.25), critical_failure (0.1)
+    - RARITY_EXP_MULTIPLIERS: common (1.0), uncommon (1.25), rare (1.5), epic (2.0), legendary (3.0)
+    - DIFFICULTY_EXP_MODIFIERS: trivial (0.1), easy (0.5), normal (1.0), challenging (1.25), hard (1.5), extreme (2.0)
+  - Key functions:
+    - calculateCraftingExperience(options) -> { success, expGained, breakdown, recipe, outcome, ... }
+    - calculateBatchCraftingExperience(options) -> batch exp with diminishing returns
+    - awardCraftingExperience(characterId, options) -> async, awards XP and handles level-ups
+    - awardBatchCraftingExperience(characterId, options) -> async batch awarding
+    - previewCraftingExperience(characterId, recipeId, options) -> async preview for UI
+    - processCraftingExperience(characterId, craftingResult, options) -> integrates with performCraftingRoll
+  - Experience formula: baseExp (25 + level*2) * rarityMult * outcomeMult * difficultyMod * firstTimeMult * bonusMult
+  - Batch diminishing: each subsequent craft gives 90% of the previous (0.9^n)
+  - Integrates with skillExperienceService.addSkillExperience for actual XP awarding
+  - Next task: "Create crafted item quality system (normal, exceptional, masterwork)"
+---
+
+## Iteration 143 - Create crafted item quality system (normal, exceptional, masterwork)
+- What was implemented:
+  - Created server/services/craftedItemQualityService.js - comprehensive quality tier system
+  - Quality tiers: NORMAL (default), EXCEPTIONAL (65+ score), MASTERWORK (85+ score)
+  - Quality score calculation based on: outcome bonus, skill level, luck, tool bonus, buff bonus
+  - Quality modifiers for: stats, value, durability, and item name prefixes
+  - Integration with craftingSuccessService outcomes
+  - Quality comparison and improvement tracking functions
+  - Preview function for potential quality before crafting
+  - Formatting functions for display
+  - 73 comprehensive tests in tests/craftedItemQualityService.test.js
+
+- Files changed:
+  - server/services/craftedItemQualityService.js (new - quality system)
+  - tests/craftedItemQualityService.test.js (new - 73 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Crafted item quality service is at server/services/craftedItemQualityService.js
+  - Import: const craftedItemQualityService = require('./services/craftedItemQualityService')
+  - Key constants:
+    - QUALITY_TIER: { NORMAL, EXCEPTIONAL, MASTERWORK }
+    - QUALITY_THRESHOLDS: { MASTERWORK: 85, EXCEPTIONAL: 65, NORMAL: 0 }
+    - QUALITY_DATA: Full metadata for each tier (name, prefix, color, multipliers)
+    - QUALITY_MODIFIERS: BASE_QUALITY (50), MAX_QUALITY (100), SKILL_BONUS_PER_LEVEL (0.5)
+  - Key functions:
+    - calculateQualityScore(options) -> { score, scoreRounded, breakdown, ... }
+    - getQualityTier(score) -> 'normal' | 'exceptional' | 'masterwork'
+    - applyQualityToStats(baseStats, tier) -> modified stats
+    - applyQualityToValue(baseValue, tier) -> modified value
+    - applyQualityToItem(item, tier, score) -> complete quality-modified item
+    - determineCraftingQuality(craftingResult, options) -> quality determination
+    - previewCraftingQuality(options) -> preview quality outcomes
+  - Quality effects:
+    - NORMAL: 1.0x stats, 1.0x value, 1.0x durability
+    - EXCEPTIONAL: 1.15x stats, 1.5x value, 1.25x durability, "Fine" prefix
+    - MASTERWORK: 1.3x stats, 2.5x value, 1.5x durability, "Masterwork" prefix
+  - Quality score formula: baseQuality (50) + outcomeBonus + skillBonus + luck + tools + buffs + variance
+  - Integrates with craftingSuccessService.performCraftingRoll for qualityBonus
+  - Uses itemPropertiesParser for stats parsing
+  - Next task: "Add crafting time delays (prevent spam)"
+---
