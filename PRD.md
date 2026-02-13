@@ -230,7 +230,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 9: Social Features
 
 ### Chat System
-- [ ] Create room-specific chat broadcaster
+- [x] Create room-specific chat broadcaster
 - [ ] Add "say" command for local chat
 - [ ] Create "shout" command for adjacent rooms
 - [ ] Add "whisper" command for private messages

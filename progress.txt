@@ -5727,3 +5727,50 @@
   - Explicit null/undefined check needed for quantity (0 should be rejected, not defaulted)
   - Next task: Phase 9 Social Features - "Create room-specific chat broadcaster"
 ---
+
+## Iteration 146 - Create room-specific chat broadcaster
+- What was implemented:
+  - Created server/services/chatBroadcastService.js - comprehensive chat broadcasting system
+  - 9 chat message types: SAY, SHOUT, WHISPER, EMOTE, GLOBAL, PARTY, GUILD, SYSTEM, OOC
+  - Room-specific broadcasting using movementBroadcastService infrastructure
+  - Shout broadcasting to adjacent rooms with distant message variant
+  - Whisper (private message) system with sender confirmation
+  - Emote/action broadcasting for roleplay
+  - System announcement broadcasting
+  - Chat history per location (last 50 messages)
+  - Rate limiting with burst protection (5 messages/5 seconds, 30/minute)
+  - Message validation (length limits, sanitization)
+  - Adjacent room caching for shout performance
+  - Configuration system for admin-adjustable parameters
+  - Message formatting utilities with timestamps
+  - 58 comprehensive tests in tests/chatBroadcastService.test.js
+
+- Files changed:
+  - server/services/chatBroadcastService.js (new - chat broadcast service)
+  - tests/chatBroadcastService.test.js (new - 58 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Chat broadcast service is at server/services/chatBroadcastService.js
+  - Import: const chatBroadcastService = require('./services/chatBroadcastService')
+  - Key constants:
+    - CHAT_MESSAGE_TYPES: SAY, SHOUT, WHISPER, EMOTE, GLOBAL, PARTY, GUILD, SYSTEM, OOC
+    - BROADCAST_RESULT: SUCCESS, NO_RECIPIENTS, INVALID_MESSAGE, INVALID_CHARACTER, INVALID_LOCATION, NO_WEBSOCKET, FILTERED
+  - Key functions:
+    - broadcastToRoom(locationId, { characterId, characterName, message }, options) -> broadcasts 'say' message
+    - broadcastShout(locationId, { characterId, characterName, message }, options) -> async, reaches adjacent rooms
+    - broadcastEmote(locationId, { characterId, characterName, action }, options) -> roleplay actions
+    - broadcastSystemMessage(locationId, message, options) -> system announcements
+    - sendWhisper({ senderCharacterId, senderCharacterName, targetCharacterId, targetCharacterName, message }) -> private message
+  - Message creation: createChatMessage({ characterId, characterName, message, messageType, locationId, targetCharacterId })
+  - Validation: validateMessage(message) -> { valid, reason, message }
+  - History: getLocationHistory(locationId, { limit, since }), addToHistory(locationId, message), clearLocationHistory(locationId)
+  - Rate limiting: checkRateLimit(characterId), getRateLimitStatus(characterId), clearRateLimit(characterId)
+  - Configuration: getChatConfig(), updateChatConfig(updates)
+  - Adjacent rooms: getAdjacentLocations(locationId), clearAdjacentCache(locationId), setLocationService(service)
+  - Formatting: formatChatMessage(message, { includeTimestamp, includeType })
+  - Uses movementBroadcastService.broadcastToLocation() internally for actual message delivery
+  - Requires setLocationService() for shout to work with adjacent rooms
+  - Test config settings must be restored to avoid side effects on other tests
+  - Next task: "Add 'say' command for local chat"
+---
