@@ -5774,3 +5774,81 @@
   - Test config settings must be restored to avoid side effects on other tests
   - Next task: "Add 'say' command for local chat"
 ---
+
+## Iteration 147 - Add "say" command for local chat
+- What was implemented:
+  - Created server/commands/sayCommand.js - local chat say command
+  - Command aliases: say, speak, talk, ' (single quote shortcut)
+  - Parses message from input (say hello -> message: "hello")
+  - Gets character's current location from playerPositionService
+  - Broadcasts message to room using chatBroadcastService.broadcastToRoom
+  - Supports dependency injection for testing (characterName, locationId, characterData options)
+  - Respects chat rate limiting from chatBroadcastService
+  - 87 comprehensive tests in tests/sayCommand.test.js
+
+- Files changed:
+  - server/commands/sayCommand.js (new - say command)
+  - tests/sayCommand.test.js (new - 87 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Say command is at server/commands/sayCommand.js
+  - Import: const sayCommand = require('./commands/sayCommand')
+  - Key functions:
+    - isSayCommand(input) -> boolean (checks if input is a say command)
+    - parseSayCommand(input) -> { isSay, message, error?, originalInput }
+    - executeSay(characterId, message, options) -> async, broadcasts message to room
+    - executeSayCommand(characterId, input, options) -> async, parses and executes
+    - formatSayResult(result) -> formatted output string
+    - getSayAliases(), getSayPrefixes() -> returns copies of alias/prefix arrays
+    - addSayAlias(alias), addSayPrefix(prefix) -> adds custom aliases
+  - Testing pattern:
+    - Use characterName and locationId options to bypass database/position service
+    - Use chatBroadcastService.clearRateLimit(charId) before tests to avoid rate limiting
+    - chatBroadcastService.reset() clears all state at start of test suite
+  - Say command integrates with:
+    - chatBroadcastService for broadcasting (uses broadcastToRoom)
+    - playerPositionService for getting character location
+  - Single quote (') is a quick shortcut: 'hello broadcasts "hello"
+  - Next task: "Create 'shout' command for adjacent rooms"
+---
+
+## Iteration 148 - Create "shout" command for adjacent rooms
+- What was implemented:
+  - Created server/commands/shoutCommand.js - shout command for adjacent room chat
+  - Command aliases: shout, yell, holler
+  - Parses message from input (shout hello -> message: "hello")
+  - Gets character's current location from playerPositionService
+  - Broadcasts message to current room AND adjacent rooms using chatBroadcastService.broadcastShout
+  - Adjacent rooms receive "distant" version: "You hear [name] shout from nearby..."
+  - Supports dependency injection for testing (characterName, locationId, characterData options)
+  - Respects chat rate limiting from chatBroadcastService
+  - Returns roomsBroadcast array showing which rooms received the message
+  - 85 comprehensive tests in tests/shoutCommand.test.js
+
+- Files changed:
+  - server/commands/shoutCommand.js (new - shout command)
+  - tests/shoutCommand.test.js (new - 85 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Shout command is at server/commands/shoutCommand.js
+  - Import: const shoutCommand = require('./commands/shoutCommand')
+  - Key functions:
+    - isShoutCommand(input) -> boolean (checks if input is a shout command)
+    - parseShoutCommand(input) -> { isShout, message, error?, originalInput }
+    - executeShout(characterId, message, options) -> async, broadcasts to room + adjacent rooms
+    - executeShoutCommand(characterId, input, options) -> async, parses and executes
+    - formatShoutResult(result) -> formatted output string
+    - getShoutAliases(), getShoutPrefixes() -> returns copies of alias/prefix arrays
+    - addShoutAlias(alias), addShoutPrefix(prefix) -> adds custom aliases
+  - Testing pattern:
+    - Use characterName and locationId options to bypass database/position service
+    - Use chatBroadcastService.clearRateLimit(charId) before tests to avoid rate limiting
+    - chatBroadcastService.reset() clears all state at start of test suite
+  - Shout command integrates with:
+    - chatBroadcastService for broadcasting (uses broadcastShout which is async)
+    - playerPositionService for getting character location
+  - Key difference from say: broadcastShout is async and returns roomsBroadcast array
+  - Next task: "Add 'whisper' command for private messages"
+---
