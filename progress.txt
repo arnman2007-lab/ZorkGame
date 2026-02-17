@@ -5984,3 +5984,86 @@
   - Next task: "Create chat history retrieval (last 50 messages)"
 ---
 
+
+## Iteration 152 - Create chat history retrieval (last 50 messages)
+- What was implemented:
+  - Created server/commands/historyCommand.js - chat history retrieval command
+  - Command aliases: history, hist, chatlog, log
+  - Supports three history types: local (room), global (server-wide), all (combined)
+  - Type keywords: local/room/here, global/ooc/world, all/combined
+  - Configurable limit: default 50, max 100, min 1
+  - Integrates with existing chatBroadcastService.getLocationHistory() and getGlobalHistory()
+  - Formatted output with timestamps and source indicators (for combined history)
+  - 101 comprehensive tests in tests/historyCommand.test.js
+
+- Files changed:
+  - server/commands/historyCommand.js (new - history command)
+  - tests/historyCommand.test.js (new - 101 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - History command is at server/commands/historyCommand.js
+  - Import: const historyCommand = require('./commands/historyCommand')
+  - Key functions:
+    - isHistoryCommand(input) -> boolean (checks if input is a history command)
+    - parseHistoryCommand(input) -> { isHistory, type, limit, error?, originalInput }
+    - parseHistoryArguments(args) -> { type, limit, error? }
+    - executeHistory(characterId, options) -> async, retrieves history
+    - executeHistoryCommand(characterId, input, options) -> async, parses and executes
+    - formatHistoryMessage(message, options) -> formatted message string
+    - formatHistoryResult(result, options) -> formatted output string
+    - getHistoryAliases(), getHistoryPrefixes() -> returns copies of alias/prefix arrays
+    - addHistoryAlias(alias), addHistoryPrefix(prefix) -> adds custom aliases
+    - getHistoryConfig() -> returns { defaultLimit, maxLimit, minLimit, types }
+  - HISTORY_TYPES: LOCAL, GLOBAL, ALL
+  - Constants: DEFAULT_HISTORY_LIMIT=50, MAX_HISTORY_LIMIT=100, MIN_HISTORY_LIMIT=1
+  - Uses chatBroadcastService.getLocationHistory() and getGlobalHistory() for data
+  - Messages are tagged with source field ('local' or 'global') for combined history
+  - Error codes: INVALID_CHARACTER, INVALID_LOCATION, HISTORY_ERROR, NOT_HISTORY_COMMAND
+  - Next task: "Create party creation endpoint"
+---
+
+## Iteration 153 - Create party creation endpoint
+- What was implemented:
+  - Found existing implementation already in place from previous work
+  - server/services/partyService.js - In-memory party management service with:
+    - createParty() - creates party with leader, validates online status, generates unique ID
+    - disbandParty() - allows leader to disband, removes from active parties
+    - getPartyMembers(), getCharacterParty(), getPartyById(), getActiveParties()
+    - Party name validation (2-50 chars, allowed punctuation)
+    - Event system (PARTY_CREATED, PARTY_DISBANDED)
+    - Configuration for maxPartySize (default 6), requireOnline flag
+  - server/routes/party.js - REST API endpoints with authentication:
+    - POST /api/party - create party (requires characterId in body)
+    - GET /api/party?characterId=X - get character's current party
+    - GET /api/party/:partyId - get party details by ID
+    - GET /api/party/:partyId/members - get party members
+    - DELETE /api/party/:partyId - disband party (leader only)
+  - tests/partyService.test.js - 59 comprehensive tests
+  - Routes integrated into server/index.js
+
+- Files present:
+  - server/services/partyService.js
+  - server/routes/party.js
+  - tests/partyService.test.js
+  - server/index.js (party routes already imported)
+
+- Learnings for future iterations:
+  - Party service is at server/services/partyService.js
+  - Import: const partyService = require('./services/partyService')
+  - Key constants: PARTY_STATES (active, disbanded), PARTY_RESULTS (error codes), PARTY_EVENTS
+  - Key functions:
+    - createParty(leaderId, options) -> { success, partyId, party, message, error?, errorCode? }
+    - disbandParty(partyId, characterId) -> { success, partyId, partyName, message }
+    - getCharacterParty(characterId) -> party object or null
+    - getPartyById(partyId) -> party object or null
+    - isCharacterInParty(characterId) -> boolean
+    - getPartyMembers(partyId) -> { success, members, memberCount, maxSize }
+    - validatePartyName(name) -> { valid, error? }
+  - Options for createParty: name, leaderData (with .name), isOnline function override
+  - Party routes at /api/party require authentication
+  - Events: on(event, callback), off(event, callback)
+  - Testing: configure({ requireOnline: false }), _registerTestParty(party), reset()
+  - DEFAULT_MAX_PARTY_SIZE=6, MIN_PARTY_NAME_LENGTH=2, MAX_PARTY_NAME_LENGTH=50
+  - Next task: "Add party invitation system"
+---

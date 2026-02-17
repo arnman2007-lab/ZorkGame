@@ -239,7 +239,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create chat history retrieval (last 50 messages)
 
 ### Party System
-- [ ] Create party creation endpoint
+- [x] Create party creation endpoint
 - [ ] Add party invitation system
 - [ ] Create party member list display
 - [ ] Add party chat channel
