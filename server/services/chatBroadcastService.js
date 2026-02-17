@@ -4,6 +4,7 @@
  */
 
 const movementBroadcastService = require('./movementBroadcastService');
+const profanityFilter = require('../utils/profanityFilter');
 
 /**
  * Chat message types
@@ -30,7 +31,8 @@ const BROADCAST_RESULT = {
   INVALID_CHARACTER: 'invalid_character',
   INVALID_LOCATION: 'invalid_location',
   NO_WEBSOCKET: 'no_websocket',
-  FILTERED: 'filtered'
+  FILTERED: 'filtered',
+  PROFANITY_BLOCKED: 'profanity_blocked'
 };
 
 /**
@@ -49,6 +51,11 @@ const CHAT_CONFIG = {
     includeTimestamp: true,
     includeCharacterName: true,
     colorEnabled: true
+  },
+  profanityFilter: {
+    enabled: true,         // Whether profanity filtering is enabled
+    mode: 'censor',        // 'censor' = replace with asterisks, 'block' = reject message
+    replacement: '*'       // Character to use for censoring
   }
 };
 
@@ -185,6 +192,103 @@ function validateMessage(message) {
   }
 
   return { valid: true, message: trimmed };
+}
+
+/**
+ * Filter a message for profanity
+ * @param {string} message - Message to filter
+ * @returns {Object} Filter result { passed, message, matches, blocked }
+ */
+function filterProfanity(message) {
+  if (!CHAT_CONFIG.profanityFilter.enabled) {
+    return { passed: true, message, matches: [], blocked: false };
+  }
+
+  const checkResult = profanityFilter.checkProfanity(message);
+
+  if (checkResult.clean) {
+    return { passed: true, message, matches: [], blocked: false };
+  }
+
+  // Message contains profanity
+  if (CHAT_CONFIG.profanityFilter.mode === 'block') {
+    return {
+      passed: false,
+      message: null,
+      matches: checkResult.matches,
+      blocked: true
+    };
+  }
+
+  // Censor mode - replace profanity with asterisks
+  const censoredMessage = profanityFilter.censorText(
+    message,
+    CHAT_CONFIG.profanityFilter.replacement
+  );
+
+  return {
+    passed: true,
+    message: censoredMessage,
+    matches: checkResult.matches,
+    blocked: false,
+    censored: true,
+    originalMessage: message
+  };
+}
+
+/**
+ * Check if profanity filter is enabled
+ * @returns {boolean} True if filter is enabled
+ */
+function isProfanityFilterEnabled() {
+  return CHAT_CONFIG.profanityFilter.enabled;
+}
+
+/**
+ * Set profanity filter enabled state
+ * @param {boolean} enabled - Whether to enable the filter
+ */
+function setProfanityFilterEnabled(enabled) {
+  CHAT_CONFIG.profanityFilter.enabled = !!enabled;
+}
+
+/**
+ * Get profanity filter mode
+ * @returns {string} 'censor' or 'block'
+ */
+function getProfanityFilterMode() {
+  return CHAT_CONFIG.profanityFilter.mode;
+}
+
+/**
+ * Set profanity filter mode
+ * @param {string} mode - 'censor' or 'block'
+ * @returns {boolean} True if mode was set
+ */
+function setProfanityFilterMode(mode) {
+  if (mode === 'censor' || mode === 'block') {
+    CHAT_CONFIG.profanityFilter.mode = mode;
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Get profanity filter replacement character
+ * @returns {string} Replacement character
+ */
+function getProfanityFilterReplacement() {
+  return CHAT_CONFIG.profanityFilter.replacement;
+}
+
+/**
+ * Set profanity filter replacement character
+ * @param {string} char - Replacement character
+ */
+function setProfanityFilterReplacement(char) {
+  if (char && typeof char === 'string' && char.length > 0) {
+    CHAT_CONFIG.profanityFilter.replacement = char.charAt(0);
+  }
 }
 
 /**
@@ -409,6 +513,17 @@ function broadcastToRoom(locationId, params, options = {}) {
     };
   }
 
+  // Filter profanity
+  const profanityResult = filterProfanity(validation.message);
+  if (!profanityResult.passed) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.PROFANITY_BLOCKED,
+      message: 'Your message contains inappropriate language',
+      matches: profanityResult.matches
+    };
+  }
+
   // Check rate limit
   const rateCheck = checkRateLimit(characterId);
   if (!rateCheck.allowed) {
@@ -420,11 +535,11 @@ function broadcastToRoom(locationId, params, options = {}) {
     };
   }
 
-  // Create the chat message
+  // Create the chat message (use filtered message if censored)
   const chatMessage = createChatMessage({
     characterId,
     characterName,
-    message: validation.message,
+    message: profanityResult.message,
     messageType: CHAT_MESSAGE_TYPES.SAY,
     locationId
   });
@@ -496,6 +611,17 @@ async function broadcastShout(locationId, params, options = {}) {
     };
   }
 
+  // Filter profanity
+  const profanityResult = filterProfanity(validation.message);
+  if (!profanityResult.passed) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.PROFANITY_BLOCKED,
+      message: 'Your message contains inappropriate language',
+      matches: profanityResult.matches
+    };
+  }
+
   // Check rate limit
   const rateCheck = checkRateLimit(characterId);
   if (!rateCheck.allowed) {
@@ -507,11 +633,11 @@ async function broadcastShout(locationId, params, options = {}) {
     };
   }
 
-  // Create the shout message
+  // Create the shout message (use filtered message if censored)
   const chatMessage = createChatMessage({
     characterId,
     characterName,
-    message: validation.message,
+    message: profanityResult.message,
     messageType: CHAT_MESSAGE_TYPES.SHOUT,
     locationId
   });
@@ -519,7 +645,7 @@ async function broadcastShout(locationId, params, options = {}) {
   // Create distant version for adjacent rooms
   const distantMessage = {
     ...chatMessage,
-    displayText: `You hear ${characterName} shout from nearby, "${validation.message}"`,
+    displayText: `You hear ${characterName} shout from nearby, "${profanityResult.message}"`,
     isDistant: true
   };
 
@@ -603,6 +729,17 @@ function sendWhisper(params) {
     };
   }
 
+  // Filter profanity
+  const profanityResult = filterProfanity(validation.message);
+  if (!profanityResult.passed) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.PROFANITY_BLOCKED,
+      message: 'Your message contains inappropriate language',
+      matches: profanityResult.matches
+    };
+  }
+
   // Check rate limit
   const rateCheck = checkRateLimit(senderCharacterId);
   if (!rateCheck.allowed) {
@@ -624,11 +761,11 @@ function sendWhisper(params) {
     };
   }
 
-  // Create the whisper message for recipient
+  // Create the whisper message for recipient (use filtered message if censored)
   const recipientMessage = createChatMessage({
     characterId: senderCharacterId,
     characterName: senderCharacterName,
-    message: validation.message,
+    message: profanityResult.message,
     messageType: CHAT_MESSAGE_TYPES.WHISPER,
     targetCharacterId,
     targetCharacterName
@@ -637,7 +774,7 @@ function sendWhisper(params) {
   // Create confirmation message for sender
   const senderMessage = {
     ...recipientMessage,
-    displayText: `You whisper to ${targetCharacterName}, "${validation.message}"`,
+    displayText: `You whisper to ${targetCharacterName}, "${profanityResult.message}"`,
     isSenderCopy: true
   };
 
@@ -712,6 +849,17 @@ function broadcastEmote(locationId, params, options = {}) {
     };
   }
 
+  // Filter profanity
+  const profanityResult = filterProfanity(validation.message);
+  if (!profanityResult.passed) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.PROFANITY_BLOCKED,
+      message: 'Your emote contains inappropriate language',
+      matches: profanityResult.matches
+    };
+  }
+
   // Check rate limit
   const rateCheck = checkRateLimit(characterId);
   if (!rateCheck.allowed) {
@@ -723,11 +871,11 @@ function broadcastEmote(locationId, params, options = {}) {
     };
   }
 
-  // Create the emote message
+  // Create the emote message (use filtered message if censored)
   const chatMessage = createChatMessage({
     characterId,
     characterName,
-    message: validation.message,
+    message: profanityResult.message,
     messageType: CHAT_MESSAGE_TYPES.EMOTE,
     locationId
   });
@@ -941,6 +1089,17 @@ function broadcastGlobal(params, options = {}) {
     };
   }
 
+  // Filter profanity
+  const profanityResult = filterProfanity(validation.message);
+  if (!profanityResult.passed) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.PROFANITY_BLOCKED,
+      message: 'Your message contains inappropriate language',
+      matches: profanityResult.matches
+    };
+  }
+
   // Check rate limit
   const rateCheck = checkRateLimit(characterId);
   if (!rateCheck.allowed) {
@@ -952,11 +1111,11 @@ function broadcastGlobal(params, options = {}) {
     };
   }
 
-  // Create the global chat message
+  // Create the global chat message (use filtered message if censored)
   const chatMessage = createChatMessage({
     characterId,
     characterName,
-    message: validation.message,
+    message: profanityResult.message,
     messageType: CHAT_MESSAGE_TYPES.GLOBAL,
     locationId: null
   });
@@ -1194,6 +1353,10 @@ function reset() {
   globalChatToggle.clear();
   globalChatHistory.length = 0;
   locationService = null;
+  // Reset profanity filter config to defaults
+  CHAT_CONFIG.profanityFilter.enabled = true;
+  CHAT_CONFIG.profanityFilter.mode = 'censor';
+  CHAT_CONFIG.profanityFilter.replacement = '*';
 }
 
 module.exports = {
@@ -1211,6 +1374,15 @@ module.exports = {
   createChatMessage,
   validateMessage,
   formatChatMessage,
+
+  // Profanity filtering
+  filterProfanity,
+  isProfanityFilterEnabled,
+  setProfanityFilterEnabled,
+  getProfanityFilterMode,
+  setProfanityFilterMode,
+  getProfanityFilterReplacement,
+  setProfanityFilterReplacement,
 
   // Broadcasting
   broadcastToRoom,

@@ -5894,3 +5894,93 @@
   - Error codes: INVALID_CHARACTER, NO_TARGET, NO_MESSAGE, TARGET_NOT_FOUND, SELF_WHISPER, TARGET_OFFLINE, RATE_LIMITED
   - Next task: "Create global chat channel (optional toggle)"
 ---
+
+## Iteration 150 - Create global chat channel (optional toggle)
+- What was implemented:
+  - Added broadcastGlobal function to server/services/chatBroadcastService.js
+  - Created server/commands/globalCommand.js - global/OOC chat command
+  - Command aliases: global, ooc, g
+  - Toggle commands: global on, global off, global toggle
+  - Per-character preference to enable/disable receiving global chat (default: enabled)
+  - Global chat history tracking (last 100 messages)
+  - Broadcasts to all connected players who have global chat enabled
+  - 123 comprehensive tests in tests/globalCommand.test.js
+
+- Files changed:
+  - server/services/chatBroadcastService.js (modified - added global chat functions)
+  - server/commands/globalCommand.js (new - global chat command)
+  - tests/globalCommand.test.js (new - 123 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Global command is at server/commands/globalCommand.js
+  - Import: const globalCommand = require('./commands/globalCommand')
+  - Key functions:
+    - isGlobalCommand(input) -> boolean (checks if input is a global command)
+    - parseGlobalCommand(input) -> { isGlobal, isToggle?, action?, message, error?, originalInput }
+    - parseToggleCommand(input) -> { isToggle, action } or null
+    - executeGlobal(characterId, message, options) -> async, broadcasts globally
+    - executeGlobalCommand(characterId, input, options) -> async, parses and executes
+    - executeToggle(characterId, action) -> sync, toggles global chat preference
+    - formatGlobalResult(result) -> formatted output string
+    - getGlobalAliases(), getGlobalPrefixes() -> returns copies of alias/prefix arrays
+    - addGlobalAlias(alias), addGlobalPrefix(prefix) -> adds custom aliases
+    - isGlobalEnabled(characterId) -> boolean, checks character's global chat preference
+  - chatBroadcastService global functions:
+    - broadcastGlobal(params, options) -> broadcasts to all connected players
+    - setGlobalChatEnabled(characterId, enabled) -> sets preference
+    - isGlobalChatEnabled(characterId) -> gets preference (default: true)
+    - toggleGlobalChat(characterId) -> toggles and returns new state
+    - getGlobalHistory(options) -> gets global chat history
+    - clearGlobalHistory() -> clears global history
+  - Testing pattern:
+    - Use characterName option to bypass database lookups
+    - Use chatBroadcastService.clearRateLimit(charId) before tests to avoid rate limiting
+    - chatBroadcastService.reset() clears all state at start of test suite
+  - Global chat respects rate limiting (same as other chat commands)
+  - Characters can disable global chat by using "global off" or "global toggle"
+  - Error codes: INVALID_CHARACTER, NO_MESSAGE, GLOBAL_DISABLED, GLOBAL_ERROR, NOT_GLOBAL_COMMAND
+  - Next task: "Add chat profanity filter"
+---
+
+## Iteration 151 - Add chat profanity filter
+- What was implemented:
+  - Integrated profanityFilter utility into chatBroadcastService.js
+  - Added filterProfanity function with censor/block modes
+  - Added configuration options: enabled, mode, replacement character
+  - Added PROFANITY_BLOCKED result type
+  - Integrated filter into: broadcastToRoom, broadcastShout, sendWhisper, broadcastEmote, broadcastGlobal
+  - Censor mode (default): replaces profane words with asterisks
+  - Block mode: rejects the message entirely with error
+  - Added API: isProfanityFilterEnabled, setProfanityFilterEnabled, getProfanityFilterMode, setProfanityFilterMode, getProfanityFilterReplacement, setProfanityFilterReplacement
+  - 49 comprehensive tests in tests/chatProfanityFilter.test.js
+
+- Files changed:
+  - server/services/chatBroadcastService.js (modified - added profanity filter integration)
+  - tests/chatProfanityFilter.test.js (new - 49 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Chat profanity filter is integrated into chatBroadcastService
+  - Uses existing server/utils/profanityFilter.js for filtering logic
+  - Import: const chatBroadcastService = require("./services/chatBroadcastService")
+  - Key functions:
+    - filterProfanity(message) -> { passed, message, matches, blocked, censored?, originalMessage? }
+    - isProfanityFilterEnabled() -> boolean
+    - setProfanityFilterEnabled(enabled) -> void
+    - getProfanityFilterMode() -> "censor" | "block"
+    - setProfanityFilterMode(mode) -> boolean
+    - getProfanityFilterReplacement() -> string
+    - setProfanityFilterReplacement(char) -> void
+  - Configuration in CHAT_CONFIG.profanityFilter:
+    - enabled: true (default)
+    - mode: "censor" (default) or "block"
+    - replacement: "*" (default)
+  - Censor mode: passes=true, censored=true, message has asterisks
+  - Block mode: passed=false, blocked=true, result=PROFANITY_BLOCKED
+  - Filter is applied AFTER validation but BEFORE rate limiting
+  - reset() function restores profanity filter config to defaults
+  - All chat broadcast functions (say, shout, whisper, emote, global) are filtered
+  - Next task: "Create chat history retrieval (last 50 messages)"
+---
+
