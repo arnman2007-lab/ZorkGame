@@ -5852,3 +5852,45 @@
   - Key difference from say: broadcastShout is async and returns roomsBroadcast array
   - Next task: "Add 'whisper' command for private messages"
 ---
+
+## Iteration 149 - Add "whisper" command for private messages
+- What was implemented:
+  - Created server/commands/whisperCommand.js - private message whisper command
+  - Command aliases: whisper, tell, msg, pm, w
+  - Parses target and message from input (whisper Bob Hello -> target: "Bob", message: "Hello")
+  - Finds target character by name (case-insensitive)
+  - Sends private message to target using chatBroadcastService.sendWhisper
+  - Prevents self-whisper (cannot whisper to yourself)
+  - Reports when target is offline (not connected)
+  - Supports dependency injection for testing (characterName, characterData, targetData options)
+  - Respects chat rate limiting from chatBroadcastService
+  - 108 comprehensive tests in tests/whisperCommand.test.js
+
+- Files changed:
+  - server/commands/whisperCommand.js (new - whisper command)
+  - tests/whisperCommand.test.js (new - 108 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Whisper command is at server/commands/whisperCommand.js
+  - Import: const whisperCommand = require('./commands/whisperCommand')
+  - Key functions:
+    - isWhisperCommand(input) -> boolean (checks if input is a whisper command)
+    - parseWhisperCommand(input) -> { isWhisper, target, message, error?, originalInput }
+    - findCharacterByName(name) -> async, returns { id, name } or null
+    - executeWhisper(characterId, targetName, message, options) -> async, sends whisper
+    - executeWhisperCommand(characterId, input, options) -> async, parses and executes
+    - formatWhisperResult(result) -> formatted output string
+    - getWhisperAliases(), getWhisperPrefixes() -> returns copies of alias/prefix arrays
+    - addWhisperAlias(alias), addWhisperPrefix(prefix) -> adds custom aliases
+  - Testing pattern:
+    - Use characterName and targetData options to bypass database lookups
+    - Use chatBroadcastService.clearRateLimit(charId) before tests to avoid rate limiting
+    - chatBroadcastService.reset() clears all state at start of test suite
+    - Failed whispers (target offline) do NOT count toward rate limit
+  - Whisper command integrates with:
+    - chatBroadcastService for sending (uses sendWhisper)
+    - Database for character lookup (findCharacterByName)
+  - Error codes: INVALID_CHARACTER, NO_TARGET, NO_MESSAGE, TARGET_NOT_FOUND, SELF_WHISPER, TARGET_OFFLINE, RATE_LIMITED
+  - Next task: "Create global chat channel (optional toggle)"
+---
