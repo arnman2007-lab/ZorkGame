@@ -1326,6 +1326,211 @@ function formatChatMessage(chatMessage, options = {}) {
 }
 
 /**
+ * Party chat history storage
+ * Map of partyId -> array of chat messages
+ * @type {Map<string, Array>}
+ */
+const partyChatHistory = new Map();
+
+/**
+ * Maximum messages to keep in party history
+ */
+const MAX_PARTY_HISTORY = 50;
+
+/**
+ * Add a message to party chat history
+ * @param {string} partyId - Party ID
+ * @param {Object} chatMessage - Chat message object
+ */
+function addToPartyHistory(partyId, chatMessage) {
+  if (!partyId) return;
+
+  if (!partyChatHistory.has(partyId)) {
+    partyChatHistory.set(partyId, []);
+  }
+
+  const history = partyChatHistory.get(partyId);
+  history.push(chatMessage);
+
+  // Trim to max history size
+  while (history.length > MAX_PARTY_HISTORY) {
+    history.shift();
+  }
+}
+
+/**
+ * Get chat history for a party
+ * @param {string} partyId - Party ID
+ * @param {Object} [options] - Options
+ * @param {number} [options.limit] - Maximum messages to return
+ * @param {number} [options.since] - Only messages after this timestamp
+ * @returns {Array} Array of chat messages
+ */
+function getPartyHistory(partyId, options = {}) {
+  if (!partyId) return [];
+
+  const history = partyChatHistory.get(partyId) || [];
+
+  let filtered = history;
+
+  if (options.since) {
+    filtered = filtered.filter(msg => msg.timestamp > options.since);
+  }
+
+  if (options.limit && options.limit > 0) {
+    filtered = filtered.slice(-options.limit);
+  }
+
+  return [...filtered];
+}
+
+/**
+ * Clear chat history for a party
+ * @param {string} partyId - Party ID (if null, clears all party histories)
+ */
+function clearPartyHistory(partyId) {
+  if (partyId) {
+    partyChatHistory.delete(partyId);
+  } else {
+    partyChatHistory.clear();
+  }
+}
+
+/**
+ * Broadcast a party chat message to all party members
+ * @param {Object} params - Message parameters
+ * @param {number} params.characterId - Sender character ID
+ * @param {string} params.characterName - Sender character name
+ * @param {string} params.message - Chat message content
+ * @param {string} params.partyId - Party ID
+ * @param {Array<number>} params.memberIds - Array of party member character IDs
+ * @param {Object} [options] - Broadcast options
+ * @param {boolean} [options.includeSelf] - Send to sender as well (default: true)
+ * @param {boolean} [options.addToHistory] - Add to party history (default: true)
+ * @returns {Object} Broadcast result
+ */
+function broadcastPartyChat(params, options = {}) {
+  const { characterId, characterName, message, partyId, memberIds } = params;
+  const { includeSelf = true, addToHistory: shouldAddToHistory = true } = options;
+
+  // Validate inputs
+  if (!characterId || !characterName) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.INVALID_CHARACTER,
+      message: 'Character ID and name are required'
+    };
+  }
+
+  if (!partyId) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.INVALID_LOCATION,
+      message: 'Party ID is required'
+    };
+  }
+
+  if (!memberIds || !Array.isArray(memberIds) || memberIds.length === 0) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.NO_RECIPIENTS,
+      message: 'No party members to send to'
+    };
+  }
+
+  // Validate message
+  const validation = validateMessage(message);
+  if (!validation.valid) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.INVALID_MESSAGE,
+      message: validation.reason
+    };
+  }
+
+  // Filter profanity
+  const profanityResult = filterProfanity(validation.message);
+  if (!profanityResult.passed) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.PROFANITY_BLOCKED,
+      message: 'Your message contains inappropriate language',
+      matches: profanityResult.matches
+    };
+  }
+
+  // Check rate limit
+  const rateCheck = checkRateLimit(characterId);
+  if (!rateCheck.allowed) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.FILTERED,
+      message: rateCheck.reason,
+      remainingMs: rateCheck.remainingMs
+    };
+  }
+
+  // Create the party chat message (use filtered message if censored)
+  const chatMessage = createChatMessage({
+    characterId,
+    characterName,
+    message: profanityResult.message,
+    messageType: CHAT_MESSAGE_TYPES.PARTY,
+    locationId: null
+  });
+
+  // Add partyId to the message for context
+  chatMessage.partyId = partyId;
+
+  // Get sender's client ID
+  const senderClientId = includeSelf ? null : movementBroadcastService.getClientIdForCharacter(characterId);
+
+  // Get WebSocket server
+  const wss = movementBroadcastService.getWebSocketServer();
+  if (!wss) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.NO_WEBSOCKET,
+      message: 'WebSocket server not available'
+    };
+  }
+
+  let recipientCount = 0;
+  const sentClients = new Set();
+
+  // Send to each party member
+  for (const memberId of memberIds) {
+    // Skip sender if not including self
+    if (!includeSelf && memberId === characterId) {
+      continue;
+    }
+
+    const clientId = movementBroadcastService.getClientIdForCharacter(memberId);
+    if (clientId && !sentClients.has(clientId)) {
+      wss.sendToClient(clientId, chatMessage);
+      sentClients.add(clientId);
+      recipientCount++;
+    }
+  }
+
+  // Record for rate limiting
+  recordMessage(characterId);
+
+  // Add to party history
+  if (shouldAddToHistory) {
+    addToPartyHistory(partyId, chatMessage);
+  }
+
+  return {
+    success: true,
+    result: BROADCAST_RESULT.SUCCESS,
+    recipientCount,
+    chatMessage,
+    partyId
+  };
+}
+
+/**
  * Get statistics about chat broadcasting
  * @returns {Object} Chat statistics
  */
@@ -1352,6 +1557,7 @@ function reset() {
   adjacentRoomsCache.clear();
   globalChatToggle.clear();
   globalChatHistory.length = 0;
+  partyChatHistory.clear();
   locationService = null;
   // Reset profanity filter config to defaults
   CHAT_CONFIG.profanityFilter.enabled = true;
@@ -1391,6 +1597,7 @@ module.exports = {
   broadcastSystemMessage,
   sendWhisper,
   broadcastGlobal,
+  broadcastPartyChat,
 
   // History management
   addToHistory,
@@ -1398,6 +1605,9 @@ module.exports = {
   clearLocationHistory,
   getGlobalHistory,
   clearGlobalHistory,
+  addToPartyHistory,
+  getPartyHistory,
+  clearPartyHistory,
 
   // Adjacent rooms
   getAdjacentLocations,

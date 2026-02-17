@@ -6105,3 +6105,78 @@
   - Only party leader (inviter) can send or cancel invitations
   - Next task: "Create party member list display"
 ---
+
+## Iteration 155 - Create party member list display
+- What was implemented:
+  - Created partyCommand.js in server/commands/ with full party display functionality
+  - Command aliases: party, group, team, members, party members, show party, view party, check party
+  - Subcommands: list (default), info (detailed view), invitations (pending invites)
+  - Functions: isPartyCommand, parsePartyCommand, executePartyList, executePartyInfo, executePartyInvitations, executePartyCommand
+  - Formatting functions: formatPartyResult, formatPartyList, formatPartyInfo, formatPartyInvitations, formatMemberLine
+  - 109 comprehensive tests in tests/partyCommand.test.js
+
+- Files changed:
+  - server/commands/partyCommand.js (new)
+  - tests/partyCommand.test.js (new)
+  - package.json (added test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Party command is at server/commands/partyCommand.js
+  - Import: const partyCommand = require('./commands/partyCommand')
+  - Key functions:
+    - isPartyCommand(input) -> boolean
+    - parsePartyCommand(input) -> { isParty, subcommand, originalInput, error?, unknownSubcommand? }
+    - executePartyList(characterId, options) -> { success, inParty, partyId, partyName, members, ... }
+    - executePartyInfo(characterId, options) -> same as list plus createdAt, pendingInvitations, recentLog
+    - executePartyInvitations(characterId, options) -> { success, invitations, invitationCount }
+    - executePartyCommand(characterId, input, options) -> unified execution
+    - formatPartyResult(result) -> formatted string for display
+  - SUBCOMMAND_TYPES: LIST, INFO, INVITATIONS
+  - PARTY_ALIASES and PARTY_PREFIXES for command recognition
+  - Uses partyService.getCharacterParty() and partyService.getPartyMembers() for data
+  - Non-leaders don't see pending invitations in info view
+  - Next task: "Add party chat channel"
+---
+
+## Iteration 156 - Add party chat channel
+- What was implemented:
+  - Extended chatBroadcastService.js with party chat functionality
+  - New functions: broadcastPartyChat, addToPartyHistory, getPartyHistory, clearPartyHistory
+  - In-memory storage: partyChatHistory Map for party chat messages
+  - Created partyChatCommand.js for party chat command parsing and execution
+  - Command aliases: p, party, pc, partychat
+  - Subcommands: p <message>, party <message>, etc.
+  - Functions: isPartyChatCommand, parsePartyChatCommand, executePartyChat, executePartyChatCommand
+  - Formatting function: formatPartyChatResult
+  - History retrieval: getPartyChatHistory
+  - 90 comprehensive tests in tests/partyChatCommand.test.js
+
+- Files changed:
+  - server/services/chatBroadcastService.js (added party chat broadcasting and history)
+  - server/commands/partyChatCommand.js (new)
+  - tests/partyChatCommand.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Party chat command is at server/commands/partyChatCommand.js
+  - Import: const partyChatCommand = require("./commands/partyChatCommand")
+  - Key functions:
+    - isPartyChatCommand(input) -> boolean
+    - parsePartyChatCommand(input) -> { isPartyChat, message, error?, originalInput }
+    - executePartyChat(characterId, message, options) -> { success, partyId, partyName, recipientCount, chatMessage }
+    - executePartyChatCommand(characterId, input, options) -> unified execution
+    - formatPartyChatResult(result) -> formatted string for display
+    - getPartyChatHistory(characterId, options) -> { success, partyId, partyName, history, messageCount }
+  - Options for executePartyChat: characterName, characterData, partyOverride
+  - Chat broadcast service party functions:
+    - broadcastPartyChat(params, options) -> broadcasts message to all party members
+    - addToPartyHistory(partyId, chatMessage) -> stores message in party history
+    - getPartyHistory(partyId, options) -> retrieves party chat history
+    - clearPartyHistory(partyId) -> clears party chat history
+  - MAX_PARTY_HISTORY = 50 messages per party
+  - In test environments without WebSocket server, broadcasting will return no_websocket error
+  - Party chat uses CHAT_MESSAGE_TYPES.PARTY ("party") for message type
+  - Display format: "[Party] CharacterName: message"
+  - Next task: "Create party experience sharing"
+---
