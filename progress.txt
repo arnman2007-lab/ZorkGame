@@ -6067,3 +6067,41 @@
   - DEFAULT_MAX_PARTY_SIZE=6, MIN_PARTY_NAME_LENGTH=2, MAX_PARTY_NAME_LENGTH=50
   - Next task: "Add party invitation system"
 ---
+
+## Iteration 154 - Add party invitation system
+- What was implemented:
+  - Extended partyService.js with full invitation management system
+  - New functions: sendInvitation, acceptInvitation, declineInvitation, cancelInvitation
+  - Invitation lookup: getCharacterInvitations, getInvitationById, hasActiveInvitation, getPartyInvitations
+  - Cleanup utilities: cleanupExpiredInvitations, getPendingInvitationCount
+  - In-memory storage: pendingInvitations Map, characterInvitations Map for quick lookup
+  - Configurable invitation expiry (default 5 minutes)
+  - New events: INVITATION_SENT, INVITATION_ACCEPTED, INVITATION_DECLINED, INVITATION_CANCELLED, INVITATION_EXPIRED
+  - New error codes: INVITATION_NOT_FOUND, INVITATION_EXPIRED, ALREADY_INVITED, CANNOT_INVITE_SELF, NOT_INVITATION_RECIPIENT, NOT_INVITATION_SENDER
+  - 62 comprehensive tests in tests/partyInvitation.test.js
+
+- Files changed:
+  - server/services/partyService.js (extended with invitation system)
+  - tests/partyInvitation.test.js (new - 62 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Party invitations are managed in partyService.js
+  - Key invitation functions:
+    - sendInvitation(partyId, inviterId, targetId, options) -> creates pending invitation
+    - acceptInvitation(invitationId, characterId, options) -> joins party, clears all invitations
+    - declineInvitation(invitationId, characterId) -> removes invitation
+    - cancelInvitation(invitationId, characterId) -> leader cancels invitation
+    - getCharacterInvitations(characterId) -> returns array of pending invitations for character
+    - getInvitationById(invitationId) -> returns invitation object or null
+    - hasActiveInvitation(partyId, characterId) -> checks for duplicate invitations
+    - getPartyInvitations(partyId) -> returns all pending invitations for a party
+    - cleanupExpiredInvitations() -> removes expired invitations, returns count
+  - Options for sendInvitation: targetData (with .name), isOnline function override
+  - Options for acceptInvitation: characterData (with .name for updated name)
+  - Invitation expiry is configurable via configure({ invitationExpiryMs: ms })
+  - DEFAULT_INVITATION_EXPIRY_MS = 5 * 60 * 1000 (5 minutes)
+  - Accepting an invitation clears ALL pending invitations for that character
+  - Only party leader (inviter) can send or cancel invitations
+  - Next task: "Create party member list display"
+---

@@ -26,7 +26,13 @@ const PARTY_RESULTS = {
   NOT_PARTY_LEADER: 'not_party_leader',
   NOT_IN_PARTY: 'not_in_party',
   PARTY_FULL: 'party_full',
-  INVALID_PARTY_NAME: 'invalid_party_name'
+  INVALID_PARTY_NAME: 'invalid_party_name',
+  INVITATION_NOT_FOUND: 'invitation_not_found',
+  INVITATION_EXPIRED: 'invitation_expired',
+  ALREADY_INVITED: 'already_invited',
+  CANNOT_INVITE_SELF: 'cannot_invite_self',
+  NOT_INVITATION_RECIPIENT: 'not_invitation_recipient',
+  NOT_INVITATION_SENDER: 'not_invitation_sender'
 };
 
 /**
@@ -38,7 +44,12 @@ const PARTY_EVENTS = {
   MEMBER_JOINED: 'member_joined',
   MEMBER_LEFT: 'member_left',
   MEMBER_KICKED: 'member_kicked',
-  LEADER_CHANGED: 'leader_changed'
+  LEADER_CHANGED: 'leader_changed',
+  INVITATION_SENT: 'invitation_sent',
+  INVITATION_ACCEPTED: 'invitation_accepted',
+  INVITATION_DECLINED: 'invitation_declined',
+  INVITATION_CANCELLED: 'invitation_cancelled',
+  INVITATION_EXPIRED: 'invitation_expired'
 };
 
 /**
@@ -57,6 +68,11 @@ const MAX_PARTY_NAME_LENGTH = 50;
 const MIN_PARTY_NAME_LENGTH = 2;
 
 /**
+ * Default invitation expiration time in milliseconds (5 minutes)
+ */
+const DEFAULT_INVITATION_EXPIRY_MS = 5 * 60 * 1000;
+
+/**
  * In-memory storage for active parties
  * Map of partyId -> party data
  * @type {Map<string, Object>}
@@ -70,10 +86,28 @@ const activeParties = new Map();
 const characterPartyMap = new Map();
 
 /**
+ * Map of invitationId -> invitation data for pending invitations
+ * @type {Map<string, Object>}
+ */
+const pendingInvitations = new Map();
+
+/**
+ * Map of targetCharacterId -> Set of invitationIds for quick lookup
+ * @type {Map<number, Set<string>>}
+ */
+const characterInvitations = new Map();
+
+/**
  * Party ID counter
  * @type {number}
  */
 let partyIdCounter = 0;
+
+/**
+ * Invitation ID counter
+ * @type {number}
+ */
+let invitationIdCounter = 0;
 
 /**
  * Event listeners
@@ -86,7 +120,8 @@ const eventListeners = new Map();
  */
 let config = {
   maxPartySize: DEFAULT_MAX_PARTY_SIZE,
-  requireOnline: true
+  requireOnline: true,
+  invitationExpiryMs: DEFAULT_INVITATION_EXPIRY_MS
 };
 
 /**
@@ -112,6 +147,15 @@ function getConfig() {
 function generatePartyId() {
   partyIdCounter++;
   return `party_${Date.now()}_${partyIdCounter}`;
+}
+
+/**
+ * Generate a unique invitation ID
+ * @returns {string} Invitation ID
+ */
+function generateInvitationId() {
+  invitationIdCounter++;
+  return `inv_${Date.now()}_${invitationIdCounter}`;
 }
 
 /**
@@ -442,6 +486,598 @@ function disbandParty(partyId, characterId) {
 }
 
 /**
+ * Send a party invitation to a character
+ * @param {string} partyId - Party ID
+ * @param {number} inviterId - Character ID of the inviter (must be party leader)
+ * @param {number} targetId - Character ID of the character to invite
+ * @param {Object} options - Optional settings
+ * @param {Object} [options.targetData] - Pre-loaded target character data (for testing)
+ * @param {Function} [options.isOnline] - Override for online check (for testing)
+ * @returns {Object} Invitation result
+ */
+function sendInvitation(partyId, inviterId, targetId, options = {}) {
+  // Validate inviter ID
+  if (!validateCharacterId(inviterId)) {
+    return {
+      success: false,
+      error: 'Invalid inviter character ID',
+      errorCode: PARTY_RESULTS.INVALID_CHARACTER
+    };
+  }
+
+  // Validate target ID
+  if (!validateCharacterId(targetId)) {
+    return {
+      success: false,
+      error: 'Invalid target character ID',
+      errorCode: PARTY_RESULTS.INVALID_CHARACTER
+    };
+  }
+
+  // Cannot invite self
+  if (inviterId === targetId) {
+    return {
+      success: false,
+      error: 'You cannot invite yourself to the party',
+      errorCode: PARTY_RESULTS.CANNOT_INVITE_SELF
+    };
+  }
+
+  // Get party
+  const party = activeParties.get(partyId);
+  if (!party) {
+    return {
+      success: false,
+      error: 'Party not found',
+      errorCode: PARTY_RESULTS.PARTY_NOT_FOUND
+    };
+  }
+
+  // Only leader can invite
+  if (party.leader.characterId !== inviterId) {
+    return {
+      success: false,
+      error: 'Only the party leader can invite players',
+      errorCode: PARTY_RESULTS.NOT_PARTY_LEADER
+    };
+  }
+
+  // Check if party is full
+  if (party.members.length >= party.maxSize) {
+    return {
+      success: false,
+      error: 'Party is full',
+      errorCode: PARTY_RESULTS.PARTY_FULL
+    };
+  }
+
+  // Check if target is already in a party
+  if (isCharacterInParty(targetId)) {
+    return {
+      success: false,
+      error: 'Player is already in a party',
+      errorCode: PARTY_RESULTS.ALREADY_IN_PARTY
+    };
+  }
+
+  // Check if target is already invited to this party
+  if (hasActiveInvitation(partyId, targetId)) {
+    return {
+      success: false,
+      error: 'Player already has a pending invitation to this party',
+      errorCode: PARTY_RESULTS.ALREADY_INVITED
+    };
+  }
+
+  // Check online status if required
+  if (config.requireOnline) {
+    const isOnline = options.isOnline || ((id) => playerSessionManager.isCharacterOnline(id));
+    if (!isOnline(targetId)) {
+      return {
+        success: false,
+        error: 'Player is not online',
+        errorCode: PARTY_RESULTS.CHARACTER_NOT_ONLINE
+      };
+    }
+  }
+
+  // Get target name from options or use default
+  const targetName = (options.targetData && options.targetData.name) || `Character #${targetId}`;
+
+  // Generate invitation ID
+  const invitationId = generateInvitationId();
+  const expiresAt = Date.now() + config.invitationExpiryMs;
+
+  // Create invitation
+  const invitation = {
+    id: invitationId,
+    partyId,
+    partyName: party.name,
+    inviterId,
+    inviterName: party.leader.characterName,
+    targetId,
+    targetName,
+    createdAt: Date.now(),
+    expiresAt
+  };
+
+  // Store invitation
+  pendingInvitations.set(invitationId, invitation);
+
+  // Add to character's invitations
+  if (!characterInvitations.has(targetId)) {
+    characterInvitations.set(targetId, new Set());
+  }
+  characterInvitations.get(targetId).add(invitationId);
+
+  // Add to party log
+  party.log.push({
+    action: 'invitation_sent',
+    message: `${party.leader.characterName} invited ${targetName} to the party.`,
+    timestamp: Date.now()
+  });
+
+  // Emit event
+  emitEvent(PARTY_EVENTS.INVITATION_SENT, {
+    invitationId,
+    invitation,
+    partyId,
+    partyName: party.name,
+    inviterId,
+    inviterName: party.leader.characterName,
+    targetId,
+    targetName,
+    expiresAt
+  });
+
+  return {
+    success: true,
+    invitationId,
+    invitation: {
+      id: invitationId,
+      partyId,
+      partyName: party.name,
+      inviterId,
+      inviterName: party.leader.characterName,
+      targetId,
+      targetName,
+      expiresAt
+    },
+    message: `Invitation sent to ${targetName}.`
+  };
+}
+
+/**
+ * Check if a character has an active invitation to a specific party
+ * @param {string} partyId - Party ID
+ * @param {number} characterId - Character ID
+ * @returns {boolean} True if has active invitation
+ */
+function hasActiveInvitation(partyId, characterId) {
+  const invitationIds = characterInvitations.get(characterId);
+  if (!invitationIds) return false;
+
+  for (const invId of invitationIds) {
+    const inv = pendingInvitations.get(invId);
+    if (inv && inv.partyId === partyId && inv.expiresAt > Date.now()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Get pending invitations for a character
+ * @param {number} characterId - Character ID
+ * @returns {Array<Object>} List of pending invitations
+ */
+function getCharacterInvitations(characterId) {
+  const invitationIds = characterInvitations.get(characterId);
+  if (!invitationIds) return [];
+
+  const invitations = [];
+  const now = Date.now();
+
+  for (const invId of invitationIds) {
+    const inv = pendingInvitations.get(invId);
+    if (inv && inv.expiresAt > now) {
+      invitations.push({
+        id: inv.id,
+        partyId: inv.partyId,
+        partyName: inv.partyName,
+        inviterId: inv.inviterId,
+        inviterName: inv.inviterName,
+        expiresAt: inv.expiresAt,
+        expiresIn: inv.expiresAt - now
+      });
+    }
+  }
+
+  return invitations;
+}
+
+/**
+ * Get an invitation by ID
+ * @param {string} invitationId - Invitation ID
+ * @returns {Object|null} Invitation or null
+ */
+function getInvitationById(invitationId) {
+  return pendingInvitations.get(invitationId) || null;
+}
+
+/**
+ * Accept a party invitation
+ * @param {string} invitationId - Invitation ID
+ * @param {number} characterId - Character ID accepting the invitation
+ * @param {Object} options - Optional settings
+ * @param {Object} [options.characterData] - Pre-loaded character data (for testing)
+ * @returns {Object} Accept result
+ */
+function acceptInvitation(invitationId, characterId, options = {}) {
+  // Validate character ID
+  if (!validateCharacterId(characterId)) {
+    return {
+      success: false,
+      error: 'Invalid character ID',
+      errorCode: PARTY_RESULTS.INVALID_CHARACTER
+    };
+  }
+
+  // Get invitation
+  const invitation = pendingInvitations.get(invitationId);
+  if (!invitation) {
+    return {
+      success: false,
+      error: 'Invitation not found',
+      errorCode: PARTY_RESULTS.INVITATION_NOT_FOUND
+    };
+  }
+
+  // Check if recipient is correct
+  if (invitation.targetId !== characterId) {
+    return {
+      success: false,
+      error: 'This invitation is not for you',
+      errorCode: PARTY_RESULTS.NOT_INVITATION_RECIPIENT
+    };
+  }
+
+  // Check if expired
+  if (invitation.expiresAt <= Date.now()) {
+    removeInvitation(invitationId);
+    return {
+      success: false,
+      error: 'Invitation has expired',
+      errorCode: PARTY_RESULTS.INVITATION_EXPIRED
+    };
+  }
+
+  // Get party
+  const party = activeParties.get(invitation.partyId);
+  if (!party) {
+    removeInvitation(invitationId);
+    return {
+      success: false,
+      error: 'Party no longer exists',
+      errorCode: PARTY_RESULTS.PARTY_NOT_FOUND
+    };
+  }
+
+  // Check if party is full
+  if (party.members.length >= party.maxSize) {
+    return {
+      success: false,
+      error: 'Party is full',
+      errorCode: PARTY_RESULTS.PARTY_FULL
+    };
+  }
+
+  // Check if already in a party
+  if (isCharacterInParty(characterId)) {
+    removeInvitation(invitationId);
+    return {
+      success: false,
+      error: 'You are already in a party',
+      errorCode: PARTY_RESULTS.ALREADY_IN_PARTY
+    };
+  }
+
+  // Get character name from options or use stored name
+  const characterName = (options.characterData && options.characterData.name) || invitation.targetName;
+
+  // Add member to party
+  const member = {
+    characterId,
+    characterName,
+    joinedAt: Date.now(),
+    isLeader: false
+  };
+
+  party.members.push(member);
+  characterPartyMap.set(characterId, invitation.partyId);
+
+  // Add to party log
+  party.log.push({
+    action: 'member_joined',
+    message: `${characterName} joined the party.`,
+    timestamp: Date.now()
+  });
+
+  // Remove the accepted invitation and all other invitations for this character
+  removeAllCharacterInvitations(characterId);
+
+  // Emit events
+  emitEvent(PARTY_EVENTS.INVITATION_ACCEPTED, {
+    invitationId,
+    partyId: invitation.partyId,
+    partyName: party.name,
+    characterId,
+    characterName,
+    inviterId: invitation.inviterId
+  });
+
+  emitEvent(PARTY_EVENTS.MEMBER_JOINED, {
+    partyId: invitation.partyId,
+    party,
+    member,
+    characterId,
+    characterName
+  });
+
+  return {
+    success: true,
+    partyId: invitation.partyId,
+    party: {
+      id: party.id,
+      name: party.name,
+      state: party.state,
+      leader: {
+        characterId: party.leader.characterId,
+        characterName: party.leader.characterName
+      },
+      members: party.members.map(m => ({
+        characterId: m.characterId,
+        characterName: m.characterName,
+        isLeader: m.isLeader
+      })),
+      memberCount: party.members.length,
+      maxSize: party.maxSize
+    },
+    message: `You have joined "${party.name}".`
+  };
+}
+
+/**
+ * Decline a party invitation
+ * @param {string} invitationId - Invitation ID
+ * @param {number} characterId - Character ID declining the invitation
+ * @returns {Object} Decline result
+ */
+function declineInvitation(invitationId, characterId) {
+  // Validate character ID
+  if (!validateCharacterId(characterId)) {
+    return {
+      success: false,
+      error: 'Invalid character ID',
+      errorCode: PARTY_RESULTS.INVALID_CHARACTER
+    };
+  }
+
+  // Get invitation
+  const invitation = pendingInvitations.get(invitationId);
+  if (!invitation) {
+    return {
+      success: false,
+      error: 'Invitation not found',
+      errorCode: PARTY_RESULTS.INVITATION_NOT_FOUND
+    };
+  }
+
+  // Check if recipient is correct
+  if (invitation.targetId !== characterId) {
+    return {
+      success: false,
+      error: 'This invitation is not for you',
+      errorCode: PARTY_RESULTS.NOT_INVITATION_RECIPIENT
+    };
+  }
+
+  // Get party for logging (may be null if disbanded)
+  const party = activeParties.get(invitation.partyId);
+  if (party) {
+    party.log.push({
+      action: 'invitation_declined',
+      message: `${invitation.targetName} declined the party invitation.`,
+      timestamp: Date.now()
+    });
+  }
+
+  // Emit event before removing
+  emitEvent(PARTY_EVENTS.INVITATION_DECLINED, {
+    invitationId,
+    partyId: invitation.partyId,
+    partyName: invitation.partyName,
+    targetId: invitation.targetId,
+    targetName: invitation.targetName,
+    inviterId: invitation.inviterId
+  });
+
+  // Remove invitation
+  removeInvitation(invitationId);
+
+  return {
+    success: true,
+    partyId: invitation.partyId,
+    partyName: invitation.partyName,
+    message: `You declined the invitation to "${invitation.partyName}".`
+  };
+}
+
+/**
+ * Cancel a party invitation (by the inviter)
+ * @param {string} invitationId - Invitation ID
+ * @param {number} characterId - Character ID cancelling (must be inviter/leader)
+ * @returns {Object} Cancel result
+ */
+function cancelInvitation(invitationId, characterId) {
+  // Validate character ID
+  if (!validateCharacterId(characterId)) {
+    return {
+      success: false,
+      error: 'Invalid character ID',
+      errorCode: PARTY_RESULTS.INVALID_CHARACTER
+    };
+  }
+
+  // Get invitation
+  const invitation = pendingInvitations.get(invitationId);
+  if (!invitation) {
+    return {
+      success: false,
+      error: 'Invitation not found',
+      errorCode: PARTY_RESULTS.INVITATION_NOT_FOUND
+    };
+  }
+
+  // Check if character is the inviter (party leader)
+  if (invitation.inviterId !== characterId) {
+    return {
+      success: false,
+      error: 'Only the party leader who sent the invitation can cancel it',
+      errorCode: PARTY_RESULTS.NOT_INVITATION_SENDER
+    };
+  }
+
+  // Get party for logging (may be null if disbanded)
+  const party = activeParties.get(invitation.partyId);
+  if (party) {
+    party.log.push({
+      action: 'invitation_cancelled',
+      message: `${invitation.inviterName} cancelled the invitation to ${invitation.targetName}.`,
+      timestamp: Date.now()
+    });
+  }
+
+  // Emit event before removing
+  emitEvent(PARTY_EVENTS.INVITATION_CANCELLED, {
+    invitationId,
+    partyId: invitation.partyId,
+    partyName: invitation.partyName,
+    targetId: invitation.targetId,
+    targetName: invitation.targetName,
+    inviterId: invitation.inviterId,
+    cancelledBy: characterId
+  });
+
+  // Remove invitation
+  removeInvitation(invitationId);
+
+  return {
+    success: true,
+    partyId: invitation.partyId,
+    partyName: invitation.partyName,
+    targetId: invitation.targetId,
+    targetName: invitation.targetName,
+    message: `Invitation to ${invitation.targetName} has been cancelled.`
+  };
+}
+
+/**
+ * Remove an invitation from storage
+ * @param {string} invitationId - Invitation ID
+ */
+function removeInvitation(invitationId) {
+  const invitation = pendingInvitations.get(invitationId);
+  if (invitation) {
+    // Remove from character's invitation set
+    const invSet = characterInvitations.get(invitation.targetId);
+    if (invSet) {
+      invSet.delete(invitationId);
+      if (invSet.size === 0) {
+        characterInvitations.delete(invitation.targetId);
+      }
+    }
+    // Remove from pending invitations
+    pendingInvitations.delete(invitationId);
+  }
+}
+
+/**
+ * Remove all pending invitations for a character
+ * @param {number} characterId - Character ID
+ */
+function removeAllCharacterInvitations(characterId) {
+  const invitationIds = characterInvitations.get(characterId);
+  if (invitationIds) {
+    for (const invId of invitationIds) {
+      pendingInvitations.delete(invId);
+    }
+    characterInvitations.delete(characterId);
+  }
+}
+
+/**
+ * Clean up expired invitations
+ * @returns {number} Number of expired invitations removed
+ */
+function cleanupExpiredInvitations() {
+  const now = Date.now();
+  let expiredCount = 0;
+
+  for (const [invId, invitation] of pendingInvitations) {
+    if (invitation.expiresAt <= now) {
+      // Emit expiration event
+      emitEvent(PARTY_EVENTS.INVITATION_EXPIRED, {
+        invitationId: invId,
+        partyId: invitation.partyId,
+        partyName: invitation.partyName,
+        targetId: invitation.targetId,
+        targetName: invitation.targetName,
+        inviterId: invitation.inviterId
+      });
+
+      removeInvitation(invId);
+      expiredCount++;
+    }
+  }
+
+  return expiredCount;
+}
+
+/**
+ * Get all pending invitations for a party
+ * @param {string} partyId - Party ID
+ * @returns {Array<Object>} List of pending invitations
+ */
+function getPartyInvitations(partyId) {
+  const invitations = [];
+  const now = Date.now();
+
+  for (const [invId, inv] of pendingInvitations) {
+    if (inv.partyId === partyId && inv.expiresAt > now) {
+      invitations.push({
+        id: inv.id,
+        targetId: inv.targetId,
+        targetName: inv.targetName,
+        createdAt: inv.createdAt,
+        expiresAt: inv.expiresAt,
+        expiresIn: inv.expiresAt - now
+      });
+    }
+  }
+
+  return invitations;
+}
+
+/**
+ * Get count of pending invitations
+ * @returns {number} Count of pending invitations
+ */
+function getPendingInvitationCount() {
+  return pendingInvitations.size;
+}
+
+/**
  * Get party members
  * @param {string} partyId - Party ID
  * @returns {Object} Result with members array or error
@@ -527,7 +1163,8 @@ function formatPartyCreationMessage(result) {
 function getStats() {
   return {
     activeParties: activeParties.size,
-    playersInParties: characterPartyMap.size
+    playersInParties: characterPartyMap.size,
+    pendingInvitations: pendingInvitations.size
   };
 }
 
@@ -537,12 +1174,16 @@ function getStats() {
 function reset() {
   activeParties.clear();
   characterPartyMap.clear();
+  pendingInvitations.clear();
+  characterInvitations.clear();
   eventListeners.clear();
   partyIdCounter = 0;
+  invitationIdCounter = 0;
 
   config = {
     maxPartySize: DEFAULT_MAX_PARTY_SIZE,
-    requireOnline: true
+    requireOnline: true,
+    invitationExpiryMs: DEFAULT_INVITATION_EXPIRY_MS
   };
 }
 
@@ -570,6 +1211,7 @@ module.exports = {
   DEFAULT_MAX_PARTY_SIZE,
   MAX_PARTY_NAME_LENGTH,
   MIN_PARTY_NAME_LENGTH,
+  DEFAULT_INVITATION_EXPIRY_MS,
 
   // Configuration
   configure,
@@ -589,6 +1231,18 @@ module.exports = {
   getPartyMembers,
   isPartyFull,
 
+  // Invitation functions
+  sendInvitation,
+  acceptInvitation,
+  declineInvitation,
+  cancelInvitation,
+  getCharacterInvitations,
+  getInvitationById,
+  hasActiveInvitation,
+  getPartyInvitations,
+  getPendingInvitationCount,
+  cleanupExpiredInvitations,
+
   // Events
   on,
   off,
@@ -599,6 +1253,7 @@ module.exports = {
   formatPartyStatus,
   formatPartyCreationMessage,
   generatePartyId,
+  generateInvitationId,
 
   // Testing utilities
   _registerTestParty

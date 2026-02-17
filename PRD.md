@@ -240,7 +240,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Party System
 - [x] Create party creation endpoint
-- [ ] Add party invitation system
+- [x] Add party invitation system
 - [ ] Create party member list display
 - [ ] Add party chat channel
 - [ ] Create party experience sharing
