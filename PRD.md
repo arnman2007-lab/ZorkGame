@@ -236,7 +236,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add "whisper" command for private messages
 - [x] Create global chat channel (optional toggle)
 - [x] Add chat profanity filter
-- [ ] Create chat history retrieval (last 50 messages)
+- [x] Create chat history retrieval (last 50 messages)
 
 ### Party System
 - [ ] Create party creation endpoint
