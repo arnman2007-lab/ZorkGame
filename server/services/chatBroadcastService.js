@@ -858,6 +858,251 @@ function clearRateLimit(characterId) {
 }
 
 /**
+ * Global chat toggle tracking per character
+ * Characters can toggle global chat on/off
+ * Default is ON (true)
+ */
+const globalChatToggle = new Map();
+
+/**
+ * Global chat history for new player catch-up
+ */
+const globalChatHistory = [];
+
+/**
+ * Maximum messages to keep in global history
+ */
+const MAX_GLOBAL_HISTORY = 100;
+
+/**
+ * Set global chat toggle for a character
+ * @param {number} characterId - Character ID
+ * @param {boolean} enabled - Whether global chat is enabled
+ */
+function setGlobalChatEnabled(characterId, enabled) {
+  globalChatToggle.set(String(characterId), enabled);
+}
+
+/**
+ * Get global chat toggle for a character
+ * @param {number} characterId - Character ID
+ * @returns {boolean} Whether global chat is enabled (default: true)
+ */
+function isGlobalChatEnabled(characterId) {
+  const charId = String(characterId);
+  if (!globalChatToggle.has(charId)) {
+    return true; // Default is enabled
+  }
+  return globalChatToggle.get(charId);
+}
+
+/**
+ * Toggle global chat for a character
+ * @param {number} characterId - Character ID
+ * @returns {boolean} New toggle state
+ */
+function toggleGlobalChat(characterId) {
+  const currentState = isGlobalChatEnabled(characterId);
+  setGlobalChatEnabled(characterId, !currentState);
+  return !currentState;
+}
+
+/**
+ * Broadcast a global message to all connected players
+ * @param {Object} params - Message parameters
+ * @param {number} params.characterId - Sender character ID
+ * @param {string} params.characterName - Sender character name
+ * @param {string} params.message - Chat message content
+ * @param {Object} [options] - Broadcast options
+ * @param {boolean} [options.includeSelf] - Send to sender as well
+ * @param {boolean} [options.addToHistory] - Add to global history
+ * @returns {Object} Broadcast result
+ */
+function broadcastGlobal(params, options = {}) {
+  const { characterId, characterName, message } = params;
+  const { includeSelf = true, addToHistory: shouldAddToHistory = true } = options;
+
+  // Validate inputs
+  if (!characterId || !characterName) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.INVALID_CHARACTER,
+      message: 'Character ID and name are required'
+    };
+  }
+
+  // Validate message
+  const validation = validateMessage(message);
+  if (!validation.valid) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.INVALID_MESSAGE,
+      message: validation.reason
+    };
+  }
+
+  // Check rate limit
+  const rateCheck = checkRateLimit(characterId);
+  if (!rateCheck.allowed) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.FILTERED,
+      message: rateCheck.reason,
+      remainingMs: rateCheck.remainingMs
+    };
+  }
+
+  // Create the global chat message
+  const chatMessage = createChatMessage({
+    characterId,
+    characterName,
+    message: validation.message,
+    messageType: CHAT_MESSAGE_TYPES.GLOBAL,
+    locationId: null
+  });
+
+  // Get sender's client ID
+  const senderClientId = includeSelf ? null : movementBroadcastService.getClientIdForCharacter(characterId);
+
+  // Get all connected characters
+  const wss = movementBroadcastService.getWebSocketServer();
+  if (!wss) {
+    return {
+      success: false,
+      result: BROADCAST_RESULT.NO_WEBSOCKET,
+      message: 'WebSocket server not available'
+    };
+  }
+
+  // Get all registered character/client pairs
+  // We need to iterate through all connected clients and check their global chat toggle
+  let recipientCount = 0;
+
+  // Use the characterToClient map from movementBroadcastService by getting all clients
+  // We'll use a method to get all registered characters
+  const allLocations = getAllTrackedLocations();
+  const sentClients = new Set();
+
+  for (const locationId of allLocations) {
+    const clientsAtLocation = movementBroadcastService.getClientsAtLocation(locationId);
+    for (const clientId of clientsAtLocation) {
+      // Skip if already sent to this client
+      if (sentClients.has(clientId)) {
+        continue;
+      }
+
+      // Skip sender if not including self
+      if (clientId === senderClientId) {
+        continue;
+      }
+
+      // Get the character ID for this client
+      const recipientCharId = movementBroadcastService.getCharacterIdForClient(clientId);
+      if (!recipientCharId) {
+        continue;
+      }
+
+      // Check if recipient has global chat enabled
+      if (!isGlobalChatEnabled(recipientCharId)) {
+        continue;
+      }
+
+      // Send the message
+      wss.sendToClient(clientId, chatMessage);
+      sentClients.add(clientId);
+      recipientCount++;
+    }
+  }
+
+  // Send to self if requested and self has global chat enabled
+  if (includeSelf && isGlobalChatEnabled(characterId)) {
+    const selfClientId = movementBroadcastService.getClientIdForCharacter(characterId);
+    if (selfClientId && !sentClients.has(selfClientId)) {
+      wss.sendToClient(selfClientId, chatMessage);
+      recipientCount++;
+    }
+  }
+
+  // Record for rate limiting
+  recordMessage(characterId);
+
+  // Add to global history
+  if (shouldAddToHistory) {
+    globalChatHistory.push(chatMessage);
+    while (globalChatHistory.length > MAX_GLOBAL_HISTORY) {
+      globalChatHistory.shift();
+    }
+  }
+
+  return {
+    success: true,
+    result: BROADCAST_RESULT.SUCCESS,
+    recipientCount,
+    chatMessage
+  };
+}
+
+/**
+ * Get all tracked location IDs
+ * Helper function to iterate through all locations
+ * @returns {Array<number>} Array of location IDs
+ */
+function getAllTrackedLocations() {
+  // Get stats which tells us how many locations there are
+  const stats = movementBroadcastService.getStats();
+  if (stats.trackedLocations === 0) {
+    return [];
+  }
+
+  // We need to access all locations - use a workaround by checking location IDs
+  // This is a bit of a hack but works with the current architecture
+  const locations = [];
+
+  // Try common location IDs (typical game maps start at 1)
+  // This is necessary because movementBroadcastService doesn't expose all location IDs directly
+  for (let i = 1; i <= 10000; i++) {
+    const clients = movementBroadcastService.getClientsAtLocation(i);
+    if (clients.length > 0) {
+      locations.push(i);
+    }
+    // Stop early if we've found all tracked locations
+    if (locations.length >= stats.trackedLocations) {
+      break;
+    }
+  }
+
+  return locations;
+}
+
+/**
+ * Get global chat history
+ * @param {Object} [options] - Options
+ * @param {number} [options.limit] - Maximum messages to return
+ * @param {number} [options.since] - Only messages after this timestamp
+ * @returns {Array} Array of global chat messages
+ */
+function getGlobalHistory(options = {}) {
+  let filtered = globalChatHistory;
+
+  if (options.since) {
+    filtered = filtered.filter(msg => msg.timestamp > options.since);
+  }
+
+  if (options.limit && options.limit > 0) {
+    filtered = filtered.slice(-options.limit);
+  }
+
+  return [...filtered];
+}
+
+/**
+ * Clear global chat history
+ */
+function clearGlobalHistory() {
+  globalChatHistory.length = 0;
+}
+
+/**
  * Get chat configuration
  * @returns {Object} Current chat configuration
  */
@@ -946,6 +1191,8 @@ function reset() {
   rateLimiter.clear();
   locationChatHistory.clear();
   adjacentRoomsCache.clear();
+  globalChatToggle.clear();
+  globalChatHistory.length = 0;
   locationService = null;
 }
 
@@ -971,11 +1218,14 @@ module.exports = {
   broadcastEmote,
   broadcastSystemMessage,
   sendWhisper,
+  broadcastGlobal,
 
   // History management
   addToHistory,
   getLocationHistory,
   clearLocationHistory,
+  getGlobalHistory,
+  clearGlobalHistory,
 
   // Adjacent rooms
   getAdjacentLocations,
@@ -986,6 +1236,11 @@ module.exports = {
   recordMessage,
   getRateLimitStatus,
   clearRateLimit,
+
+  // Global chat toggle
+  setGlobalChatEnabled,
+  isGlobalChatEnabled,
+  toggleGlobalChat,
 
   // Utilities
   getStats,

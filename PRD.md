@@ -234,7 +234,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add "say" command for local chat
 - [x] Create "shout" command for adjacent rooms
 - [x] Add "whisper" command for private messages
-- [ ] Create global chat channel (optional toggle)
+- [x] Create global chat channel (optional toggle)
 - [ ] Add chat profanity filter
 - [ ] Create chat history retrieval (last 50 messages)
 
