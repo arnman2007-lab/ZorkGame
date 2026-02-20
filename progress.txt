@@ -6180,3 +6180,34 @@
   - Display format: "[Party] CharacterName: message"
   - Next task: "Create party experience sharing"
 ---
+
+## Iteration 157 - Create party experience sharing
+- What was implemented:
+  - server/services/partyExperienceService.js - Party experience sharing service with:
+    - calculatePartyBonus(partySize) - adds 10% bonus per additional member, capped at 50%
+    - calculateLevelShareModifier(memberLevel, sourceLevel) - level-based penalty beyond 5-level threshold
+    - calculateExperienceShares(baseExp, members, options) - computes per-member shares
+    - distributePartyExperience(characterId, experience, source, metadata) - awards exp to all members
+    - awardSoloExperience(characterId, experience, source, metadata) - awards full exp to solo player
+    - getPartyMembersWithLevels(members) - queries DB for member levels
+    - formatDistributionMessage(calculation, results) - verbose display output
+    - formatDistributionCompact(result) - compact "+N XP (Party: M)" display
+    - previewDistribution(characterId, experience) - preview without awarding
+  - tests/partyExperienceService.test.js - 29 tests (all passing)
+  - Fixed bug: formatDistributionMessage returned non-empty string for ({}, []) — added array empty check
+
+- Files changed:
+  - server/services/partyExperienceService.js (new, with one bug fix)
+  - tests/partyExperienceService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Party experience service at server/services/partyExperienceService.js
+  - Import: const partyExperienceService = require('./services/partyExperienceService')
+  - SHARING_MODES: EQUAL, PROXIMITY, CONTRIBUTION
+  - SHARING_RESULTS: SUCCESS, NOT_IN_PARTY, PARTY_NOT_FOUND, INVALID_CHARACTER, INVALID_EXPERIENCE, NO_ELIGIBLE_MEMBERS, DATABASE_ERROR
+  - DEFAULT_CONFIG: partyBonusPerMember=0.10, maxPartyBonus=0.50, minSharePercentage=0.10, levelDifferenceThreshold=5, maxLevelDifference=10
+  - distributePartyExperience() gracefully handles solo (not-in-party) by awarding full exp
+  - formatDistributionMessage must check results.length > 0 or returns '' for empty arrays
+  - Next task: "Add party loot distribution options"
+---
