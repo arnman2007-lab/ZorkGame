@@ -115,45 +115,45 @@ Which phases cover which requirements. Updated during roadmap creation.
 | INFRA-03 | Phase 1 | Pending |
 | INFRA-04 | Phase 1 | Pending |
 | INFRA-05 | Phase 1 | Pending |
-| CLIENT-01 | Phase 2 | Pending |
-| CLIENT-02 | Phase 2 | Pending |
-| CLIENT-03 | Phase 2 | Pending |
-| CLIENT-04 | Phase 2 | Pending |
-| CLIENT-05 | Phase 2 | Pending |
-| CLIENT-06 | Phase 2 | Pending |
-| CLIENT-07 | Phase 2 | Pending |
 | CLIENT-08 | Phase 2 | Pending |
 | CLIENT-09 | Phase 2 | Pending |
 | CLIENT-10 | Phase 2 | Pending |
 | CLIENT-11 | Phase 2 | Pending |
-| NPC-01 | Phase 3 | Pending |
-| NPC-02 | Phase 3 | Pending |
-| NPC-03 | Phase 3 | Pending |
-| NPC-04 | Phase 3 | Pending |
-| NPC-05 | Phase 3 | Pending |
-| MON-01 | Phase 3 | Pending |
-| MON-02 | Phase 3 | Pending |
-| MON-03 | Phase 3 | Pending |
-| MON-04 | Phase 3 | Pending |
-| QUEST-01 | Phase 4 | Pending |
-| QUEST-02 | Phase 4 | Pending |
-| QUEST-03 | Phase 4 | Pending |
-| QUEST-04 | Phase 4 | Pending |
-| QUEST-05 | Phase 4 | Pending |
-| QUEST-06 | Phase 4 | Pending |
-| QUEST-07 | Phase 4 | Pending |
-| WORLD-01 | Phase 5 | Pending |
-| WORLD-02 | Phase 5 | Pending |
-| WORLD-03 | Phase 5 | Pending |
-| WORLD-04 | Phase 5 | Pending |
-| WORLD-05 | Phase 5 | Pending |
-| WORLD-06 | Phase 5 | Pending |
+| CLIENT-01 | Phase 3 | Pending |
+| CLIENT-02 | Phase 3 | Pending |
+| CLIENT-03 | Phase 3 | Pending |
+| CLIENT-04 | Phase 3 | Pending |
+| CLIENT-05 | Phase 3 | Pending |
+| CLIENT-06 | Phase 3 | Pending |
+| CLIENT-07 | Phase 3 | Pending |
+| NPC-01 | Phase 4 | Pending |
+| NPC-02 | Phase 4 | Pending |
+| NPC-03 | Phase 4 | Pending |
+| NPC-04 | Phase 4 | Pending |
+| NPC-05 | Phase 4 | Pending |
+| MON-01 | Phase 5 | Pending |
+| MON-02 | Phase 5 | Pending |
+| MON-03 | Phase 5 | Pending |
+| MON-04 | Phase 5 | Pending |
+| QUEST-01 | Phase 6 | Pending |
+| QUEST-02 | Phase 6 | Pending |
+| QUEST-03 | Phase 6 | Pending |
+| QUEST-04 | Phase 6 | Pending |
+| QUEST-05 | Phase 6 | Pending |
+| QUEST-06 | Phase 6 | Pending |
+| QUEST-07 | Phase 6 | Pending |
+| WORLD-01 | Phase 7 | Pending |
+| WORLD-02 | Phase 7 | Pending |
+| WORLD-03 | Phase 7 | Pending |
+| WORLD-04 | Phase 7 | Pending |
+| WORLD-05 | Phase 7 | Pending |
+| WORLD-06 | Phase 7 | Pending |
 
 **Coverage:**
-- v1 requirements: 34 total
-- Mapped to phases: 34
-- Unmapped: 0 ✓
+- v1 requirements: 38 total
+- Mapped to phases: 38
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-02-20*
-*Last updated: 2026-02-20 after initial definition*
+*Last updated: 2026-02-20 after roadmap creation — traceability updated to reflect 7-phase structure; CLIENT split into Phase 2 (auth/character flow: CLIENT-08..11) and Phase 3 (game UI: CLIENT-01..07)*
