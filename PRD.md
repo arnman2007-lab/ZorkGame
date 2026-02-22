@@ -283,7 +283,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 11: NPC System
 
 ### NPC Core
-- [ ] Create NPC spawning service
+- [x] Create NPC spawning service
 - [ ] Add NPC behavior state machine (idle, patrol, combat)
 - [ ] Create NPC dialogue system
 - [ ] Add NPC interaction commands (talk, trade, attack)

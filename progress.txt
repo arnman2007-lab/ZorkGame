@@ -6850,3 +6850,26 @@ Updated `questAcceptanceService.js`:
 `tests/repeatableQuestService.test.js` — 33 tests, all passing
 
 ### Next task: Phase 11 NPC System
+
+## Iteration 181 - Create NPC spawning service
+- What was implemented:
+  - Created `server/services/npcSpawningService.js`
+    - NPC_TYPES: merchant, quest_giver, guard, enemy, trainer, innkeeper, generic
+    - NPC_RESULTS error codes, NPC_EVENTS
+    - defineNpc(data) — validates and registers NPC templates
+    - getNpcById, getAllNpcs, getNpcsByType
+    - spawnNpc(npcId, locationId, options) — creates instances with health tracking
+    - despawnNpc(instanceId) — removes instance, cleans up location index
+    - getNpcsAtLocation(locationId), getNpcInstance(instanceId)
+    - moveNpcInstance(instanceId, newLocationId) — updates location index
+    - getAllInstances() — returns all active instances
+    - Events: NPC_DEFINED, NPC_SPAWNED, NPC_DESPAWNED, NPC_MOVED
+  - Created `tests/npcSpawningService.test.js` — 43 tests
+
+### Bug fixed
+- validateNpcData returned string; changed to return {code, reason} object for type-specific errorCode
+
+### Test results
+`tests/npcSpawningService.test.js` — 43 tests, all passing
+
+### Next task: Add NPC behavior state machine (idle, patrol, combat)
