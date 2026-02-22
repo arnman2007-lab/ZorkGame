@@ -6784,3 +6784,24 @@ Updated `questAcceptanceService.js`:
 `tests/explorationQuestService.test.js` — 28 tests, all passing
 
 ### Next task: "Add escort quest type (protect NPC movement)"
+
+## Iteration 178 - Add escort quest type (protect NPC movement)
+- What was implemented:
+  - Created server/services/escortQuestService.js
+  - createEscortQuest: single NPC escort quest
+  - createMultiEscortQuest: escort multiple NPCs (each a separate objective)
+  - processEscortEvent: processes escort events, marks objectives/quests complete
+  - getEscortQuestProgress: returns only escort-type quests
+  - validateEscortEvent: validates escort objective against event
+  - ESCORT_QUEST_EVENTS: NPC_ESCORTED, ESCORT_OBJECTIVE_COMPLETED, ESCORT_QUEST_COMPLETED
+
+- Files changed:
+  - server/services/escortQuestService.js (new)
+  - tests/escortQuestService.test.js (new)
+  - package.json (updated)
+  - PRD.md (marked complete)
+
+### Test results
+`tests/escortQuestService.test.js` — 26 tests, all passing
+
+### Next task: "Create chain quest system (sequential quests)"
