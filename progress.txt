@@ -6948,3 +6948,20 @@ Updated `questAcceptanceService.js`:
 `tests/npcRespawnService.test.js` — 31 tests, all passing
 
 ### Next task: Add NPC loot table generator
+
+## Iteration 186 - Add NPC loot table generator
+- What was implemented:
+  - Created `server/services/npcLootTableService.js`
+    - registerLootTable(data) — validates entries (chance 0-1, minQty/maxQty, guaranteed items, currency range)
+    - getLootTable(tableId), getLootTableForNpc(npcId), getAllLootTables(), hasLootTable(npcId)
+    - generateLoot(npcId, options) — rolls chance drops, guarantees guaranteed items, rolls currency
+    - Injectable rng for deterministic tests (alwaysDrop/neverDrop patterns)
+    - luckMultiplier option — scales all chances, capped at 1.0
+    - NPC with no loot table returns success with empty drops (not an error)
+    - Events: TABLE_REGISTERED, LOOT_GENERATED
+  - Created `tests/npcLootTableService.test.js` — 36 tests
+
+### Test results
+`tests/npcLootTableService.test.js` — 36 tests, all passing
+
+### Next task: Create NPC difficulty scaling
