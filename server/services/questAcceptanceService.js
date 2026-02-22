@@ -339,6 +339,27 @@ function getActiveQuestCount(characterId) {
 }
 
 /**
+ * Get the mutable active quest record (for progress tracking)
+ * @param {number} characterId
+ * @param {string} questId
+ * @returns {Object|null}
+ */
+function _getMutableActiveQuest(characterId, questId) {
+  const charQuests = activeQuestsByCharacter.get(characterId);
+  if (!charQuests) return null;
+  return charQuests.get(questId) || null;
+}
+
+/**
+ * Get the mutable active quests map for a character (for progress tracking)
+ * @param {number} characterId
+ * @returns {Map|null}
+ */
+function _getMutableActiveQuestsMap(characterId) {
+  return activeQuestsByCharacter.get(characterId) || null;
+}
+
+/**
  * Reset all state (for testing)
  */
 function reset() {
@@ -374,6 +395,8 @@ module.exports = {
   // Internal (for other services)
   markQuestCompleted,
   removeActiveQuest,
+  _getMutableActiveQuest,
+  _getMutableActiveQuestsMap,
 
   // Testing
   reset

@@ -6589,3 +6589,27 @@ New file `server/routes/quest.js`:
 `tests/questAcceptanceService.test.js` — 31 tests, all passing
 
 ### Next task: "Create quest progress tracker"
+
+## Iteration 169: Create quest progress tracker
+
+### What was built
+New file `server/services/questProgressService.js`:
+- `updateObjectiveProgress(characterId, questId, objectiveId, amount)` — increment progress on a specific objective; caps at required; marks completed; emits OBJECTIVE_PROGRESS, OBJECTIVE_COMPLETED, QUEST_COMPLETED events
+- `processGameEvent(characterId, eventType, target, amount)` — auto-progresses all matching active quest objectives when a game event occurs (kill, collect, deliver, explore, escort)
+- `getQuestProgress(characterId)` — progress summary for all active quests
+- `getQuestProgressById(characterId, questId)` — progress for a specific quest
+
+Updated `questAcceptanceService.js`:
+- Added `_getMutableActiveQuest(characterId, questId)` — returns mutable record for progress mutations
+- Added `_getMutableActiveQuestsMap(characterId)` — returns mutable Map for processGameEvent scanning
+
+### Key design notes
+- Individual objective check before quest-complete check (allows no-op success on already-done objectives)
+- processGameEvent matches on eventType + target (null target = matches any)
+- Progress capped at `required` value, never exceeds it
+- Multi-objective quests only fire QUEST_COMPLETED when ALL objectives done
+
+### Test file
+`tests/questProgressService.test.js` — 34 tests, all passing
+
+### Next task: "Add quest objective validator (kill X, collect Y, visit Z)"
