@@ -35,7 +35,25 @@ const GUILD_RESULTS = {
   CANNOT_INVITE_SELF: 'cannot_invite_self',
   NOT_INVITATION_RECIPIENT: 'not_invitation_recipient',
   NOT_INVITATION_SENDER: 'not_invitation_sender',
-  NO_INVITE_PERMISSION: 'no_invite_permission'
+  NO_INVITE_PERMISSION: 'no_invite_permission',
+  RANK_NOT_FOUND: 'rank_not_found',
+  RANK_ALREADY_EXISTS: 'rank_already_exists',
+  CANNOT_MODIFY_GUILD_MASTER: 'cannot_modify_guild_master',
+  RANK_HAS_MEMBERS: 'rank_has_members',
+  INVALID_RANK_ORDER: 'invalid_rank_order',
+  INSUFFICIENT_RANK: 'insufficient_rank',
+  INVALID_PERMISSIONS: 'invalid_permissions',
+  NO_MANAGE_PERMISSION: 'no_manage_permission',
+  NO_PROMOTE_PERMISSION: 'no_promote_permission',
+  NO_DEMOTE_PERMISSION: 'no_demote_permission',
+  NO_KICK_PERMISSION: 'no_kick_permission',
+  CANNOT_TARGET_SELF: 'cannot_target_self',
+  BANK_FULL: 'bank_full',
+  BANK_SLOT_EMPTY: 'bank_slot_empty',
+  NO_BANK_PERMISSION: 'no_bank_permission',
+  INVALID_QUANTITY: 'invalid_quantity',
+  INVALID_ITEM: 'invalid_item',
+  SAME_SLOT: 'same_slot'
 };
 
 /**
@@ -49,11 +67,17 @@ const GUILD_EVENTS = {
   MEMBER_KICKED: 'member_kicked',
   LEADER_CHANGED: 'leader_changed',
   RANK_CHANGED: 'rank_changed',
+  RANK_CREATED: 'rank_created',
+  RANK_DELETED: 'rank_deleted',
+  RANK_UPDATED: 'rank_updated',
   INVITATION_SENT: 'invitation_sent',
   INVITATION_ACCEPTED: 'invitation_accepted',
   INVITATION_DECLINED: 'invitation_declined',
   INVITATION_CANCELLED: 'invitation_cancelled',
-  INVITATION_EXPIRED: 'invitation_expired'
+  INVITATION_EXPIRED: 'invitation_expired',
+  ITEM_DEPOSITED: 'item_deposited',
+  ITEM_WITHDRAWN: 'item_withdrawn',
+  ITEM_MOVED: 'item_moved'
 };
 
 /**
@@ -537,6 +561,7 @@ function createGuild(leaderId, options = {}) {
     ranks,
     maxMembers: config.maxMembers,
     bankCapacity: config.bankCapacity,
+    bank: [],
     requirements: reqValidation.requirements,
     level: 1,
     experience: 0,
@@ -1014,6 +1039,673 @@ function cleanupExpiredGuildInvitations() {
   return count;
 }
 
+// ─────────────────────────────────────────
+// Rank / Role System
+// ─────────────────────────────────────────
+
+/**
+ * All valid permission keys for a rank
+ */
+const VALID_PERMISSIONS = ['canInvite', 'canKick', 'canPromote', 'canDemote', 'canBank', 'canManage', 'canDisband'];
+
+/**
+ * Validate a permissions object
+ * @param {Object} permissions
+ * @returns {{ valid: boolean, error?: string, permissions?: Object }}
+ */
+function validatePermissions(permissions) {
+  if (!permissions || typeof permissions !== 'object' || Array.isArray(permissions)) {
+    return { valid: false, error: 'Permissions must be an object' };
+  }
+  const out = {};
+  for (const key of Object.keys(permissions)) {
+    if (!VALID_PERMISSIONS.includes(key)) {
+      return { valid: false, error: `Unknown permission key: "${key}". Valid keys: ${VALID_PERMISSIONS.join(', ')}` };
+    }
+    if (typeof permissions[key] !== 'boolean') {
+      return { valid: false, error: `Permission "${key}" must be a boolean` };
+    }
+    out[key] = permissions[key];
+  }
+  return { valid: true, permissions: out };
+}
+
+/**
+ * Get a member's rank object within a guild
+ * @param {Object} guild
+ * @param {number} characterId
+ * @returns {{ member: Object|null, rank: Object|null }}
+ */
+function _getMemberAndRank(guild, characterId) {
+  const member = guild.members.find(m => m.characterId === characterId) || null;
+  if (!member) return { member: null, rank: null };
+  const rank = guild.ranks.find(r => r.rankName === member.rankName) || null;
+  return { member, rank };
+}
+
+/**
+ * Check if a character has a specific permission in a guild
+ * @param {string} guildId
+ * @param {number} characterId
+ * @param {string} permission
+ * @returns {boolean}
+ */
+function hasPermission(guildId, characterId, permission) {
+  const guild = activeGuilds.get(guildId);
+  if (!guild) return false;
+  const { rank } = _getMemberAndRank(guild, characterId);
+  if (!rank) return false;
+  return rank.permissions[permission] === true;
+}
+
+/**
+ * Get all ranks for a guild
+ * @param {string} guildId
+ * @returns {Object} Result
+ */
+function getGuildRanks(guildId) {
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+  return {
+    success: true,
+    guildId,
+    ranks: guild.ranks.map(r => ({
+      rankName: r.rankName,
+      rankOrder: r.rankOrder,
+      permissions: { ...r.permissions },
+      memberCount: guild.members.filter(m => m.rankName === r.rankName).length
+    }))
+  };
+}
+
+/**
+ * Get a single rank by name
+ * @param {string} guildId
+ * @param {string} rankName
+ * @returns {Object} Result
+ */
+function getGuildRank(guildId, rankName) {
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+  const rank = guild.ranks.find(r => r.rankName === rankName);
+  if (!rank) {
+    return { success: false, error: `Rank "${rankName}" not found`, errorCode: GUILD_RESULTS.RANK_NOT_FOUND };
+  }
+  return {
+    success: true,
+    rank: {
+      rankName: rank.rankName,
+      rankOrder: rank.rankOrder,
+      permissions: { ...rank.permissions },
+      memberCount: guild.members.filter(m => m.rankName === rank.rankName).length
+    }
+  };
+}
+
+/**
+ * Create a new custom rank in a guild (requires canManage)
+ * @param {string} guildId
+ * @param {number} characterId - must have canManage permission
+ * @param {string} rankName - must be unique within the guild
+ * @param {number} rankOrder - must not conflict with existing ranks and must be > 0
+ * @param {Object} [permissions] - permission overrides (defaults to all false)
+ * @returns {Object} Result
+ */
+function createGuildRank(guildId, characterId, rankName, rankOrder, permissions = {}) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  const { member, rank: actorRank } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+  if (!actorRank || !actorRank.permissions.canManage) {
+    return { success: false, error: 'You do not have permission to manage ranks', errorCode: GUILD_RESULTS.NO_MANAGE_PERMISSION };
+  }
+
+  if (!rankName || typeof rankName !== 'string' || !rankName.trim()) {
+    return { success: false, error: 'Rank name is required', errorCode: GUILD_RESULTS.RANK_NOT_FOUND };
+  }
+  const trimmedName = rankName.trim();
+
+  if (guild.ranks.some(r => r.rankName.toLowerCase() === trimmedName.toLowerCase())) {
+    return { success: false, error: `A rank named "${trimmedName}" already exists`, errorCode: GUILD_RESULTS.RANK_ALREADY_EXISTS };
+  }
+
+  if (!Number.isInteger(rankOrder) || rankOrder <= 0) {
+    return { success: false, error: 'rankOrder must be a positive integer (0 is reserved for Guild Master)', errorCode: GUILD_RESULTS.INVALID_RANK_ORDER };
+  }
+
+  // rankOrder must be > actor's own rankOrder (cannot create rank equal to or above yourself)
+  if (rankOrder <= actorRank.rankOrder) {
+    return { success: false, error: 'You cannot create a rank with equal or higher authority than your own', errorCode: GUILD_RESULTS.INSUFFICIENT_RANK };
+  }
+
+  if (guild.ranks.some(r => r.rankOrder === rankOrder)) {
+    return { success: false, error: `A rank with order ${rankOrder} already exists`, errorCode: GUILD_RESULTS.INVALID_RANK_ORDER };
+  }
+
+  const permValidation = validatePermissions(permissions);
+  if (!permValidation.valid) {
+    return { success: false, error: permValidation.error, errorCode: GUILD_RESULTS.INVALID_PERMISSIONS };
+  }
+
+  // Build full permissions object (default false for unspecified keys)
+  const fullPerms = {};
+  for (const key of VALID_PERMISSIONS) fullPerms[key] = permValidation.permissions[key] || false;
+
+  const newRank = { rankName: trimmedName, rankOrder, permissions: fullPerms };
+  guild.ranks.push(newRank);
+  guild.ranks.sort((a, b) => a.rankOrder - b.rankOrder);
+
+  guild.log.push({ action: 'rank_created', message: `Rank "${trimmedName}" was created.`, timestamp: Date.now() });
+
+  emitEvent(GUILD_EVENTS.RANK_CREATED, { guildId, rankName: trimmedName, rankOrder, createdBy: characterId });
+
+  return {
+    success: true,
+    rank: { rankName: trimmedName, rankOrder, permissions: fullPerms },
+    message: `Rank "${trimmedName}" has been created.`
+  };
+}
+
+/**
+ * Delete a custom rank from a guild (requires canManage; cannot delete Guild Master)
+ * Members with the deleted rank are reassigned to 'Member'
+ * @param {string} guildId
+ * @param {number} characterId
+ * @param {string} rankName
+ * @returns {Object} Result
+ */
+function deleteGuildRank(guildId, characterId, rankName) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  const { member, rank: actorRank } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+  if (!actorRank || !actorRank.permissions.canManage) {
+    return { success: false, error: 'You do not have permission to manage ranks', errorCode: GUILD_RESULTS.NO_MANAGE_PERMISSION };
+  }
+
+  const targetRank = guild.ranks.find(r => r.rankName === rankName);
+  if (!targetRank) {
+    return { success: false, error: `Rank "${rankName}" not found`, errorCode: GUILD_RESULTS.RANK_NOT_FOUND };
+  }
+
+  if (targetRank.rankOrder === 0) {
+    return { success: false, error: 'The Guild Master rank cannot be deleted', errorCode: GUILD_RESULTS.CANNOT_MODIFY_GUILD_MASTER };
+  }
+
+  if (targetRank.rankOrder <= actorRank.rankOrder) {
+    return { success: false, error: 'You cannot delete a rank with equal or higher authority than your own', errorCode: GUILD_RESULTS.INSUFFICIENT_RANK };
+  }
+
+  // Reassign members of the deleted rank to 'Member'
+  const reassigned = [];
+  for (const m of guild.members) {
+    if (m.rankName === rankName) {
+      m.rankName = 'Member';
+      reassigned.push(m.characterId);
+    }
+  }
+
+  guild.ranks = guild.ranks.filter(r => r.rankName !== rankName);
+
+  guild.log.push({ action: 'rank_deleted', message: `Rank "${rankName}" was deleted.`, timestamp: Date.now() });
+
+  emitEvent(GUILD_EVENTS.RANK_DELETED, { guildId, rankName, deletedBy: characterId, reassigned });
+
+  return {
+    success: true,
+    rankName,
+    reassigned,
+    message: `Rank "${rankName}" has been deleted.${reassigned.length > 0 ? ` ${reassigned.length} member(s) reassigned to Member.` : ''}`
+  };
+}
+
+/**
+ * Update an existing rank's name and/or permissions (requires canManage)
+ * @param {string} guildId
+ * @param {number} characterId
+ * @param {string} rankName - current name
+ * @param {Object} updates - { newName?, permissions? }
+ * @returns {Object} Result
+ */
+function updateGuildRank(guildId, characterId, rankName, updates = {}) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  const { member, rank: actorRank } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+  if (!actorRank || !actorRank.permissions.canManage) {
+    return { success: false, error: 'You do not have permission to manage ranks', errorCode: GUILD_RESULTS.NO_MANAGE_PERMISSION };
+  }
+
+  const targetRank = guild.ranks.find(r => r.rankName === rankName);
+  if (!targetRank) {
+    return { success: false, error: `Rank "${rankName}" not found`, errorCode: GUILD_RESULTS.RANK_NOT_FOUND };
+  }
+
+  if (targetRank.rankOrder === 0 && (updates.newName || (updates.permissions && updates.permissions.canDisband === false))) {
+    // Allow permission changes to Guild Master only by the Guild Master themselves
+    if (actorRank.rankOrder !== 0) {
+      return { success: false, error: 'The Guild Master rank can only be modified by the Guild Master', errorCode: GUILD_RESULTS.CANNOT_MODIFY_GUILD_MASTER };
+    }
+  }
+
+  if (targetRank.rankOrder <= actorRank.rankOrder && actorRank.rankOrder !== 0) {
+    return { success: false, error: 'You cannot modify a rank with equal or higher authority than your own', errorCode: GUILD_RESULTS.INSUFFICIENT_RANK };
+  }
+
+  // Apply new name
+  if (updates.newName !== undefined) {
+    if (!updates.newName || typeof updates.newName !== 'string' || !updates.newName.trim()) {
+      return { success: false, error: 'New rank name is invalid', errorCode: GUILD_RESULTS.RANK_NOT_FOUND };
+    }
+    const newName = updates.newName.trim();
+    if (newName.toLowerCase() !== rankName.toLowerCase() &&
+        guild.ranks.some(r => r.rankName.toLowerCase() === newName.toLowerCase())) {
+      return { success: false, error: `A rank named "${newName}" already exists`, errorCode: GUILD_RESULTS.RANK_ALREADY_EXISTS };
+    }
+    // Rename members
+    for (const m of guild.members) {
+      if (m.rankName === rankName) m.rankName = newName;
+    }
+    targetRank.rankName = newName;
+  }
+
+  // Apply permission changes (merge, not replace)
+  if (updates.permissions !== undefined) {
+    const permValidation = validatePermissions(updates.permissions);
+    if (!permValidation.valid) {
+      return { success: false, error: permValidation.error, errorCode: GUILD_RESULTS.INVALID_PERMISSIONS };
+    }
+    Object.assign(targetRank.permissions, permValidation.permissions);
+  }
+
+  guild.log.push({ action: 'rank_updated', message: `Rank "${targetRank.rankName}" was updated.`, timestamp: Date.now() });
+
+  emitEvent(GUILD_EVENTS.RANK_UPDATED, { guildId, rankName: targetRank.rankName, updatedBy: characterId });
+
+  return {
+    success: true,
+    rank: { rankName: targetRank.rankName, rankOrder: targetRank.rankOrder, permissions: { ...targetRank.permissions } },
+    message: `Rank "${targetRank.rankName}" has been updated.`
+  };
+}
+
+/**
+ * Assign a rank to a member (promote/demote)
+ * Actor must have canPromote (if raising rank authority) or canDemote (if lowering)
+ * Actor cannot assign a rank equal to or above their own
+ * @param {string} guildId
+ * @param {number} characterId - actor
+ * @param {number} targetId - character being reassigned
+ * @param {string} newRankName
+ * @returns {Object} Result
+ */
+function setMemberRank(guildId, characterId, targetId, newRankName) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  if (!validateCharacterId(targetId)) {
+    return { success: false, error: 'Invalid target character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  if (characterId === targetId) {
+    return { success: false, error: 'You cannot change your own rank', errorCode: GUILD_RESULTS.CANNOT_TARGET_SELF };
+  }
+
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  const { member: actor, rank: actorRank } = _getMemberAndRank(guild, characterId);
+  if (!actor) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+
+  const { member: target, rank: targetCurrentRank } = _getMemberAndRank(guild, targetId);
+  if (!target) {
+    return { success: false, error: 'Target character is not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+
+  const newRank = guild.ranks.find(r => r.rankName === newRankName);
+  if (!newRank) {
+    return { success: false, error: `Rank "${newRankName}" not found`, errorCode: GUILD_RESULTS.RANK_NOT_FOUND };
+  }
+
+  // Cannot assign Guild Master rank
+  if (newRank.rankOrder === 0) {
+    return { success: false, error: 'Guild Master rank is transferred via leadership change, not rank assignment', errorCode: GUILD_RESULTS.CANNOT_MODIFY_GUILD_MASTER };
+  }
+
+  // Actor cannot assign a rank >= their own authority (lower rankOrder = higher auth)
+  if (newRank.rankOrder <= actorRank.rankOrder) {
+    return { success: false, error: 'You cannot assign a rank with equal or higher authority than your own', errorCode: GUILD_RESULTS.INSUFFICIENT_RANK };
+  }
+
+  // Cannot change rank of someone >= your own authority
+  if (targetCurrentRank && targetCurrentRank.rankOrder <= actorRank.rankOrder) {
+    return { success: false, error: 'You cannot change the rank of a member with equal or higher authority than your own', errorCode: GUILD_RESULTS.INSUFFICIENT_RANK };
+  }
+
+  const isPromotion = targetCurrentRank && newRank.rankOrder < targetCurrentRank.rankOrder;
+  const isDemotion = targetCurrentRank && newRank.rankOrder > targetCurrentRank.rankOrder;
+
+  if (isPromotion && !actorRank.permissions.canPromote) {
+    return { success: false, error: 'You do not have permission to promote members', errorCode: GUILD_RESULTS.NO_PROMOTE_PERMISSION };
+  }
+  if (isDemotion && !actorRank.permissions.canDemote) {
+    return { success: false, error: 'You do not have permission to demote members', errorCode: GUILD_RESULTS.NO_DEMOTE_PERMISSION };
+  }
+
+  const oldRankName = target.rankName;
+  target.rankName = newRankName;
+
+  guild.log.push({
+    action: 'rank_changed',
+    message: `${target.characterName}'s rank changed from ${oldRankName} to ${newRankName}.`,
+    timestamp: Date.now()
+  });
+
+  emitEvent(GUILD_EVENTS.RANK_CHANGED, {
+    guildId, characterId: targetId, characterName: target.characterName,
+    oldRankName, newRankName, changedBy: characterId,
+    isPromotion: !!isPromotion, isDemotion: !!isDemotion
+  });
+
+  return {
+    success: true,
+    characterId: targetId,
+    characterName: target.characterName,
+    oldRankName,
+    newRankName,
+    isPromotion: !!isPromotion,
+    isDemotion: !!isDemotion,
+    message: `${target.characterName} has been ${isPromotion ? 'promoted' : 'demoted'} to ${newRankName}.`
+  };
+}
+
+/**
+ * Get rank info for a specific member
+ * @param {string} guildId
+ * @param {number} characterId
+ * @returns {Object} Result
+ */
+function getMemberRank(guildId, characterId) {
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+  const { member, rank } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'Character is not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+  return {
+    success: true,
+    characterId,
+    characterName: member.characterName,
+    rankName: member.rankName,
+    rankOrder: rank ? rank.rankOrder : null,
+    permissions: rank ? { ...rank.permissions } : {}
+  };
+}
+
+// ==========================================
+// Guild Bank
+// ==========================================
+
+/**
+ * View guild bank contents
+ * @param {string} guildId
+ * @param {number} characterId
+ * @returns {Object} { success, bank, slotsUsed, capacity }
+ */
+function getGuildBank(guildId, characterId) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+  const { member, rank: actorRank } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+  if (!actorRank || !actorRank.permissions.canBank) {
+    return { success: false, error: 'You do not have permission to access the guild bank', errorCode: GUILD_RESULTS.NO_BANK_PERMISSION };
+  }
+  return {
+    success: true,
+    bank: guild.bank.map(s => ({ ...s })),
+    slotsUsed: guild.bank.length,
+    capacity: guild.bankCapacity
+  };
+}
+
+/**
+ * Deposit an item into the guild bank
+ * @param {string} guildId
+ * @param {number} characterId
+ * @param {Object} itemData - { itemId, itemName, quantity? }
+ * @returns {Object} { success, slotPosition, message }
+ */
+function depositToGuildBank(guildId, characterId, itemData) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+  const { member, rank: actorRank } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+  if (!actorRank || !actorRank.permissions.canBank) {
+    return { success: false, error: 'You do not have permission to deposit to the guild bank', errorCode: GUILD_RESULTS.NO_BANK_PERMISSION };
+  }
+
+  // Validate item data
+  if (!itemData || typeof itemData !== 'object' || Array.isArray(itemData)) {
+    return { success: false, error: 'Invalid item data', errorCode: GUILD_RESULTS.INVALID_ITEM };
+  }
+  if (!Number.isInteger(itemData.itemId) || itemData.itemId <= 0) {
+    return { success: false, error: 'Invalid itemId', errorCode: GUILD_RESULTS.INVALID_ITEM };
+  }
+  if (!itemData.itemName || typeof itemData.itemName !== 'string' || !itemData.itemName.trim()) {
+    return { success: false, error: 'Invalid itemName', errorCode: GUILD_RESULTS.INVALID_ITEM };
+  }
+
+  const quantity = itemData.quantity !== undefined ? itemData.quantity : 1;
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    return { success: false, error: 'Quantity must be a positive integer', errorCode: GUILD_RESULTS.INVALID_QUANTITY };
+  }
+
+  if (guild.bank.length >= guild.bankCapacity) {
+    return { success: false, error: 'The guild bank is full', errorCode: GUILD_RESULTS.BANK_FULL };
+  }
+
+  // Find next available slot number
+  const usedSlots = new Set(guild.bank.map(s => s.slotPosition));
+  let slotPosition = 1;
+  while (usedSlots.has(slotPosition)) slotPosition++;
+
+  const slot = {
+    slotPosition,
+    itemId: itemData.itemId,
+    itemName: itemData.itemName.trim(),
+    quantity,
+    depositedByCharacterId: characterId,
+    depositedByName: member.characterName,
+    depositedAt: Date.now()
+  };
+
+  guild.bank.push(slot);
+  guild.bank.sort((a, b) => a.slotPosition - b.slotPosition);
+
+  guild.log.push({
+    action: 'bank_deposit',
+    message: `${member.characterName} deposited ${quantity}x ${slot.itemName}.`,
+    timestamp: Date.now()
+  });
+
+  emitEvent(GUILD_EVENTS.ITEM_DEPOSITED, {
+    guildId, characterId, slotPosition,
+    itemId: slot.itemId, itemName: slot.itemName, quantity
+  });
+
+  return {
+    success: true,
+    slotPosition,
+    message: `Deposited ${quantity}x ${slot.itemName} to the guild bank (slot ${slotPosition}).`
+  };
+}
+
+/**
+ * Withdraw an item from the guild bank
+ * @param {string} guildId
+ * @param {number} characterId
+ * @param {number} slotPosition
+ * @param {number|null} quantity - null means withdraw all
+ * @returns {Object} { success, item, message }
+ */
+function withdrawFromGuildBank(guildId, characterId, slotPosition, quantity = null) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+  const { member, rank: actorRank } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+  if (!actorRank || !actorRank.permissions.canBank) {
+    return { success: false, error: 'You do not have permission to withdraw from the guild bank', errorCode: GUILD_RESULTS.NO_BANK_PERMISSION };
+  }
+
+  const slotIndex = guild.bank.findIndex(s => s.slotPosition === slotPosition);
+  if (slotIndex === -1) {
+    return { success: false, error: `No item in slot ${slotPosition}`, errorCode: GUILD_RESULTS.BANK_SLOT_EMPTY };
+  }
+
+  const slot = guild.bank[slotIndex];
+  const withdrawQty = (quantity === null) ? slot.quantity : quantity;
+
+  if (!Number.isInteger(withdrawQty) || withdrawQty <= 0) {
+    return { success: false, error: 'Quantity must be a positive integer', errorCode: GUILD_RESULTS.INVALID_QUANTITY };
+  }
+  if (withdrawQty > slot.quantity) {
+    return { success: false, error: `Only ${slot.quantity} available in that slot`, errorCode: GUILD_RESULTS.INVALID_QUANTITY };
+  }
+
+  const item = { itemId: slot.itemId, itemName: slot.itemName, quantity: withdrawQty };
+
+  if (withdrawQty === slot.quantity) {
+    guild.bank.splice(slotIndex, 1);
+  } else {
+    slot.quantity -= withdrawQty;
+  }
+
+  guild.log.push({
+    action: 'bank_withdraw',
+    message: `${member.characterName} withdrew ${withdrawQty}x ${slot.itemName}.`,
+    timestamp: Date.now()
+  });
+
+  emitEvent(GUILD_EVENTS.ITEM_WITHDRAWN, {
+    guildId, characterId, slotPosition,
+    itemId: item.itemId, itemName: item.itemName, quantity: withdrawQty
+  });
+
+  return {
+    success: true,
+    item,
+    message: `Withdrew ${withdrawQty}x ${item.itemName} from guild bank slot ${slotPosition}.`
+  };
+}
+
+/**
+ * Move an item within the guild bank (swap or move to empty slot)
+ * @param {string} guildId
+ * @param {number} characterId
+ * @param {number} fromSlot
+ * @param {number} toSlot
+ * @returns {Object} { success, message }
+ */
+function moveGuildBankItem(guildId, characterId, fromSlot, toSlot) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+  const { member, rank: actorRank } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+  if (!actorRank || !actorRank.permissions.canBank) {
+    return { success: false, error: 'You do not have permission to manage the guild bank', errorCode: GUILD_RESULTS.NO_BANK_PERMISSION };
+  }
+
+  if (fromSlot === toSlot) {
+    return { success: false, error: 'Source and destination slots are the same', errorCode: GUILD_RESULTS.SAME_SLOT };
+  }
+
+  const fromIndex = guild.bank.findIndex(s => s.slotPosition === fromSlot);
+  if (fromIndex === -1) {
+    return { success: false, error: `No item in slot ${fromSlot}`, errorCode: GUILD_RESULTS.BANK_SLOT_EMPTY };
+  }
+
+  const toIndex = guild.bank.findIndex(s => s.slotPosition === toSlot);
+
+  if (toIndex === -1) {
+    // Move to empty slot
+    guild.bank[fromIndex].slotPosition = toSlot;
+  } else {
+    // Swap slots
+    guild.bank[fromIndex].slotPosition = toSlot;
+    guild.bank[toIndex].slotPosition = fromSlot;
+  }
+
+  guild.bank.sort((a, b) => a.slotPosition - b.slotPosition);
+
+  emitEvent(GUILD_EVENTS.ITEM_MOVED, { guildId, characterId, fromSlot, toSlot });
+
+  return { success: true, message: `Moved item from slot ${fromSlot} to slot ${toSlot}.` };
+}
+
 /**
  * Format a guild object for public API output
  * @param {Object} guild
@@ -1144,6 +1836,24 @@ module.exports = {
   // Events
   on,
   off,
+
+  // Guild Bank
+  getGuildBank,
+  depositToGuildBank,
+  withdrawFromGuildBank,
+  moveGuildBankItem,
+
+  // Rank / Role system
+  VALID_PERMISSIONS,
+  validatePermissions,
+  hasPermission,
+  getGuildRanks,
+  getGuildRank,
+  createGuildRank,
+  deleteGuildRank,
+  updateGuildRank,
+  setMemberRank,
+  getMemberRank,
 
   // Invitation functions
   sendGuildInvitation,

@@ -6442,3 +6442,34 @@ RANK_CREATED, RANK_DELETED, RANK_UPDATED (RANK_CHANGED already existed)
 - `setMemberRank` blocks assigning rankOrder=0 (Guild Master) — leadership transfer is separate
 
 ### Next task: "Create guild bank for shared resources"
+
+## Iteration 164: Create guild bank for shared resources
+
+### What was built
+Extended `server/services/guildService.js` with guild bank system:
+- `getGuildBank(guildId, characterId)` — view bank contents; requires canBank permission
+- `depositToGuildBank(guildId, characterId, itemData)` — deposit item (itemId, itemName, quantity); assigns next available slot; requires canBank
+- `withdrawFromGuildBank(guildId, characterId, slotPosition, quantity=null)` — withdraw all or partial; slot removed when fully emptied; requires canBank
+- `moveGuildBankItem(guildId, characterId, fromSlot, toSlot)` — move to empty slot or swap two items; requires canBank
+
+### Guild object changes
+Added `bank: []` to the guild object on creation (slot-based array of items).
+Bank slots: `{ slotPosition, itemId, itemName, quantity, depositedByCharacterId, depositedByName, depositedAt }`
+
+### New GUILD_RESULTS codes
+BANK_FULL, BANK_SLOT_EMPTY, NO_BANK_PERMISSION, INVALID_QUANTITY, INVALID_ITEM, SAME_SLOT
+
+### New GUILD_EVENTS
+ITEM_DEPOSITED, ITEM_WITHDRAWN, ITEM_MOVED
+
+### Test file
+`tests/guildBankService.test.js` — 47 tests, all passing
+
+### Key design notes
+- `canBank` rank permission gates all bank operations (Guild Master and Officer have it by default)
+- Slots numbered from 1; next slot auto-assigned on deposit
+- Partial withdraw reduces quantity in place; full withdraw removes slot entirely
+- moveGuildBankItem swaps if destination occupied, moves if empty
+- bankCapacity configurable via configure() for testing
+
+### Next task: "Add guild chat channel"
