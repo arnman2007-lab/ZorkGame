@@ -6895,3 +6895,23 @@ Updated `questAcceptanceService.js`:
 `tests/npcBehaviorService.test.js` — 41 tests, all passing
 
 ### Next task: Create NPC dialogue system
+
+## Iteration 183 - Create NPC dialogue system
+- What was implemented:
+  - Created `server/services/npcDialogueService.js`
+    - registerDialogue(data) — validates tree: nodes, rootNodeId, choice nextNodeId refs
+    - isEnd auto-set for nodes with no choices
+    - getDialogue(dialogueId), getDialoguesForNpc(npcId), getAllDialogues()
+    - startConversation(characterId, npcInstanceId, dialogueId) — returns root node
+    - makeChoice(characterId, npcInstanceId, choiceId) — advances or ends conversation
+    - getConversation(characterId, npcInstanceId) — current node state
+    - endConversation(characterId, npcInstanceId) — manual exit
+    - hasActiveConversation(characterId, npcInstanceId)
+    - Keyed per characterId:npcInstanceId pair
+    - Events: DIALOGUE_STARTED, DIALOGUE_ADVANCED, DIALOGUE_ENDED, CHOICE_MADE
+  - Created `tests/npcDialogueService.test.js` — 44 tests
+
+### Test results
+`tests/npcDialogueService.test.js` — 44 tests, all passing
+
+### Next task: Add NPC interaction commands (talk, trade, attack)

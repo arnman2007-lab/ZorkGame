@@ -285,7 +285,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### NPC Core
 - [x] Create NPC spawning service
 - [x] Add NPC behavior state machine (idle, patrol, combat)
-- [ ] Create NPC dialogue system
+- [x] Create NPC dialogue system
 - [ ] Add NPC interaction commands (talk, trade, attack)
 - [ ] Create NPC respawn timer
 - [ ] Add NPC loot table generator
