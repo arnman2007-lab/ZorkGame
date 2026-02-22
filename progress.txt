@@ -6678,3 +6678,24 @@ Updated `questAcceptanceService.js`:
 `tests/questRewardService.test.js` — 36 tests, all passing
 
 ### Next task: "Create quest abandonment option"
+
+## Iteration 173 - Create quest abandonment option
+- What was implemented:
+  - Created server/services/questAbandonmentService.js
+  - abandonQuest: removes from active quests (NOT added to completed), emits QUEST_ABANDONED
+  - canAbandonQuest: validates character/active status before abandonment
+  - abandonAllQuests: abandons all active quests for a character (uses _getMutableActiveQuestsMap)
+  - getAbandonmentHistory: returns sorted newest-first list of abandoned quests with timestamps
+  - hasAbandoned / getAbandonedAt: per-character abandonment tracking
+  - Bug fixed: abandonAllQuests used getCharacterActiveQuests (returns {success, activeQuests[]}) not an array; fixed to use _getMutableActiveQuestsMap
+
+- Files changed:
+  - server/services/questAbandonmentService.js (new)
+  - tests/questAbandonmentService.test.js (new)
+  - package.json (added test:questAbandonmentService script and main test suite entry)
+  - PRD.md (marked complete)
+
+### Test results
+`tests/questAbandonmentService.test.js` — 33 tests, all passing
+
+### Next task: "Add kill quest type (defeat X enemies)"
