@@ -6409,3 +6409,36 @@
   - configure({ invitationExpiryMs: -1 }) forces immediate expiry in tests
   - GUILD_RESULTS.NO_INVITE_PERMISSION = 'no_invite_permission' for rank-based access denial
   - Next task: "Add guild rank/role system"
+
+## Iteration 163: Add guild rank/role system
+
+### What was built
+Extended `server/services/guildService.js` with full rank/permission system:
+- `VALID_PERMISSIONS` constant: ['canInvite','canKick','canPromote','canDemote','canBank','canManage','canDisband']
+- `validatePermissions(permissions)` — validates permission object keys+types
+- `hasPermission(guildId, characterId, permission)` — checks if member has permission via their rank
+- `getGuildRanks(guildId)` — returns all ranks sorted by rankOrder with memberCount per rank
+- `getGuildRank(guildId, rankName)` — get a single rank
+- `createGuildRank(guildId, characterId, rankName, rankOrder, permissions)` — requires canManage; blocks creating rank at rankOrder <= own authority; blocks rankOrder=0
+- `deleteGuildRank(guildId, characterId, rankName)` — requires canManage; blocks Guild Master rank; auto-reassigns members to Member; blocks deleting ranks >= own authority
+- `updateGuildRank(guildId, characterId, rankName, updates)` — rename and/or merge permissions; requires canManage; blocks modifying Guild Master
+- `setMemberRank(guildId, characterId, targetId, newRankName)` — promote/demote; blocks assigning Guild Master rank; blocks targeting self; enforces rank hierarchy
+- `getMemberRank(guildId, characterId)` — returns rank name, order, and permissions for a member
+
+### New GUILD_RESULTS codes
+RANK_NOT_FOUND, RANK_ALREADY_EXISTS, CANNOT_MODIFY_GUILD_MASTER, RANK_HAS_MEMBERS, INVALID_RANK_ORDER, INSUFFICIENT_RANK, INVALID_PERMISSIONS, NO_MANAGE_PERMISSION, NO_PROMOTE_PERMISSION, NO_DEMOTE_PERMISSION, NO_KICK_PERMISSION, CANNOT_TARGET_SELF
+
+### New GUILD_EVENTS
+RANK_CREATED, RANK_DELETED, RANK_UPDATED (RANK_CHANGED already existed)
+
+### Test file
+`tests/guildRankSystem.test.js` — 70 tests, all passing
+
+### Key design notes
+- rankOrder 0 = highest authority (Guild Master); lower number = more authority
+- `createGuildRank` checks INSUFFICIENT_RANK before duplicate-order check (order matters in tests)
+- Officer has canManage=false; only Guild Master and custom manager ranks with canManage=true can create/delete/update ranks
+- `deleteGuildRank` auto-reassigns members of deleted rank to 'Member' (no blocking on members)
+- `setMemberRank` blocks assigning rankOrder=0 (Guild Master) — leadership transfer is separate
+
+### Next task: "Create guild bank for shared resources"

@@ -251,7 +251,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create guild table schema
 - [x] Add guild creation endpoint (name, tag, requirements)
 - [x] Create guild invitation system
-- [ ] Add guild rank/role system
+- [x] Add guild rank/role system
 - [ ] Create guild bank for shared resources
 - [ ] Add guild chat channel
 - [ ] Create guild management interface (promote, demote, kick)
