@@ -7000,3 +7000,23 @@ Updated `questAcceptanceService.js`:
 `tests/dialogueTreeParser.test.js` — 34 tests, all passing
 
 ### Next task: Add dialogue choice system (multiple response options)
+
+## Iteration 189 - Add dialogue choice system (multiple response options)
+- What was implemented:
+  - Created `server/services/dialogueChoiceService.js`
+    - presentChoices(charId, npcInstanceId, nodeId, choices, options) — adds alreadyChosen flag, supports hideAlreadyChosen and maxChoices
+    - recordChoice(charId, npcInstanceId, nodeId, choiceId) — persists to history, returns isFirstTime
+    - hasChosenBefore(charId, npcInstanceId, nodeId, choiceId)
+    - getChoicesAtNode(charId, npcInstanceId, nodeId) — returns all choiceIds made at that node
+    - getChoiceHistory(charId, npcInstanceId) — grouped by nodeId
+    - clearChoiceHistory(charId, npcInstanceId) — returns clearedCount
+    - formatChoiceMenu(choices) — "1. text" format with " *" for already chosen
+    - selectChoiceByNumber(choices, number) — 1-based selection
+    - History keyed per characterId:npcInstanceId:nodeId
+    - Events: CHOICE_PRESENTED, CHOICE_SELECTED, CHOICE_HISTORY_CLEARED
+  - Created `tests/dialogueChoiceService.test.js` — 44 tests
+
+### Test results
+`tests/dialogueChoiceService.test.js` — 44 tests, all passing
+
+### Next task: Create quest trigger integration in dialogue
