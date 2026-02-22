@@ -6613,3 +6613,24 @@ Updated `questAcceptanceService.js`:
 `tests/questProgressService.test.js` — 34 tests, all passing
 
 ### Next task: "Add quest objective validator (kill X, collect Y, visit Z)"
+
+## Iteration 170 - Add quest objective validator (kill X, collect Y, visit Z)
+- What was implemented:
+  - Created server/services/questObjectiveValidator.js
+  - Type-specific validators for all 6 objective types: kill, collect, deliver, explore, escort, chain
+  - VALIDATOR_RESULTS codes: VALID, INVALID_OBJECTIVE, INVALID_EVENT, TYPE_MISMATCH, TARGET_MISMATCH, OBJECTIVE_COMPLETE, INVALID_AMOUNT
+  - validateObjective: checks completed, dispatches to type validator, returns {valid, effectiveAmount, errorCode?}
+  - validateQuestEvent: scans all objectives in an active quest, returns array of {objectiveId, effectiveAmount}
+  - Convenience functions: validateKillEvent, validateCollectEvent, validateExploreEvent, validateDeliverEvent
+  - All target matching is case-insensitive; null target matches any
+
+- Files changed:
+  - server/services/questObjectiveValidator.js (new)
+  - tests/questObjectiveValidator.test.js (new)
+  - package.json (added test:questObjectiveValidator script and main test suite entry)
+  - PRD.md (marked complete)
+
+### Test results
+`tests/questObjectiveValidator.test.js` — 39 tests, all passing
+
+### Next task: "Create quest completion checker"

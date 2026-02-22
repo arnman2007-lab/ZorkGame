@@ -264,7 +264,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create quest retrieval service
 - [x] Add quest acceptance endpoint
 - [x] Create quest progress tracker
-- [ ] Add quest objective validator (kill X, collect Y, visit Z)
+- [x] Add quest objective validator (kill X, collect Y, visit Z)
 - [ ] Create quest completion checker
 - [ ] Add quest reward distribution
 - [ ] Create quest abandonment option
