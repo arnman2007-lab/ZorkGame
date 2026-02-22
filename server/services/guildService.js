@@ -28,7 +28,14 @@ const GUILD_RESULTS = {
   TAG_TAKEN: 'tag_taken',
   INVALID_REQUIREMENTS: 'invalid_requirements',
   GUILD_FULL: 'guild_full',
-  REQUIREMENTS_NOT_MET: 'requirements_not_met'
+  REQUIREMENTS_NOT_MET: 'requirements_not_met',
+  INVITATION_NOT_FOUND: 'invitation_not_found',
+  INVITATION_EXPIRED: 'invitation_expired',
+  ALREADY_INVITED: 'already_invited',
+  CANNOT_INVITE_SELF: 'cannot_invite_self',
+  NOT_INVITATION_RECIPIENT: 'not_invitation_recipient',
+  NOT_INVITATION_SENDER: 'not_invitation_sender',
+  NO_INVITE_PERMISSION: 'no_invite_permission'
 };
 
 /**
@@ -41,7 +48,12 @@ const GUILD_EVENTS = {
   MEMBER_LEFT: 'member_left',
   MEMBER_KICKED: 'member_kicked',
   LEADER_CHANGED: 'leader_changed',
-  RANK_CHANGED: 'rank_changed'
+  RANK_CHANGED: 'rank_changed',
+  INVITATION_SENT: 'invitation_sent',
+  INVITATION_ACCEPTED: 'invitation_accepted',
+  INVITATION_DECLINED: 'invitation_declined',
+  INVITATION_CANCELLED: 'invitation_cancelled',
+  INVITATION_EXPIRED: 'invitation_expired'
 };
 
 /**
@@ -138,17 +150,41 @@ const guildTagIndex = new Map();
 const eventListeners = new Map();
 
 /**
+ * invitationId -> invitation data
+ * @type {Map<string, Object>}
+ */
+const pendingInvitations = new Map();
+
+/**
+ * targetCharacterId -> Set of invitationIds for quick lookup
+ * @type {Map<number, Set<string>>}
+ */
+const characterInvitations = new Map();
+
+/**
+ * Default invitation expiration time (5 minutes)
+ */
+const DEFAULT_INVITATION_EXPIRY_MS = 5 * 60 * 1000;
+
+/**
  * Guild ID counter
  * @type {number}
  */
 let guildIdCounter = 0;
 
 /**
+ * Invitation ID counter
+ * @type {number}
+ */
+let invitationIdCounter = 0;
+
+/**
  * Configuration
  */
 let config = {
   maxMembers: DEFAULT_MAX_MEMBERS,
-  bankCapacity: DEFAULT_BANK_CAPACITY
+  bankCapacity: DEFAULT_BANK_CAPACITY,
+  invitationExpiryMs: DEFAULT_INVITATION_EXPIRY_MS
 };
 
 /**
@@ -174,6 +210,15 @@ function getConfig() {
 function generateGuildId() {
   guildIdCounter++;
   return `guild_${Date.now()}_${guildIdCounter}`;
+}
+
+/**
+ * Generate a unique invitation ID
+ * @returns {string}
+ */
+function generateInvitationId() {
+  invitationIdCounter++;
+  return `ginv_${Date.now()}_${invitationIdCounter}`;
 }
 
 /**
@@ -562,6 +607,414 @@ function disbandGuild(guildId, characterId) {
 }
 
 /**
+ * Check if a character has an active (non-expired) invitation to a specific guild
+ * @param {string} guildId
+ * @param {number} characterId
+ * @returns {boolean}
+ */
+function hasActiveGuildInvitation(guildId, characterId) {
+  const invIds = characterInvitations.get(characterId);
+  if (!invIds) return false;
+  const now = Date.now();
+  for (const invId of invIds) {
+    const inv = pendingInvitations.get(invId);
+    if (inv && inv.guildId === guildId && inv.expiresAt > now) return true;
+  }
+  return false;
+}
+
+/**
+ * Remove a single invitation from all storage
+ * @param {string} invitationId
+ */
+function removeGuildInvitation(invitationId) {
+  const inv = pendingInvitations.get(invitationId);
+  if (inv) {
+    const invSet = characterInvitations.get(inv.targetId);
+    if (invSet) {
+      invSet.delete(invitationId);
+      if (invSet.size === 0) characterInvitations.delete(inv.targetId);
+    }
+    pendingInvitations.delete(invitationId);
+  }
+}
+
+/**
+ * Remove all pending invitations for a character (used when they join or leave)
+ * @param {number} characterId
+ */
+function removeAllCharacterGuildInvitations(characterId) {
+  const invIds = characterInvitations.get(characterId);
+  if (invIds) {
+    for (const invId of invIds) pendingInvitations.delete(invId);
+    characterInvitations.delete(characterId);
+  }
+}
+
+/**
+ * Send a guild invitation to a character
+ * @param {string} guildId
+ * @param {number} inviterId - must have canInvite permission (leader or officer)
+ * @param {number} targetId
+ * @param {Object} [options]
+ * @param {Object} [options.targetData] - Pre-loaded target character data
+ * @param {Object} [options.inviterData] - Pre-loaded inviter character data
+ * @returns {Object} Result
+ */
+function sendGuildInvitation(guildId, inviterId, targetId, options = {}) {
+  if (!validateCharacterId(inviterId)) {
+    return { success: false, error: 'Invalid inviter character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  if (!validateCharacterId(targetId)) {
+    return { success: false, error: 'Invalid target character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  if (inviterId === targetId) {
+    return { success: false, error: 'You cannot invite yourself to a guild', errorCode: GUILD_RESULTS.CANNOT_INVITE_SELF };
+  }
+
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  // Check inviter is a member with canInvite permission
+  const inviterMember = guild.members.find(m => m.characterId === inviterId);
+  if (!inviterMember) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+
+  // Look up inviter's rank permissions
+  const inviterRank = guild.ranks.find(r => r.rankName === inviterMember.rankName);
+  if (!inviterRank || !inviterRank.permissions.canInvite) {
+    return { success: false, error: 'You do not have permission to invite members', errorCode: GUILD_RESULTS.NO_INVITE_PERMISSION };
+  }
+
+  // Check guild capacity
+  if (guild.members.length >= guild.maxMembers) {
+    return { success: false, error: 'The guild is full', errorCode: GUILD_RESULTS.GUILD_FULL };
+  }
+
+  // Target must not already be in a guild
+  if (isCharacterInGuild(targetId)) {
+    return { success: false, error: 'That player is already in a guild', errorCode: GUILD_RESULTS.ALREADY_IN_GUILD };
+  }
+
+  // No duplicate active invite to this guild
+  if (hasActiveGuildInvitation(guildId, targetId)) {
+    return { success: false, error: 'That player already has a pending invitation to this guild', errorCode: GUILD_RESULTS.ALREADY_INVITED };
+  }
+
+  const inviterName = (options.inviterData && options.inviterData.name) || inviterMember.characterName;
+  const targetName = (options.targetData && options.targetData.name) || `Character #${targetId}`;
+
+  const invitationId = generateInvitationId();
+  const expiresAt = Date.now() + config.invitationExpiryMs;
+
+  const invitation = {
+    id: invitationId,
+    guildId,
+    guildName: guild.name,
+    guildTag: guild.tag,
+    inviterId,
+    inviterName,
+    targetId,
+    targetName,
+    createdAt: Date.now(),
+    expiresAt
+  };
+
+  pendingInvitations.set(invitationId, invitation);
+  if (!characterInvitations.has(targetId)) characterInvitations.set(targetId, new Set());
+  characterInvitations.get(targetId).add(invitationId);
+
+  guild.log.push({
+    action: 'invitation_sent',
+    message: `${inviterName} invited ${targetName} to the guild.`,
+    timestamp: Date.now()
+  });
+
+  emitEvent(GUILD_EVENTS.INVITATION_SENT, {
+    invitationId, invitation, guildId,
+    guildName: guild.name, guildTag: guild.tag,
+    inviterId, inviterName, targetId, targetName, expiresAt
+  });
+
+  return {
+    success: true,
+    invitationId,
+    invitation: { id: invitationId, guildId, guildName: guild.name, guildTag: guild.tag, inviterId, inviterName, targetId, targetName, expiresAt },
+    message: `Invitation sent to ${targetName}.`
+  };
+}
+
+/**
+ * Accept a guild invitation
+ * @param {string} invitationId
+ * @param {number} characterId - must match invitation targetId
+ * @param {Object} [options]
+ * @param {Object} [options.characterData] - Pre-loaded character data
+ * @returns {Object} Result
+ */
+function acceptGuildInvitation(invitationId, characterId, options = {}) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+
+  const invitation = pendingInvitations.get(invitationId);
+  if (!invitation) {
+    return { success: false, error: 'Invitation not found', errorCode: GUILD_RESULTS.INVITATION_NOT_FOUND };
+  }
+
+  if (invitation.targetId !== characterId) {
+    return { success: false, error: 'This invitation is not for you', errorCode: GUILD_RESULTS.NOT_INVITATION_RECIPIENT };
+  }
+
+  if (invitation.expiresAt <= Date.now()) {
+    removeGuildInvitation(invitationId);
+    return { success: false, error: 'Invitation has expired', errorCode: GUILD_RESULTS.INVITATION_EXPIRED };
+  }
+
+  const guild = activeGuilds.get(invitation.guildId);
+  if (!guild) {
+    removeGuildInvitation(invitationId);
+    return { success: false, error: 'Guild no longer exists', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  if (guild.members.length >= guild.maxMembers) {
+    return { success: false, error: 'The guild is now full', errorCode: GUILD_RESULTS.GUILD_FULL };
+  }
+
+  if (isCharacterInGuild(characterId)) {
+    removeGuildInvitation(invitationId);
+    return { success: false, error: 'You are already in a guild', errorCode: GUILD_RESULTS.ALREADY_IN_GUILD };
+  }
+
+  const characterName = (options.characterData && options.characterData.name) || invitation.targetName;
+
+  const member = {
+    characterId,
+    characterName,
+    rankName: 'Member',
+    joinedAt: Date.now()
+  };
+
+  guild.members.push(member);
+  characterGuildMap.set(characterId, invitation.guildId);
+
+  guild.log.push({
+    action: 'member_joined',
+    message: `${characterName} joined the guild.`,
+    timestamp: Date.now()
+  });
+
+  // Remove all invitations for this character
+  removeAllCharacterGuildInvitations(characterId);
+
+  emitEvent(GUILD_EVENTS.INVITATION_ACCEPTED, {
+    invitationId, guildId: invitation.guildId, guildName: guild.name,
+    characterId, characterName, inviterId: invitation.inviterId
+  });
+  emitEvent(GUILD_EVENTS.MEMBER_JOINED, {
+    guildId: invitation.guildId, guildName: guild.name, member, characterId, characterName
+  });
+
+  return {
+    success: true,
+    guildId: invitation.guildId,
+    guild: _publicGuild(guild),
+    message: `You have joined [${guild.tag}] ${guild.name}!`
+  };
+}
+
+/**
+ * Decline a guild invitation
+ * @param {string} invitationId
+ * @param {number} characterId - must match invitation targetId
+ * @returns {Object} Result
+ */
+function declineGuildInvitation(invitationId, characterId) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+
+  const invitation = pendingInvitations.get(invitationId);
+  if (!invitation) {
+    return { success: false, error: 'Invitation not found', errorCode: GUILD_RESULTS.INVITATION_NOT_FOUND };
+  }
+
+  if (invitation.targetId !== characterId) {
+    return { success: false, error: 'This invitation is not for you', errorCode: GUILD_RESULTS.NOT_INVITATION_RECIPIENT };
+  }
+
+  const guild = activeGuilds.get(invitation.guildId);
+  if (guild) {
+    guild.log.push({
+      action: 'invitation_declined',
+      message: `${invitation.targetName} declined the guild invitation.`,
+      timestamp: Date.now()
+    });
+  }
+
+  emitEvent(GUILD_EVENTS.INVITATION_DECLINED, {
+    invitationId, guildId: invitation.guildId, guildName: invitation.guildName,
+    targetId: invitation.targetId, targetName: invitation.targetName, inviterId: invitation.inviterId
+  });
+
+  removeGuildInvitation(invitationId);
+
+  return {
+    success: true,
+    guildId: invitation.guildId,
+    guildName: invitation.guildName,
+    message: `You declined the invitation to [${invitation.guildTag}] ${invitation.guildName}.`
+  };
+}
+
+/**
+ * Cancel a guild invitation (by the inviter or a guild leader)
+ * @param {string} invitationId
+ * @param {number} characterId - must be inviterId or guild leader
+ * @returns {Object} Result
+ */
+function cancelGuildInvitation(invitationId, characterId) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+
+  const invitation = pendingInvitations.get(invitationId);
+  if (!invitation) {
+    return { success: false, error: 'Invitation not found', errorCode: GUILD_RESULTS.INVITATION_NOT_FOUND };
+  }
+
+  // Must be the original inviter OR the guild leader
+  const guild = activeGuilds.get(invitation.guildId);
+  const isLeader = guild && guild.leader.characterId === characterId;
+
+  if (invitation.inviterId !== characterId && !isLeader) {
+    return { success: false, error: 'You cannot cancel this invitation', errorCode: GUILD_RESULTS.NOT_INVITATION_SENDER };
+  }
+
+  if (guild) {
+    guild.log.push({
+      action: 'invitation_cancelled',
+      message: `Invitation to ${invitation.targetName} was cancelled.`,
+      timestamp: Date.now()
+    });
+  }
+
+  emitEvent(GUILD_EVENTS.INVITATION_CANCELLED, {
+    invitationId, guildId: invitation.guildId, guildName: invitation.guildName,
+    targetId: invitation.targetId, targetName: invitation.targetName,
+    inviterId: invitation.inviterId, cancelledBy: characterId
+  });
+
+  removeGuildInvitation(invitationId);
+
+  return {
+    success: true,
+    guildId: invitation.guildId,
+    guildName: invitation.guildName,
+    targetId: invitation.targetId,
+    targetName: invitation.targetName,
+    message: `Invitation to ${invitation.targetName} has been cancelled.`
+  };
+}
+
+/**
+ * Get pending guild invitations for a character (as recipient)
+ * @param {number} characterId
+ * @returns {Array<Object>}
+ */
+function getCharacterGuildInvitations(characterId) {
+  const invIds = characterInvitations.get(characterId);
+  if (!invIds) return [];
+  const now = Date.now();
+  const result = [];
+  for (const invId of invIds) {
+    const inv = pendingInvitations.get(invId);
+    if (inv && inv.expiresAt > now) {
+      result.push({
+        id: inv.id,
+        guildId: inv.guildId,
+        guildName: inv.guildName,
+        guildTag: inv.guildTag,
+        inviterId: inv.inviterId,
+        inviterName: inv.inviterName,
+        expiresAt: inv.expiresAt,
+        expiresIn: inv.expiresAt - now
+      });
+    }
+  }
+  return result;
+}
+
+/**
+ * Get all pending invitations for a guild
+ * @param {string} guildId
+ * @returns {Array<Object>}
+ */
+function getGuildPendingInvitations(guildId) {
+  const now = Date.now();
+  const result = [];
+  for (const [, inv] of pendingInvitations) {
+    if (inv.guildId === guildId && inv.expiresAt > now) {
+      result.push({
+        id: inv.id,
+        targetId: inv.targetId,
+        targetName: inv.targetName,
+        inviterId: inv.inviterId,
+        inviterName: inv.inviterName,
+        createdAt: inv.createdAt,
+        expiresAt: inv.expiresAt,
+        expiresIn: inv.expiresAt - now
+      });
+    }
+  }
+  return result;
+}
+
+/**
+ * Get an invitation by ID
+ * @param {string} invitationId
+ * @returns {Object|null}
+ */
+function getGuildInvitationById(invitationId) {
+  return pendingInvitations.get(invitationId) || null;
+}
+
+/**
+ * Get total count of pending guild invitations
+ * @returns {number}
+ */
+function getPendingGuildInvitationCount() {
+  return pendingInvitations.size;
+}
+
+/**
+ * Clean up expired guild invitations
+ * @returns {number} Number of invitations removed
+ */
+function cleanupExpiredGuildInvitations() {
+  const now = Date.now();
+  let count = 0;
+  for (const [invId, inv] of pendingInvitations) {
+    if (inv.expiresAt <= now) {
+      emitEvent(GUILD_EVENTS.INVITATION_EXPIRED, {
+        invitationId: invId,
+        guildId: inv.guildId,
+        guildName: inv.guildName,
+        targetId: inv.targetId,
+        targetName: inv.targetName,
+        inviterId: inv.inviterId
+      });
+      removeGuildInvitation(invId);
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
  * Format a guild object for public API output
  * @param {Object} guild
  * @returns {Object}
@@ -628,9 +1081,12 @@ function reset() {
   characterGuildMap.clear();
   guildNameIndex.clear();
   guildTagIndex.clear();
+  pendingInvitations.clear();
+  characterInvitations.clear();
   eventListeners.clear();
   guildIdCounter = 0;
-  config = { maxMembers: DEFAULT_MAX_MEMBERS, bankCapacity: DEFAULT_BANK_CAPACITY };
+  invitationIdCounter = 0;
+  config = { maxMembers: DEFAULT_MAX_MEMBERS, bankCapacity: DEFAULT_BANK_CAPACITY, invitationExpiryMs: DEFAULT_INVITATION_EXPIRY_MS };
 }
 
 /**
@@ -689,11 +1145,25 @@ module.exports = {
   on,
   off,
 
+  // Invitation functions
+  sendGuildInvitation,
+  acceptGuildInvitation,
+  declineGuildInvitation,
+  cancelGuildInvitation,
+  getCharacterGuildInvitations,
+  getGuildPendingInvitations,
+  getGuildInvitationById,
+  getPendingGuildInvitationCount,
+  cleanupExpiredGuildInvitations,
+  hasActiveGuildInvitation,
+  DEFAULT_INVITATION_EXPIRY_MS,
+
   // Utilities
   getStats,
   reset,
   formatGuildStatus,
   generateGuildId,
+  generateInvitationId,
   _publicGuild,
 
   // Testing

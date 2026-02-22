@@ -6371,3 +6371,41 @@
   - guildService.on/off for event listeners
   - Routes: POST /api/guild, GET /api/guild, GET /api/guild/list, GET /api/guild/:id, DELETE /api/guild/:id
   - Next task: "Create guild invitation system"
+
+---
+
+## Iteration 162 - Create guild invitation system
+- What was implemented:
+  - Extended server/services/guildService.js with full invitation system:
+    - New GUILD_RESULTS codes: INVITATION_NOT_FOUND, INVITATION_EXPIRED, ALREADY_INVITED, CANNOT_INVITE_SELF, NOT_INVITATION_RECIPIENT, NOT_INVITATION_SENDER, NO_INVITE_PERMISSION
+    - New GUILD_EVENTS: INVITATION_SENT, INVITATION_ACCEPTED, INVITATION_DECLINED, INVITATION_CANCELLED, INVITATION_EXPIRED
+    - pendingInvitations Map (invId -> invitation) and characterInvitations Map (charId -> Set<invId>) for O(1) lookups
+    - DEFAULT_INVITATION_EXPIRY_MS = 5 minutes
+    - sendGuildInvitation(guildId, inviterId, targetId, options) - checks rank canInvite permission, capacity, target not in guild, no duplicate invite
+    - acceptGuildInvitation(invitationId, characterId, options) - adds as 'Member' rank, fires MEMBER_JOINED
+    - declineGuildInvitation(invitationId, characterId) - removes invite, fires INVITATION_DECLINED
+    - cancelGuildInvitation(invitationId, characterId) - inviter OR guild leader can cancel
+    - getCharacterGuildInvitations(characterId) - pending invites for a character (filters expired)
+    - getGuildPendingInvitations(guildId) - all pending invites for a guild
+    - getGuildInvitationById(invitationId)
+    - getPendingGuildInvitationCount()
+    - cleanupExpiredGuildInvitations() - sweeps and fires INVITATION_EXPIRED events
+    - hasActiveGuildInvitation(guildId, characterId) - boolean check
+    - generateInvitationId() - returns 'ginv_timestamp_counter'
+    - reset() now also clears pendingInvitations and characterInvitations
+  - tests/guildInvitationService.test.js - 58 tests (all passing)
+
+- Files changed:
+  - server/services/guildService.js (extended with invitation system)
+  - tests/guildInvitationService.test.js (new)
+  - package.json (added test:guildInvitationService and to main suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Guild invitation IDs use 'ginv_' prefix (vs party's 'inv_' prefix)
+  - Only members with canInvite=true in their rank permissions can invite (Guild Master, Officer)
+  - cancelGuildInvitation allows both inviterId AND guild leader to cancel
+  - acceptGuildInvitation clears ALL pending guild invitations for accepted character
+  - configure({ invitationExpiryMs: -1 }) forces immediate expiry in tests
+  - GUILD_RESULTS.NO_INVITE_PERMISSION = 'no_invite_permission' for rank-based access denial
+  - Next task: "Add guild rank/role system"
