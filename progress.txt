@@ -6634,3 +6634,25 @@ Updated `questAcceptanceService.js`:
 `tests/questObjectiveValidator.test.js` — 39 tests, all passing
 
 ### Next task: "Create quest completion checker"
+
+## Iteration 171 - Create quest completion checker
+- What was implemented:
+  - Created server/services/questCompletionService.js
+  - checkQuestCompletion: checks if all objectives in active quest are done
+  - checkQuestReadyForTurnIn: checks objectives complete AND validates NPC turn-in requirement
+  - completeQuest: validates objectives, NPC, moves quest to completed, emits events
+  - isQuestComplete: simple boolean check
+  - getCompletableQuests: returns all active quests where all objectives are done
+  - Emits QUEST_COMPLETED and QUEST_TURNED_IN events
+  - Bugs fixed: questService.getQuestById returns {success, quest} not quest directly
+
+- Files changed:
+  - server/services/questCompletionService.js (new)
+  - tests/questCompletionService.test.js (new)
+  - package.json (added test:questCompletionService script and main test suite entry)
+  - PRD.md (marked complete)
+
+### Test results
+`tests/questCompletionService.test.js` — 35 tests, all passing
+
+### Next task: "Add quest reward distribution"
