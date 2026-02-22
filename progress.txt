@@ -6915,3 +6915,19 @@ Updated `questAcceptanceService.js`:
 `tests/npcDialogueService.test.js` — 44 tests, all passing
 
 ### Next task: Add NPC interaction commands (talk, trade, attack)
+
+## Iteration 184 - Add NPC interaction commands (talk, trade, attack)
+- What was implemented:
+  - Created `server/services/npcInteractionService.js`
+    - talkToNpc(characterId, npcInstanceId, locationId) — validates alive/location/friendly/dialogue, starts conversation
+    - tradeWithNpc(characterId, npcInstanceId, locationId) — validates merchant type
+    - attackNpc(characterId, npcInstanceId, locationId) — triggers npcBehaviorService.enterCombat
+    - getNpcsAvailableForInteraction(characterId, locationId) — returns alive NPCs with canTalk/canTrade/canAttack flags
+    - Orchestrates: npcSpawningService + npcDialogueService + npcBehaviorService
+    - Events: TALK_STARTED, TRADE_INITIATED, ATTACK_INITIATED, NPC_ATTACKED
+  - Created `tests/npcInteractionService.test.js` — 36 tests
+
+### Test results
+`tests/npcInteractionService.test.js` — 36 tests, all passing
+
+### Next task: Create NPC respawn timer
