@@ -6473,3 +6473,38 @@ ITEM_DEPOSITED, ITEM_WITHDRAWN, ITEM_MOVED
 - bankCapacity configurable via configure() for testing
 
 ### Next task: "Add guild chat channel"
+
+## Iteration 165: Add guild chat channel
+
+### What was built
+Extended `server/services/guildService.js` with guild chat system:
+- `sendGuildMessage(guildId, characterId, message)` — send player chat to guild (any member); validates length, profanity filter
+- `getGuildChatHistory(guildId, characterId, options)` — returns messages most-recent-first; options: limit, offset, messageType filter
+- `addSystemGuildMessage(guildId, message, messageType, characterId)` — add system events (join, leave, kick, promote, demote, system) to chat log
+
+### Guild object changes
+Added `chatLog: []` and `chatMessageCounter: 0` to guild on creation.
+Message entry: `{ id, characterId, characterName, message, messageType, timestamp }`
+
+### New GUILD_RESULTS codes
+MESSAGE_EMPTY, MESSAGE_TOO_LONG, PROFANITY_DETECTED, INVALID_MESSAGE_TYPE
+
+### New GUILD_EVENTS
+MESSAGE_SENT, SYSTEM_MESSAGE
+
+### New constants/config
+VALID_MESSAGE_TYPES: ['chat', 'system', 'join', 'leave', 'kick', 'promote', 'demote']
+DEFAULT_MAX_CHAT_MESSAGE_LENGTH: 500
+DEFAULT_MAX_CHAT_LOG_SIZE: 200 (oldest messages trimmed automatically)
+configure() accepts: maxChatMessageLength, maxChatLogSize
+
+### Test file
+`tests/guildChatService.test.js` — 40 tests, all passing
+
+### Key design notes
+- Profanity filter from /server/utils/profanityFilter.js; uses checkProfanity().clean (not hasProfanity)
+- All members can send chat (no special permission required)
+- System messages set characterId=null when no character associated
+- Chat history returned most-recent-first for convenience
+
+### Next task: "Create guild management interface (promote, demote, kick)"

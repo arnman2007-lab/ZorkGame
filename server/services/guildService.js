@@ -4,6 +4,8 @@
  * Guilds allow players to form persistent organisations
  */
 
+const profanityFilter = require('../utils/profanityFilter');
+
 /**
  * Guild states
  */
@@ -53,7 +55,11 @@ const GUILD_RESULTS = {
   NO_BANK_PERMISSION: 'no_bank_permission',
   INVALID_QUANTITY: 'invalid_quantity',
   INVALID_ITEM: 'invalid_item',
-  SAME_SLOT: 'same_slot'
+  SAME_SLOT: 'same_slot',
+  MESSAGE_EMPTY: 'message_empty',
+  MESSAGE_TOO_LONG: 'message_too_long',
+  PROFANITY_DETECTED: 'profanity_detected',
+  INVALID_MESSAGE_TYPE: 'invalid_message_type'
 };
 
 /**
@@ -77,7 +83,9 @@ const GUILD_EVENTS = {
   INVITATION_EXPIRED: 'invitation_expired',
   ITEM_DEPOSITED: 'item_deposited',
   ITEM_WITHDRAWN: 'item_withdrawn',
-  ITEM_MOVED: 'item_moved'
+  ITEM_MOVED: 'item_moved',
+  MESSAGE_SENT: 'message_sent',
+  SYSTEM_MESSAGE: 'system_message'
 };
 
 /**
@@ -85,6 +93,9 @@ const GUILD_EVENTS = {
  */
 const DEFAULT_MAX_MEMBERS = 100;
 const DEFAULT_BANK_CAPACITY = 50;
+const DEFAULT_MAX_CHAT_MESSAGE_LENGTH = 500;
+const DEFAULT_MAX_CHAT_LOG_SIZE = 200;
+const VALID_MESSAGE_TYPES = ['chat', 'system', 'join', 'leave', 'kick', 'promote', 'demote'];
 
 /**
  * Name constraints
@@ -208,7 +219,9 @@ let invitationIdCounter = 0;
 let config = {
   maxMembers: DEFAULT_MAX_MEMBERS,
   bankCapacity: DEFAULT_BANK_CAPACITY,
-  invitationExpiryMs: DEFAULT_INVITATION_EXPIRY_MS
+  invitationExpiryMs: DEFAULT_INVITATION_EXPIRY_MS,
+  maxChatMessageLength: DEFAULT_MAX_CHAT_MESSAGE_LENGTH,
+  maxChatLogSize: DEFAULT_MAX_CHAT_LOG_SIZE
 };
 
 /**
@@ -562,6 +575,8 @@ function createGuild(leaderId, options = {}) {
     maxMembers: config.maxMembers,
     bankCapacity: config.bankCapacity,
     bank: [],
+    chatLog: [],
+    chatMessageCounter: 0,
     requirements: reqValidation.requirements,
     level: 1,
     experience: 0,
@@ -1706,6 +1721,173 @@ function moveGuildBankItem(guildId, characterId, fromSlot, toSlot) {
   return { success: true, message: `Moved item from slot ${fromSlot} to slot ${toSlot}.` };
 }
 
+// ==========================================
+// Guild Chat Channel
+// ==========================================
+
+/**
+ * Add a system message to the guild chat log (internal use)
+ * @param {string} guildId
+ * @param {string} message
+ * @param {string} messageType - one of VALID_MESSAGE_TYPES except 'chat'
+ * @param {number|null} [characterId] - character associated with the event (if any)
+ * @returns {Object} { success, messageId }
+ */
+function addSystemGuildMessage(guildId, message, messageType = 'system', characterId = null) {
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  if (!VALID_MESSAGE_TYPES.includes(messageType)) {
+    return { success: false, error: `Invalid message type: ${messageType}`, errorCode: GUILD_RESULTS.INVALID_MESSAGE_TYPE };
+  }
+
+  guild.chatMessageCounter = (guild.chatMessageCounter || 0) + 1;
+  const msgId = `gchat_${guild.id}_${guild.chatMessageCounter}`;
+
+  const entry = {
+    id: msgId,
+    characterId: characterId || null,
+    characterName: null,
+    message: String(message),
+    messageType,
+    timestamp: Date.now()
+  };
+
+  // If character provided, try to resolve name
+  if (characterId) {
+    const member = guild.members.find(m => m.characterId === characterId);
+    if (member) entry.characterName = member.characterName;
+  }
+
+  guild.chatLog.push(entry);
+
+  // Trim log if over max size
+  if (guild.chatLog.length > config.maxChatLogSize) {
+    guild.chatLog.splice(0, guild.chatLog.length - config.maxChatLogSize);
+  }
+
+  emitEvent(GUILD_EVENTS.SYSTEM_MESSAGE, { guildId, messageId: msgId, messageType, message, characterId });
+
+  return { success: true, messageId: msgId };
+}
+
+/**
+ * Send a chat message to the guild channel
+ * @param {string} guildId
+ * @param {number} characterId
+ * @param {string} message
+ * @returns {Object} { success, messageId, message }
+ */
+function sendGuildMessage(guildId, characterId, message) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  const { member } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+
+  // Validate message
+  if (!message || typeof message !== 'string' || !message.trim()) {
+    return { success: false, error: 'Message cannot be empty', errorCode: GUILD_RESULTS.MESSAGE_EMPTY };
+  }
+
+  const trimmed = message.trim();
+
+  if (trimmed.length > config.maxChatMessageLength) {
+    return {
+      success: false,
+      error: `Message exceeds maximum length of ${config.maxChatMessageLength} characters`,
+      errorCode: GUILD_RESULTS.MESSAGE_TOO_LONG
+    };
+  }
+
+  // Profanity check
+  const profanityCheck = profanityFilter.checkProfanity(trimmed);
+  if (!profanityCheck.clean) {
+    return { success: false, error: 'Message contains inappropriate language', errorCode: GUILD_RESULTS.PROFANITY_DETECTED };
+  }
+
+  guild.chatMessageCounter = (guild.chatMessageCounter || 0) + 1;
+  const msgId = `gchat_${guild.id}_${guild.chatMessageCounter}`;
+
+  const entry = {
+    id: msgId,
+    characterId,
+    characterName: member.characterName,
+    message: trimmed,
+    messageType: 'chat',
+    timestamp: Date.now()
+  };
+
+  guild.chatLog.push(entry);
+
+  // Trim log if over max size
+  if (guild.chatLog.length > config.maxChatLogSize) {
+    guild.chatLog.splice(0, guild.chatLog.length - config.maxChatLogSize);
+  }
+
+  emitEvent(GUILD_EVENTS.MESSAGE_SENT, { guildId, characterId, messageId: msgId, message: trimmed });
+
+  return { success: true, messageId: msgId, message: trimmed };
+}
+
+/**
+ * Get guild chat history
+ * @param {string} guildId
+ * @param {number} characterId - must be guild member
+ * @param {Object} [options]
+ * @param {number} [options.limit=50] - max messages to return
+ * @param {number} [options.offset=0] - messages to skip from most recent
+ * @param {string} [options.messageType] - filter by type
+ * @returns {Object} { success, messages, total }
+ */
+function getGuildChatHistory(guildId, characterId, options = {}) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  const { member } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+
+  const limit = (Number.isInteger(options.limit) && options.limit > 0) ? options.limit : 50;
+  const offset = (Number.isInteger(options.offset) && options.offset >= 0) ? options.offset : 0;
+  const typeFilter = options.messageType || null;
+
+  if (typeFilter && !VALID_MESSAGE_TYPES.includes(typeFilter)) {
+    return { success: false, error: `Invalid message type: ${typeFilter}`, errorCode: GUILD_RESULTS.INVALID_MESSAGE_TYPE };
+  }
+
+  let messages = typeFilter
+    ? guild.chatLog.filter(m => m.messageType === typeFilter)
+    : [...guild.chatLog];
+
+  const total = messages.length;
+
+  // Return most recent first, with offset/limit
+  messages = messages.slice(-(offset + limit), messages.length - offset || undefined);
+  messages = messages.reverse();
+
+  return {
+    success: true,
+    messages: messages.map(m => ({ ...m })),
+    total
+  };
+}
+
 /**
  * Format a guild object for public API output
  * @param {Object} guild
@@ -1778,7 +1960,7 @@ function reset() {
   eventListeners.clear();
   guildIdCounter = 0;
   invitationIdCounter = 0;
-  config = { maxMembers: DEFAULT_MAX_MEMBERS, bankCapacity: DEFAULT_BANK_CAPACITY, invitationExpiryMs: DEFAULT_INVITATION_EXPIRY_MS };
+  config = { maxMembers: DEFAULT_MAX_MEMBERS, bankCapacity: DEFAULT_BANK_CAPACITY, invitationExpiryMs: DEFAULT_INVITATION_EXPIRY_MS, maxChatMessageLength: DEFAULT_MAX_CHAT_MESSAGE_LENGTH, maxChatLogSize: DEFAULT_MAX_CHAT_LOG_SIZE };
 }
 
 /**
@@ -1836,6 +2018,14 @@ module.exports = {
   // Events
   on,
   off,
+
+  // Guild Chat
+  VALID_MESSAGE_TYPES,
+  DEFAULT_MAX_CHAT_MESSAGE_LENGTH,
+  DEFAULT_MAX_CHAT_LOG_SIZE,
+  sendGuildMessage,
+  getGuildChatHistory,
+  addSystemGuildMessage,
 
   // Guild Bank
   getGuildBank,
