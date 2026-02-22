@@ -6326,3 +6326,48 @@
   - guild_chat_log.message_type: 'chat', 'system', 'join', 'leave', 'kick', 'promote', 'demote'
   - character_id in guild_chat_log is nullable (system messages have no character)
   - Next task: "Add guild creation endpoint (name, tag, requirements)"
+
+---
+
+## Iteration 161 - Add guild creation endpoint (name, tag, requirements)
+- What was implemented:
+  - server/services/guildService.js - In-memory guild service with:
+    - GUILD_STATES: ACTIVE, DISBANDED
+    - GUILD_RESULTS: 10 error codes (invalid_character, already_in_guild, name_taken, tag_taken, etc.)
+    - GUILD_EVENTS: GUILD_CREATED, GUILD_DISBANDED, MEMBER_JOINED, MEMBER_LEFT, MEMBER_KICKED, LEADER_CHANGED, RANK_CHANGED
+    - DEFAULT_RANKS: Guild Master (rankOrder=0), Officer (1), Member (2) with permissions objects
+    - createGuild(leaderId, options) - validates name, tag, requirements; enforces uniqueness; creates 3 default ranks
+    - disbandGuild(guildId, characterId) - leader-only; clears all maps and indexes
+    - validateGuildName(name) - 2-100 chars, letters/numbers/spaces/'-!?
+    - validateGuildTag(tag) - 2-10 chars, alphanumeric only, stored uppercase
+    - validateRequirements(req) - supports minLevel, minExperience, applicationRequired
+    - Lookup functions: getGuildById, getGuildByName, getGuildByTag, getCharacterGuild, isCharacterInGuild, getActiveGuilds, getGuildMembers
+    - Three indexes: activeGuilds (id->guild), characterGuildMap (charId->guildId), guildNameIndex (name->id), guildTagIndex (tag->id)
+  - server/routes/guild.js - HTTP routes:
+    - POST /api/guild - create guild (requires auth + characterId ownership)
+    - GET /api/guild?characterId=N - get current guild for character
+    - GET /api/guild/list - list all active guilds
+    - GET /api/guild/:guildId - get guild by ID
+    - DELETE /api/guild/:guildId - disband guild (leader only)
+  - server/index.js - registered /api/guild routes
+  - tests/guildService.test.js - 78 tests (all passing)
+
+- Files changed:
+  - server/services/guildService.js (new)
+  - server/routes/guild.js (new)
+  - server/index.js (added guild route)
+  - tests/guildService.test.js (new)
+  - package.json (added test:guildService and to main suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Guild service at server/services/guildService.js
+  - Import: const guildService = require('./services/guildService')
+  - createGuild requires both name AND tag (both validated)
+  - Tags are stored uppercase; names are case-insensitive for uniqueness
+  - DEFAULT_RANKS provides 3 ranks; Guild Master has canDisband=true permission
+  - requirements_json supports: minLevel (int >= 1), minExperience (int >= 0), applicationRequired (bool)
+  - _publicGuild(guild) strips internal log field for API responses
+  - guildService.on/off for event listeners
+  - Routes: POST /api/guild, GET /api/guild, GET /api/guild/list, GET /api/guild/:id, DELETE /api/guild/:id
+  - Next task: "Create guild invitation system"

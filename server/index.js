@@ -12,6 +12,7 @@ const currencyRoutes = require('./routes/currency');
 const auctionRoutes = require('./routes/auction');
 const recipeRoutes = require('./routes/recipes');
 const partyRoutes = require('./routes/party');
+const guildRoutes = require('./routes/guild');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -37,6 +38,7 @@ app.use('/api/currency', currencyRoutes);
 app.use('/api/auction', auctionRoutes);
 app.use('/api/recipes', recipeRoutes);
 app.use('/api/party', partyRoutes);
+app.use('/api/guild', guildRoutes);
 
 // Basic routes
 app.get('/', (req, res) => {
