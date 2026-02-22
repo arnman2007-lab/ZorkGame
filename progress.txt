@@ -6873,3 +6873,25 @@ Updated `questAcceptanceService.js`:
 `tests/npcSpawningService.test.js` — 43 tests, all passing
 
 ### Next task: Add NPC behavior state machine (idle, patrol, combat)
+
+## Iteration 182 - Add NPC behavior state machine (idle, patrol, combat)
+- What was implemented:
+  - Created `server/services/npcBehaviorService.js`
+    - NPC_STATES: idle, patrol, combat, fleeing, dead
+    - VALID_TRANSITIONS: enforced state machine rules
+    - getState(instanceId) — auto-creates idle state for new NPCs
+    - transitionState(instanceId, newState) — validates and applies transitions
+    - setIdle, markDead, respawn — convenience transition wrappers
+    - startPatrol(instanceId, route) — sets patrol route (min 2 locations) + transitions
+    - advancePatrol(instanceId) — cycles to next location (wraps around)
+    - getCurrentPatrolLocation(instanceId)
+    - enterCombat(instanceId, targetId) — requires non-null target, sets combatTargetId
+    - exitCombat(instanceId) — clears combatTargetId, returns to idle
+    - getAllStates(), getNpcsInState(state)
+    - Events: STATE_CHANGED, PATROL_STARTED, PATROL_STOPPED, COMBAT_ENTERED, COMBAT_EXITED, NPC_DIED, NPC_FLED
+  - Created `tests/npcBehaviorService.test.js` — 41 tests
+
+### Test results
+`tests/npcBehaviorService.test.js` — 41 tests, all passing
+
+### Next task: Create NPC dialogue system
