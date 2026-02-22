@@ -270,7 +270,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create quest abandonment option
 
 ### Quest Types
-- [ ] Add kill quest type (defeat X enemies)
+- [x] Add kill quest type (defeat X enemies)
 - [ ] Create collection quest type (gather X items)
 - [ ] Add delivery quest type (bring item to NPC)
 - [ ] Create exploration quest type (visit locations)

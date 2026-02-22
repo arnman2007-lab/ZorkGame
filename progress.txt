@@ -6699,3 +6699,24 @@ Updated `questAcceptanceService.js`:
 `tests/questAbandonmentService.test.js` — 33 tests, all passing
 
 ### Next task: "Add kill quest type (defeat X enemies)"
+
+## Iteration 174 - Add kill quest type (defeat X enemies)
+- What was implemented:
+  - Created server/services/killQuestService.js
+  - createKillQuest: creates single-target or wildcard (null) kill quests
+  - createMultiKillQuest: creates quests with multiple kill objectives (e.g., kill goblins AND orcs)
+  - processKillEvent: wraps questProgressService.processGameEvent for kill events, emits kill-specific events
+  - getKillQuestProgress: returns only kill-type quests from active quest progress
+  - validateKillEvent: convenience wrapper around questObjectiveValidator
+  - KILL_QUEST_EVENTS: KILL_RECORDED, KILL_OBJECTIVE_COMPLETED, KILL_QUEST_COMPLETED
+
+- Files changed:
+  - server/services/killQuestService.js (new)
+  - tests/killQuestService.test.js (new)
+  - package.json (added test:killQuestService script and main test suite entry)
+  - PRD.md (marked complete)
+
+### Test results
+`tests/killQuestService.test.js` — 36 tests, all passing
+
+### Next task: "Create collection quest type (gather X items)"
