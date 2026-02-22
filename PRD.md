@@ -261,7 +261,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 10: Quest System
 
 ### Quest Core
-- [ ] Create quest retrieval service
+- [x] Create quest retrieval service
 - [ ] Add quest acceptance endpoint
 - [ ] Create quest progress tracker
 - [ ] Add quest objective validator (kill X, collect Y, visit Z)

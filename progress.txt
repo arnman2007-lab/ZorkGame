@@ -6531,3 +6531,33 @@ Added HTTP routes to `server/routes/guild.js`:
 - Auto-disband on last member leaving emits GUILD_DISBANDED event
 
 ### Next task: Phase 10 - Quest System (quest retrieval service)
+
+## Iteration 167: Create quest retrieval service
+
+### What was built
+New file `server/services/questService.js` — in-memory quest registry:
+- `addQuest(questData)` — validates and registers quest; assigns sequential ID
+- `getQuestById(questId)` — fetch specific quest
+- `getQuestsByType(type)` — filter by quest type
+- `getQuestsByNpc(npcId)` — quests offered by specific NPC
+- `getAllQuests()` — all active quests sorted by sortOrder then createdAt
+- `getAvailableQuests(characterLevel, completedQuestIds, options)` — filter by level, prerequisites, completed status, type, npcId
+- `removeQuest(questId)` — remove from registry and indexes
+- `validateQuest(questData)` — validate without registering
+- `getQuestCount()` / `getActiveQuestCount()` — count functions
+
+### QUEST_TYPES
+kill, collect, deliver, explore, escort, chain
+
+### Data structures
+Quest: `{ id, title, description, type, objectives[], rewards{experience,currency,items}, requirements{minLevel,maxLevel,prerequisiteQuests}, giverNpcId, completionNpcId, repeatable, cooldownHours, isActive, sortOrder, createdAt }`
+Objective: `{ id, type, target, required, description }`
+
+### Indexes
+- questsByType Map for type lookups
+- questsByNpc Map for NPC-specific quest lookups
+
+### Test file
+`tests/questService.test.js` — 53 tests, all passing
+
+### Next task: "Add quest acceptance endpoint"
