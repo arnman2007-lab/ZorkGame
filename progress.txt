@@ -6720,3 +6720,24 @@ Updated `questAcceptanceService.js`:
 `tests/killQuestService.test.js` — 36 tests, all passing
 
 ### Next task: "Create collection quest type (gather X items)"
+
+## Iteration 175 - Create collection quest type (gather X items)
+- What was implemented:
+  - Created server/services/collectionQuestService.js
+  - createCollectionQuest: creates single-item or wildcard (null) collection quests
+  - createMultiCollectionQuest: multiple collect objectives in one quest
+  - processCollectEvent: wraps questProgressService.processGameEvent for collect events
+  - getCollectionQuestProgress: returns only collect-type quests from active quest progress
+  - validateCollectEvent: convenience wrapper around questObjectiveValidator
+  - COLLECTION_QUEST_EVENTS: ITEM_COLLECTED, COLLECTION_OBJECTIVE_COMPLETED, COLLECTION_QUEST_COMPLETED
+
+- Files changed:
+  - server/services/collectionQuestService.js (new)
+  - tests/collectionQuestService.test.js (new)
+  - package.json (updated)
+  - PRD.md (marked complete)
+
+### Test results
+`tests/collectionQuestService.test.js` — 30 tests, all passing
+
+### Next task: "Add delivery quest type (bring item to NPC)"
