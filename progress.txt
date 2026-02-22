@@ -6828,3 +6828,25 @@ Updated `questAcceptanceService.js`:
 `tests/chainQuestService.test.js` — 37 tests, all passing
 
 ### Next task: "Add repeatable daily/weekly quests"
+
+## Iteration 180 - Add repeatable daily/weekly quests
+- What was implemented:
+  - Created `server/services/repeatableQuestService.js`
+    - COOLDOWN_PERIODS: DAILY=24h, WEEKLY=168h
+    - REPEATABLE_QUEST_RESULTS error codes
+    - createDailyQuest, createWeeklyQuest, createRepeatableQuest (custom cooldown)
+    - recordCompletion(characterId, questId, timestamp) — tracks last completion per character
+    - checkCooldown(characterId, questId, now) — returns available, remainingMs, remainingHours
+    - acceptRepeatableQuest — checks cooldown then delegates to questAcceptanceService
+    - getAvailableRepeatableQuests — filters active repeatables, excludes on-cooldown/active
+    - getCharacterCooldowns — lists all cooldown statuses for a character
+  - Created `tests/repeatableQuestService.test.js` — 33 tests
+
+### Bug fixed
+- `questService.getAllQuests()` returns `{quests, total}` not a plain array
+- Fixed: `questService.getAllQuests().quests.filter(...)`
+
+### Test results
+`tests/repeatableQuestService.test.js` — 33 tests, all passing
+
+### Next task: Phase 11 NPC System

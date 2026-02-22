@@ -276,7 +276,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create exploration quest type (visit locations)
 - [x] Add escort quest type (protect NPC movement)
 - [x] Create chain quest system (sequential quests)
-- [ ] Add repeatable daily/weekly quests
+- [x] Add repeatable daily/weekly quests
 
 ---
 
