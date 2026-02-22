@@ -287,7 +287,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add NPC behavior state machine (idle, patrol, combat)
 - [x] Create NPC dialogue system
 - [x] Add NPC interaction commands (talk, trade, attack)
-- [ ] Create NPC respawn timer
+- [x] Create NPC respawn timer
 - [ ] Add NPC loot table generator
 - [ ] Create NPC difficulty scaling
 

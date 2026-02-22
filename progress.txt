@@ -6931,3 +6931,20 @@ Updated `questAcceptanceService.js`:
 `tests/npcInteractionService.test.js` — 36 tests, all passing
 
 ### Next task: Create NPC respawn timer
+
+## Iteration 185 - Create NPC respawn timer
+- What was implemented:
+  - Created `server/services/npcRespawnService.js`
+    - DEFAULT_RESPAWN_DELAY_MS = 5 minutes
+    - scheduleRespawn(instanceId, options) — validates dead NPC, creates timed entry
+    - cancelRespawn(instanceId) — removes from schedule
+    - processDueRespawns(now) — processes all entries past respawnAt, resets behavior to idle
+    - getRespawnEntry(instanceId), getAllScheduledRespawns(now)
+    - isScheduledForRespawn(instanceId), getRespawnTimeRemaining(instanceId, now)
+    - Events: RESPAWN_SCHEDULED, RESPAWN_CANCELLED, NPC_RESPAWNED
+  - Created `tests/npcRespawnService.test.js` — 31 tests
+
+### Test results
+`tests/npcRespawnService.test.js` — 31 tests, all passing
+
+### Next task: Add NPC loot table generator
