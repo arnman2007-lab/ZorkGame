@@ -6762,3 +6762,25 @@ Updated `questAcceptanceService.js`:
 `tests/deliveryQuestService.test.js` — 26 tests, all passing
 
 ### Next task: "Create exploration quest type (visit locations)"
+
+## Iteration 177 - Create exploration quest type (visit locations)
+- What was implemented:
+  - Created server/services/explorationQuestService.js
+  - createExplorationQuest: single-location exploration quests
+  - createMultiLocationQuest: visit multiple locations (each a separate objective)
+  - processExploreEvent: processes explore events, uses case-insensitive matching via questProgressService
+  - getExplorationQuestProgress: returns only explore-type quests
+  - validateExploreEvent: wrapper around questObjectiveValidator (case-insensitive)
+  - EXPLORATION_QUEST_EVENTS: LOCATION_VISITED, EXPLORATION_OBJECTIVE_COMPLETED, EXPLORATION_QUEST_COMPLETED
+  - Multi-location quests complete only after ALL locations are visited
+
+- Files changed:
+  - server/services/explorationQuestService.js (new)
+  - tests/explorationQuestService.test.js (new)
+  - package.json (updated)
+  - PRD.md (marked complete)
+
+### Test results
+`tests/explorationQuestService.test.js` — 28 tests, all passing
+
+### Next task: "Add escort quest type (protect NPC movement)"
