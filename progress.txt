@@ -7020,3 +7020,22 @@ Updated `questAcceptanceService.js`:
 `tests/dialogueChoiceService.test.js` — 44 tests, all passing
 
 ### Next task: Create quest trigger integration in dialogue
+
+## Iteration 190 - Create quest trigger integration in dialogue
+- What was implemented:
+  - Created `server/services/dialogueQuestTriggerService.js`
+    - TRIGGER_TYPES: accept_quest, complete_quest, abandon_quest
+    - registerNodeTrigger(dialogueId, nodeId, triggerType, questId) — fires when player reaches a node
+    - registerChoiceTrigger(dialogueId, nodeId, choiceId, triggerType, questId) — fires on specific choice
+    - fireNodeTriggers(characterId, dialogueId, nodeId) — executes all triggers for node
+    - fireChoiceTriggers(characterId, dialogueId, nodeId, choiceId) — executes triggers for choice
+    - accept_quest directly calls questAcceptanceService.acceptQuest
+    - complete_quest/abandon_quest return pending=true (consuming layer handles)
+    - removeTrigger(triggerId), getNodeTriggers, getChoiceTriggers, getAllTriggers
+    - Events: TRIGGER_REGISTERED, TRIGGER_FIRED, QUEST_ACCEPTED_VIA_DIALOGUE, QUEST_COMPLETED_VIA_DIALOGUE
+  - Created `tests/dialogueQuestTriggerService.test.js` — 32 tests
+
+### Test results
+`tests/dialogueQuestTriggerService.test.js` — 32 tests, all passing
+
+### Next task: Add conditional dialogue (based on player progress)
