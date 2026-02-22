@@ -6656,3 +6656,25 @@ Updated `questAcceptanceService.js`:
 `tests/questCompletionService.test.js` — 35 tests, all passing
 
 ### Next task: "Add quest reward distribution"
+
+## Iteration 172 - Add quest reward distribution
+- What was implemented:
+  - Created server/services/questRewardService.js
+  - distributeQuestRewards: validates completion, distributes exp/currency/items, emits per-type events
+  - previewQuestRewards: returns reward preview without distributing (returns copies, not references)
+  - distributeMultipleQuestRewards: batch distribution for multiple quests
+  - calculateTotalRewards: sums experience/currency/items across multiple quest previews
+  - REWARD_EVENTS: REWARDS_DISTRIBUTED, EXPERIENCE_GRANTED, CURRENCY_GRANTED, ITEMS_GRANTED
+  - bonusMultiplier option for experience scaling; requireCompleted=false skips completion check
+  - Conditional event emission: only fires per-type events when that reward type is non-empty
+
+- Files changed:
+  - server/services/questRewardService.js (new)
+  - tests/questRewardService.test.js (new)
+  - package.json (added test:questRewardService script and main test suite entry)
+  - PRD.md (marked complete)
+
+### Test results
+`tests/questRewardService.test.js` — 36 tests, all passing
+
+### Next task: "Create quest abandonment option"
