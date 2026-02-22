@@ -1078,6 +1078,333 @@ function getPendingInvitationCount() {
 }
 
 /**
+ * Kick a member from the party
+ * @param {string} partyId - Party ID
+ * @param {number} leaderId - Character ID of the leader requesting kick
+ * @param {number} targetId - Character ID of the member to kick
+ * @returns {Object} Kick result
+ */
+function kickMember(partyId, leaderId, targetId) {
+  if (!validateCharacterId(leaderId)) {
+    return {
+      success: false,
+      error: 'Invalid leader character ID',
+      errorCode: PARTY_RESULTS.INVALID_CHARACTER
+    };
+  }
+
+  if (!validateCharacterId(targetId)) {
+    return {
+      success: false,
+      error: 'Invalid target character ID',
+      errorCode: PARTY_RESULTS.INVALID_CHARACTER
+    };
+  }
+
+  const party = activeParties.get(partyId);
+  if (!party) {
+    return {
+      success: false,
+      error: 'Party not found',
+      errorCode: PARTY_RESULTS.PARTY_NOT_FOUND
+    };
+  }
+
+  // Only leader can kick
+  if (party.leader.characterId !== leaderId) {
+    return {
+      success: false,
+      error: 'Only the party leader can kick members',
+      errorCode: PARTY_RESULTS.NOT_PARTY_LEADER
+    };
+  }
+
+  // Cannot kick self
+  if (leaderId === targetId) {
+    return {
+      success: false,
+      error: 'You cannot kick yourself. Use "party disband" or "party leave" instead.',
+      errorCode: PARTY_RESULTS.CANNOT_INVITE_SELF
+    };
+  }
+
+  // Find target member
+  const memberIndex = party.members.findIndex(m => m.characterId === targetId);
+  if (memberIndex === -1) {
+    return {
+      success: false,
+      error: 'That character is not in the party',
+      errorCode: PARTY_RESULTS.NOT_IN_PARTY
+    };
+  }
+
+  const kickedMember = party.members[memberIndex];
+
+  // Remove from members array
+  party.members.splice(memberIndex, 1);
+
+  // Remove from characterPartyMap
+  characterPartyMap.delete(targetId);
+
+  // Log the kick
+  party.log.push({
+    action: 'member_kicked',
+    message: `${party.leader.characterName} kicked ${kickedMember.characterName} from the party.`,
+    timestamp: Date.now()
+  });
+
+  // Emit event
+  emitEvent(PARTY_EVENTS.MEMBER_KICKED, {
+    partyId,
+    partyName: party.name,
+    leaderId,
+    leaderName: party.leader.characterName,
+    kickedId: targetId,
+    kickedName: kickedMember.characterName
+  });
+
+  return {
+    success: true,
+    partyId,
+    partyName: party.name,
+    kickedId: targetId,
+    kickedName: kickedMember.characterName,
+    message: `${kickedMember.characterName} has been kicked from the party.`
+  };
+}
+
+/**
+ * Transfer party leadership to another member
+ * @param {string} partyId - Party ID
+ * @param {number} leaderId - Character ID of the current leader
+ * @param {number} newLeaderId - Character ID of the new leader
+ * @returns {Object} Transfer result
+ */
+function transferLeadership(partyId, leaderId, newLeaderId) {
+  if (!validateCharacterId(leaderId)) {
+    return {
+      success: false,
+      error: 'Invalid leader character ID',
+      errorCode: PARTY_RESULTS.INVALID_CHARACTER
+    };
+  }
+
+  if (!validateCharacterId(newLeaderId)) {
+    return {
+      success: false,
+      error: 'Invalid new leader character ID',
+      errorCode: PARTY_RESULTS.INVALID_CHARACTER
+    };
+  }
+
+  if (leaderId === newLeaderId) {
+    return {
+      success: false,
+      error: 'You are already the party leader',
+      errorCode: PARTY_RESULTS.ALREADY_IN_PARTY
+    };
+  }
+
+  const party = activeParties.get(partyId);
+  if (!party) {
+    return {
+      success: false,
+      error: 'Party not found',
+      errorCode: PARTY_RESULTS.PARTY_NOT_FOUND
+    };
+  }
+
+  // Only current leader can transfer
+  if (party.leader.characterId !== leaderId) {
+    return {
+      success: false,
+      error: 'Only the party leader can transfer leadership',
+      errorCode: PARTY_RESULTS.NOT_PARTY_LEADER
+    };
+  }
+
+  // Find new leader in party members
+  const newLeaderMember = party.members.find(m => m.characterId === newLeaderId);
+  if (!newLeaderMember) {
+    return {
+      success: false,
+      error: 'That character is not in the party',
+      errorCode: PARTY_RESULTS.NOT_IN_PARTY
+    };
+  }
+
+  const oldLeaderName = party.leader.characterName;
+
+  // Update isLeader flags on members
+  for (const member of party.members) {
+    member.isLeader = (member.characterId === newLeaderId);
+  }
+
+  // Update leader record
+  party.leader = {
+    characterId: newLeaderId,
+    characterName: newLeaderMember.characterName
+  };
+
+  // Log the leadership change
+  party.log.push({
+    action: 'leader_changed',
+    message: `${oldLeaderName} transferred leadership to ${newLeaderMember.characterName}.`,
+    timestamp: Date.now()
+  });
+
+  // Emit event
+  emitEvent(PARTY_EVENTS.LEADER_CHANGED, {
+    partyId,
+    partyName: party.name,
+    oldLeaderId: leaderId,
+    oldLeaderName,
+    newLeaderId,
+    newLeaderName: newLeaderMember.characterName
+  });
+
+  return {
+    success: true,
+    partyId,
+    partyName: party.name,
+    oldLeaderId: leaderId,
+    oldLeaderName,
+    newLeaderId,
+    newLeaderName: newLeaderMember.characterName,
+    message: `Leadership has been transferred to ${newLeaderMember.characterName}.`
+  };
+}
+
+/**
+ * Leave the party voluntarily
+ * If leader leaves and other members exist, leadership auto-transfers to the next member.
+ * If leader is the only member, the party is disbanded.
+ * @param {number} characterId - Character ID leaving the party
+ * @returns {Object} Leave result
+ */
+function leaveParty(characterId) {
+  if (!validateCharacterId(characterId)) {
+    return {
+      success: false,
+      error: 'Invalid character ID',
+      errorCode: PARTY_RESULTS.INVALID_CHARACTER
+    };
+  }
+
+  const partyId = characterPartyMap.get(characterId);
+  if (!partyId) {
+    return {
+      success: false,
+      error: 'You are not in a party',
+      errorCode: PARTY_RESULTS.NOT_IN_PARTY
+    };
+  }
+
+  const party = activeParties.get(partyId);
+  if (!party) {
+    characterPartyMap.delete(characterId);
+    return {
+      success: false,
+      error: 'Party not found',
+      errorCode: PARTY_RESULTS.PARTY_NOT_FOUND
+    };
+  }
+
+  const leavingMember = party.members.find(m => m.characterId === characterId);
+  if (!leavingMember) {
+    characterPartyMap.delete(characterId);
+    return {
+      success: false,
+      error: 'You are not in this party',
+      errorCode: PARTY_RESULTS.NOT_IN_PARTY
+    };
+  }
+
+  const isLeader = party.leader.characterId === characterId;
+  const remainingMembers = party.members.filter(m => m.characterId !== characterId);
+
+  // Remove the leaving member
+  party.members = remainingMembers;
+  characterPartyMap.delete(characterId);
+
+  // If leader leaves and no one remains, disband
+  if (isLeader && remainingMembers.length === 0) {
+    party.state = PARTY_STATES.DISBANDED;
+    party.disbandedAt = Date.now();
+    activeParties.delete(partyId);
+
+    emitEvent(PARTY_EVENTS.PARTY_DISBANDED, {
+      partyId,
+      party,
+      disbandedBy: characterId
+    });
+
+    return {
+      success: true,
+      partyId,
+      partyName: party.name,
+      wasLeader: true,
+      disbanded: true,
+      newLeader: null,
+      message: `You left the party. The party "${party.name}" has been disbanded.`
+    };
+  }
+
+  // Log the departure
+  party.log.push({
+    action: 'member_left',
+    message: `${leavingMember.characterName} left the party.`,
+    timestamp: Date.now()
+  });
+
+  emitEvent(PARTY_EVENTS.MEMBER_LEFT, {
+    partyId,
+    partyName: party.name,
+    characterId,
+    characterName: leavingMember.characterName
+  });
+
+  // If leader left but others remain, auto-transfer to first remaining member
+  let newLeaderName = null;
+  if (isLeader && remainingMembers.length > 0) {
+    const newLeader = remainingMembers[0];
+    newLeader.isLeader = true;
+    party.leader = {
+      characterId: newLeader.characterId,
+      characterName: newLeader.characterName
+    };
+    newLeaderName = newLeader.characterName;
+
+    party.log.push({
+      action: 'leader_changed',
+      message: `${newLeader.characterName} is now the party leader.`,
+      timestamp: Date.now()
+    });
+
+    emitEvent(PARTY_EVENTS.LEADER_CHANGED, {
+      partyId,
+      partyName: party.name,
+      oldLeaderId: characterId,
+      oldLeaderName: leavingMember.characterName,
+      newLeaderId: newLeader.characterId,
+      newLeaderName: newLeader.characterName
+    });
+  }
+
+  return {
+    success: true,
+    partyId,
+    partyName: party.name,
+    wasLeader: isLeader,
+    disbanded: false,
+    newLeader: newLeaderName,
+    message: isLeader
+      ? `You left the party. ${newLeaderName} is now the party leader.`
+      : `You left "${party.name}".`
+  };
+}
+
+/**
  * Get party members
  * @param {string} partyId - Party ID
  * @returns {Object} Result with members array or error
@@ -1220,6 +1547,9 @@ module.exports = {
   // Core functions
   createParty,
   disbandParty,
+  kickMember,
+  transferLeadership,
+  leaveParty,
   validatePartyName,
 
   // Party lookup

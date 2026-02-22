@@ -245,7 +245,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add party chat channel
 - [x] Create party experience sharing
 - [x] Add party loot distribution options
-- [ ] Create party leader controls (kick, disband)
+- [x] Create party leader controls (kick, disband)
 
 ### Guild System
 - [ ] Create guild table schema

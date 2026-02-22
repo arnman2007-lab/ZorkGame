@@ -6211,3 +6211,84 @@
   - formatDistributionMessage must check results.length > 0 or returns '' for empty arrays
   - Next task: "Add party loot distribution options"
 ---
+
+## Iteration 158 - Add party loot distribution options
+- What was implemented:
+  - server/services/partyLootService.js - Party loot distribution service with:
+    - LOOT_MODES: FREE_FOR_ALL, ROUND_ROBIN, NEED_BEFORE_GREED, LEADER_DISTRIBUTES, RANDOM
+    - ROLL_TYPES: NEED, GREED, PASS (for Need Before Greed mode)
+    - setLootMode(partyId, characterId, mode) - leader only can change mode
+    - getLootMode(partyId) - returns current mode or default (FREE_FOR_ALL)
+    - distributeLoot(partyId, drops, options) - dispatches to appropriate mode handler
+    - distributeFreeForAll / distributeRoundRobin / distributeRandom - immediate resolution
+    - initiateNeedBeforeGreed - creates pending rolls, returns pendingRolls array
+    - submitRoll(rollId, characterId, rollType, options) - submit need/greed/pass roll
+    - resolveRoll - need beats greed, highest value wins within same type
+    - initiateLeaderDistribution - creates pending assignments for leader to resolve
+    - assignLoot(assignmentId, leaderId, targetCharacterId) - leader assigns item
+    - getPartyPendingRolls / getPartyPendingAssignments - query pending state
+    - cleanupExpired - remove expired rolls and assignments
+    - formatModeName / formatLootResult / formatLootModeStatus - display helpers
+  - tests/partyLootService.test.js - 51 tests (all passing)
+
+- Files changed:
+  - server/services/partyLootService.js (new)
+  - tests/partyLootService.test.js (new)
+  - package.json (added test:partyLootService script and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Party loot service at server/services/partyLootService.js
+  - Import: const partyLootService = require('./services/partyLootService')
+  - Key constants: LOOT_MODES, ROLL_TYPES, LOOT_RESULTS
+  - distributeLoot() requires drops array of { itemId, itemName, quantity }
+  - FREE_FOR_ALL and ROUND_ROBIN and RANDOM: requiresAction = false (immediate)
+  - NEED_BEFORE_GREED and LEADER_DISTRIBUTES: requiresAction = true (async)
+  - submitRoll options.randomFn overrides Math.random for deterministic tests
+  - distributeRandom options: pass randomFn as 5th arg to distributeRandom directly
+  - roundRobinIndex persists across distributeLoot calls within same party
+  - Need Before Greed: need pool wins over greed pool; highest value wins within pool
+  - Pass rolls always get value 0 and never win
+  - Roll/Assignment IDs use pattern: roll_${Date.now()}_${counter} / assign_...
+  - Next task: "Create party leader controls (kick, disband)"
+---
+
+---
+
+## Iteration 159 - Create party leader controls (kick, disband)
+- What was implemented:
+  - server/services/partyService.js - Added three new functions:
+    - kickMember(partyId, leaderId, targetId) - leader kicks a specific member by characterId
+    - transferLeadership(partyId, leaderId, newLeaderId) - leader transfers leadership to another member
+    - leaveParty(characterId) - voluntary party leave; auto-transfers leadership or disbands if last member
+  - server/commands/partyLeaderCommand.js - New command module with:
+    - isPartyLeaderCommand(input) -> boolean
+    - parsePartyLeaderCommand(input) -> { isLeaderCommand, subcommand, targetName, missingTarget? }
+    - executeKick(characterId, targetName, options) -> kick result (case-insensitive name matching)
+    - executeDisband(characterId, options) -> disband result
+    - executePromote(characterId, targetName, options) -> transfer leadership result
+    - executeLeave(characterId) -> leave result with wasLeader, disbanded, newLeader fields
+    - executePartyLeaderCommand(characterId, input, options) -> unified router
+    - formatLeaderResult(result) -> formatted string
+  - tests/partyLeaderCommand.test.js - 78 tests (all passing)
+
+- Files changed:
+  - server/services/partyService.js (added kickMember, transferLeadership, leaveParty + exports)
+  - server/commands/partyLeaderCommand.js (new)
+  - tests/partyLeaderCommand.test.js (new)
+  - package.json (added test:partyLeaderCommand and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Party leader command at server/commands/partyLeaderCommand.js
+  - Import: const partyLeaderCommand = require('./commands/partyLeaderCommand')
+  - Supported commands: "party kick <name>", "party disband", "party promote <name>", "party leave"
+  - Also works with "group" and "team" prefixes
+  - Kick/promote aliases: remove/boot=kick, transfer/leader/makeleader=promote
+  - Disband aliases: dissolve, breakup; Leave aliases: quit, exit
+  - executeLeave() auto-transfers leadership when leader leaves with members remaining
+  - executeLeave() disbands party when leader is the only member
+  - leaveParty result fields: wasLeader (bool), disbanded (bool), newLeader (string|null)
+  - partyService errorCodes use lowercase snake_case (e.g., 'not_in_party'), not SCREAMING_CASE
+  - Name matching in kick/promote is case-insensitive
+  - Next task: "Create guild table schema"
