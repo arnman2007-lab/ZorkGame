@@ -1494,6 +1494,150 @@ function getMemberRank(guildId, characterId) {
 }
 
 // ==========================================
+// Guild Management (kick, leave)
+// ==========================================
+
+/**
+ * Kick a member from the guild
+ * @param {string} guildId
+ * @param {number} characterId - actor performing the kick
+ * @param {number} targetId - character to kick
+ * @returns {Object} { success, kickedName, message }
+ */
+function kickGuildMember(guildId, characterId, targetId) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  if (!validateCharacterId(targetId)) {
+    return { success: false, error: 'Invalid target character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+  if (characterId === targetId) {
+    return { success: false, error: 'You cannot kick yourself', errorCode: GUILD_RESULTS.CANNOT_TARGET_SELF };
+  }
+
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  const { member: actor, rank: actorRank } = _getMemberAndRank(guild, characterId);
+  if (!actor) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+  if (!actorRank || !actorRank.permissions.canKick) {
+    return { success: false, error: 'You do not have permission to kick members', errorCode: GUILD_RESULTS.NO_KICK_PERMISSION };
+  }
+
+  const { member: target, rank: targetRank } = _getMemberAndRank(guild, targetId);
+  if (!target) {
+    return { success: false, error: 'Target is not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+
+  // Cannot kick Guild Master
+  if (targetRank && targetRank.rankOrder === 0) {
+    return { success: false, error: 'The Guild Master cannot be kicked', errorCode: GUILD_RESULTS.CANNOT_MODIFY_GUILD_MASTER };
+  }
+
+  // Cannot kick someone of equal or higher authority
+  if (targetRank && actorRank && targetRank.rankOrder <= actorRank.rankOrder) {
+    return { success: false, error: 'You cannot kick a member with equal or higher authority', errorCode: GUILD_RESULTS.INSUFFICIENT_RANK };
+  }
+
+  const kickedName = target.characterName;
+
+  guild.members = guild.members.filter(m => m.characterId !== targetId);
+  characterGuildMap.delete(targetId);
+
+  guild.log.push({
+    action: 'member_kicked',
+    message: `${kickedName} was kicked from the guild by ${actor.characterName}.`,
+    timestamp: Date.now()
+  });
+
+  // Post system message to chat
+  addSystemGuildMessage(guildId, `${kickedName} was kicked from the guild.`, 'kick', targetId);
+
+  emitEvent(GUILD_EVENTS.MEMBER_KICKED, { guildId, kickedId: targetId, kickedName, kickedBy: characterId });
+
+  return {
+    success: true,
+    kickedId: targetId,
+    kickedName,
+    message: `${kickedName} has been kicked from the guild.`
+  };
+}
+
+/**
+ * Leave a guild voluntarily
+ * @param {string} guildId
+ * @param {number} characterId
+ * @returns {Object} { success, disbanded, message }
+ */
+function leaveGuild(guildId, characterId) {
+  if (!validateCharacterId(characterId)) {
+    return { success: false, error: 'Invalid character ID', errorCode: GUILD_RESULTS.INVALID_CHARACTER };
+  }
+
+  const guild = activeGuilds.get(guildId);
+  if (!guild) {
+    return { success: false, error: 'Guild not found', errorCode: GUILD_RESULTS.GUILD_NOT_FOUND };
+  }
+
+  const { member, rank } = _getMemberAndRank(guild, characterId);
+  if (!member) {
+    return { success: false, error: 'You are not a member of this guild', errorCode: GUILD_RESULTS.NOT_IN_GUILD };
+  }
+
+  // Guild Master cannot leave unless they are the only member
+  if (rank && rank.rankOrder === 0 && guild.members.length > 1) {
+    return {
+      success: false,
+      error: 'The Guild Master cannot leave while other members are present. Transfer leadership or disband the guild first.',
+      errorCode: GUILD_RESULTS.NOT_GUILD_LEADER
+    };
+  }
+
+  const leaverName = member.characterName;
+  const wasGuildMaster = rank && rank.rankOrder === 0;
+
+  guild.members = guild.members.filter(m => m.characterId !== characterId);
+  characterGuildMap.delete(characterId);
+
+  // If no members remain, disband
+  if (guild.members.length === 0) {
+    guild.state = GUILD_STATES.DISBANDED;
+    activeGuilds.delete(guildId);
+    guildNameIndex.delete(guild.name.toLowerCase());
+    guildTagIndex.delete(guild.tag.toUpperCase());
+
+    emitEvent(GUILD_EVENTS.GUILD_DISBANDED, { guildId, guildName: guild.name, reason: 'last_member_left' });
+
+    return {
+      success: true,
+      disbanded: true,
+      message: `You left the guild. The guild has been disbanded as it had no remaining members.`
+    };
+  }
+
+  guild.log.push({
+    action: 'member_left',
+    message: `${leaverName} left the guild.`,
+    timestamp: Date.now()
+  });
+
+  addSystemGuildMessage(guildId, `${leaverName} has left the guild.`, 'leave', characterId);
+
+  emitEvent(GUILD_EVENTS.MEMBER_LEFT, { guildId, characterId, characterName: leaverName });
+
+  return {
+    success: true,
+    disbanded: false,
+    wasGuildMaster,
+    message: `You have left the guild.`
+  };
+}
+
+// ==========================================
 // Guild Bank
 // ==========================================
 
@@ -2018,6 +2162,10 @@ module.exports = {
   // Events
   on,
   off,
+
+  // Guild Management
+  kickGuildMember,
+  leaveGuild,
 
   // Guild Chat
   VALID_MESSAGE_TYPES,

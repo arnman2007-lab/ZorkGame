@@ -192,4 +192,120 @@ router.delete('/:guildId', authenticate, async (req, res, next) => {
   }
 });
 
+/**
+ * POST /api/guild/:guildId/kick
+ * Kick a member from the guild (requires canKick permission)
+ *
+ * Body: { characterId, targetId }
+ */
+router.post('/:guildId/kick', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const { guildId } = req.params;
+    const { characterId, targetId } = req.body;
+
+    if (!characterId || typeof characterId !== 'number' || !Number.isInteger(characterId) || characterId <= 0) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR, details: { field: 'characterId' } }, 400);
+    }
+
+    const character = await db.queryOne('SELECT id, user_id FROM characters WHERE id = ?', [characterId]);
+    if (!character) return res.notFound('Character not found');
+    if (character.user_id !== userId) return res.forbidden('Character does not belong to you');
+
+    const result = guildService.kickGuildMember(guildId, characterId, targetId);
+
+    if (!result.success) {
+      if (result.errorCode === guildService.GUILD_RESULTS.GUILD_NOT_FOUND) return res.notFound(result.error);
+      if (result.errorCode === guildService.GUILD_RESULTS.NO_KICK_PERMISSION ||
+          result.errorCode === guildService.GUILD_RESULTS.INSUFFICIENT_RANK ||
+          result.errorCode === guildService.GUILD_RESULTS.CANNOT_MODIFY_GUILD_MASTER) return res.forbidden(result.error);
+      return res.error(result.error, { code: result.errorCode }, 400);
+    }
+
+    return res.success({ kickedId: result.kickedId, kickedName: result.kickedName }, { message: result.message });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * PUT /api/guild/:guildId/member/:memberId/rank
+ * Change a member's rank (promote or demote)
+ *
+ * Body: { characterId, newRankName }
+ */
+router.put('/:guildId/member/:memberId/rank', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const { guildId, memberId } = req.params;
+    const targetId = parseInt(memberId, 10);
+    const { characterId, newRankName } = req.body;
+
+    if (!characterId || typeof characterId !== 'number' || !Number.isInteger(characterId) || characterId <= 0) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR, details: { field: 'characterId' } }, 400);
+    }
+    if (isNaN(targetId) || targetId <= 0) {
+      return res.error('Invalid target member ID', { code: ErrorCodes.VALIDATION_ERROR, details: { field: 'memberId' } }, 400);
+    }
+
+    const character = await db.queryOne('SELECT id, user_id FROM characters WHERE id = ?', [characterId]);
+    if (!character) return res.notFound('Character not found');
+    if (character.user_id !== userId) return res.forbidden('Character does not belong to you');
+
+    const result = guildService.setMemberRank(guildId, characterId, targetId, newRankName);
+
+    if (!result.success) {
+      if (result.errorCode === guildService.GUILD_RESULTS.GUILD_NOT_FOUND) return res.notFound(result.error);
+      if (result.errorCode === guildService.GUILD_RESULTS.INSUFFICIENT_RANK ||
+          result.errorCode === guildService.GUILD_RESULTS.CANNOT_MODIFY_GUILD_MASTER) return res.forbidden(result.error);
+      if (result.errorCode === guildService.GUILD_RESULTS.RANK_NOT_FOUND) return res.notFound(result.error);
+      return res.error(result.error, { code: result.errorCode }, 400);
+    }
+
+    return res.success({
+      targetId,
+      newRankName: result.newRankName,
+      previousRankName: result.previousRankName,
+      isPromotion: result.isPromotion,
+      isDemotion: result.isDemotion
+    }, { message: result.message });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * DELETE /api/guild/:guildId/leave
+ * Leave a guild voluntarily
+ *
+ * Body: { characterId }
+ */
+router.delete('/:guildId/leave', authenticate, async (req, res, next) => {
+  try {
+    const userId = req.user.id;
+    const { guildId } = req.params;
+    const { characterId } = req.body;
+
+    if (!characterId || typeof characterId !== 'number' || !Number.isInteger(characterId) || characterId <= 0) {
+      return res.error('Invalid character ID', { code: ErrorCodes.VALIDATION_ERROR, details: { field: 'characterId' } }, 400);
+    }
+
+    const character = await db.queryOne('SELECT id, user_id FROM characters WHERE id = ?', [characterId]);
+    if (!character) return res.notFound('Character not found');
+    if (character.user_id !== userId) return res.forbidden('Character does not belong to you');
+
+    const result = guildService.leaveGuild(guildId, characterId);
+
+    if (!result.success) {
+      if (result.errorCode === guildService.GUILD_RESULTS.GUILD_NOT_FOUND) return res.notFound(result.error);
+      if (result.errorCode === guildService.GUILD_RESULTS.NOT_GUILD_LEADER) return res.error(result.error, { code: result.errorCode }, 400);
+      return res.error(result.error, { code: result.errorCode }, 400);
+    }
+
+    return res.success({ disbanded: result.disbanded }, { message: result.message });
+  } catch (err) {
+    next(err);
+  }
+});
+
 module.exports = router;

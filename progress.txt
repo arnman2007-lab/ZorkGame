@@ -6508,3 +6508,26 @@ configure() accepts: maxChatMessageLength, maxChatLogSize
 - Chat history returned most-recent-first for convenience
 
 ### Next task: "Create guild management interface (promote, demote, kick)"
+
+## Iteration 166: Create guild management interface (promote, demote, kick)
+
+### What was built
+Extended `server/services/guildService.js` with management functions:
+- `kickGuildMember(guildId, characterId, targetId)` — kick member; requires canKick; enforces rank hierarchy; posts 'kick' system chat message
+- `leaveGuild(guildId, characterId)` — voluntary leave; GM cannot leave with remaining members; auto-disbands if last member; posts 'leave' system chat message
+
+Added HTTP routes to `server/routes/guild.js`:
+- `POST /api/guild/:guildId/kick` — body: { characterId, targetId }
+- `PUT /api/guild/:guildId/member/:memberId/rank` — body: { characterId, newRankName } (uses existing setMemberRank)
+- `DELETE /api/guild/:guildId/leave` — body: { characterId }
+
+### Test file
+`tests/guildManagementService.test.js` — 29 tests, all passing
+
+### Key design notes
+- kickGuildMember: checks canKick permission, then hierarchy (cannot kick equal/higher rank)
+- leaveGuild uses GUILD_RESULTS.NOT_GUILD_LEADER as error code when GM tries to leave with members
+- Chat system messages auto-posted on kick ('kick' type) and leave ('leave' type)
+- Auto-disband on last member leaving emits GUILD_DISBANDED event
+
+### Next task: Phase 10 - Quest System (quest retrieval service)
