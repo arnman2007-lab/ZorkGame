@@ -6561,3 +6561,31 @@ Objective: `{ id, type, target, required, description }`
 `tests/questService.test.js` — 53 tests, all passing
 
 ### Next task: "Add quest acceptance endpoint"
+
+## Iteration 168: Add quest acceptance endpoint
+
+### What was built
+New file `server/services/questAcceptanceService.js` — tracks active quests per character:
+- `acceptQuest(characterId, questId, options)` — validates level/prerequisites/max; creates active quest with objective progress tracking
+- `getCharacterActiveQuests(characterId)` — list active quests
+- `getActiveQuest(characterId, questId)` — specific active quest
+- `hasActiveQuest(characterId, questId)` / `hasCompletedQuest(characterId, questId)` — boolean checks
+- `getCompletedQuestIds(characterId)` — list completed quest IDs
+- `markQuestCompleted(characterId, questId)` — moves from active to completed
+- `removeActiveQuest(characterId, questId)` — abandonment helper
+- `getActiveQuestCount(characterId)` — count active quests
+- configure({ maxActiveQuests }) — default 20
+
+New file `server/routes/quest.js`:
+- `GET /api/quest?characterId=N&type=?` — available quests for character
+- `GET /api/quest/active?characterId=N` — active quests for character
+- `GET /api/quest/:questId` — quest details
+- `POST /api/quest/:questId/accept` — accept quest (body: { characterId })
+
+### Active quest record structure
+`{ questId, characterId, questTitle, questType, acceptedAt, objectives[{id,type,target,required,current:0,completed:false,description}] }`
+
+### Test file
+`tests/questAcceptanceService.test.js` — 31 tests, all passing
+
+### Next task: "Create quest progress tracker"
