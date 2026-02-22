@@ -6965,3 +6965,22 @@ Updated `questAcceptanceService.js`:
 `tests/npcLootTableService.test.js` — 36 tests, all passing
 
 ### Next task: Create NPC difficulty scaling
+
+## Iteration 187 - Create NPC difficulty scaling
+- What was implemented:
+  - Created `server/services/npcDifficultyService.js`
+    - DIFFICULTY_TIERS: trivial, easy, normal, hard, elite, boss
+    - TIER_MULTIPLIERS: health/attack/defense/experience/loot per tier
+    - scaleByTier(baseStats, tier) — applies multipliers, minimum 1, rounds to integer
+    - getTierForLevelDelta(npcLevel, playerLevel) — maps level delta to tier
+      - delta <= -10 = trivial, -9 to -4 = easy, -3 to 3 = normal, 4-7 = hard, 8-14 = elite, 15+ = boss
+    - scaleByPlayerLevel(baseStats, npcLevel, playerLevel) — combines delta + scale
+    - calculateExperienceReward(baseExperience, tier) — applies experience multiplier
+    - getLootMultiplier(tier) — returns loot chance multiplier for tier
+    - getAllTiers() — lists all tiers with their multipliers
+  - Created `tests/npcDifficultyService.test.js` — 42 tests
+
+### Test results
+`tests/npcDifficultyService.test.js` — 42 tests, all passing
+
+### Next task: NPC Dialogue Phase - Create dialogue tree parser (JSON-based)
