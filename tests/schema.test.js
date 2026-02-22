@@ -1911,6 +1911,327 @@ function testItemDurabilityMigrationSchema() {
     console.log('  - Index on durability: PASSED');
 }
 
+function testGuildsMigrationFileExists() {
+    console.log('Testing guilds migration file exists...');
+    const filePath = path.join(migrationsDir, '036_create_guilds_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('036_create_guilds_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testGuildsTableSchema() {
+    console.log('Testing guilds table schema structure...');
+    const filePath = path.join(migrationsDir, '036_create_guilds_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    if (!sql.includes('create table')) {
+        throw new Error('Missing CREATE TABLE statement');
+    }
+    if (!sql.includes('guilds')) {
+        throw new Error('Table name should be "guilds"');
+    }
+    console.log('  - CREATE TABLE guilds statement: PASSED');
+
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'name', pattern: /name\s+varchar/i },
+        { name: 'tag', pattern: /tag\s+varchar/i },
+        { name: 'leader_character_id', pattern: /leader_character_id\s+(int|bigint)/i },
+        { name: 'level', pattern: /level\s+(int|bigint)/i },
+        { name: 'experience', pattern: /experience\s+(int|bigint)/i },
+        { name: 'max_members', pattern: /max_members\s+(int|bigint)/i },
+        { name: 'bank_capacity', pattern: /bank_capacity\s+(int|bigint)/i },
+        { name: 'created_at', pattern: /created_at\s+timestamp/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    if (!sql.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    if (!sql.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    if (!sql.includes('unique')) {
+        throw new Error('Missing UNIQUE constraint on name');
+    }
+    console.log('  - UNIQUE constraint present: PASSED');
+
+    if (!sql.includes('foreign key') || !sql.includes('references characters')) {
+        throw new Error('Missing FOREIGN KEY reference to characters table');
+    }
+    console.log('  - Foreign key to characters table: PASSED');
+
+    if (!sql.includes('idx_guilds_leader') && !(sql.includes('index') && sql.includes('leader_character_id'))) {
+        throw new Error('Missing INDEX on leader_character_id');
+    }
+    console.log('  - INDEX on leader_character_id: PASSED');
+}
+
+function testGuildMembersMigrationFileExists() {
+    console.log('Testing guild_members migration file exists...');
+    const filePath = path.join(migrationsDir, '037_create_guild_members_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('037_create_guild_members_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testGuildMembersTableSchema() {
+    console.log('Testing guild_members table schema structure...');
+    const filePath = path.join(migrationsDir, '037_create_guild_members_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    if (!sql.includes('create table') || !sql.includes('guild_members')) {
+        throw new Error('Missing CREATE TABLE guild_members statement');
+    }
+    console.log('  - CREATE TABLE guild_members statement: PASSED');
+
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'guild_id', pattern: /guild_id\s+(int|bigint)/i },
+        { name: 'character_id', pattern: /character_id\s+(int|bigint)/i },
+        { name: 'rank_name', pattern: /rank_name\s+varchar/i },
+        { name: 'joined_at', pattern: /joined_at\s+timestamp/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    if (!sql.includes('unique')) {
+        throw new Error('Missing UNIQUE constraint on character_id (one guild per character)');
+    }
+    console.log('  - UNIQUE constraint on character_id: PASSED');
+
+    if (!sql.includes('references guilds') || !sql.includes('references characters')) {
+        throw new Error('Missing FOREIGN KEY references to guilds and characters');
+    }
+    console.log('  - Foreign keys to guilds and characters: PASSED');
+
+    if (!sql.includes('idx_guild_members_guild_id') && !(sql.includes('index') && sql.includes('guild_id'))) {
+        throw new Error('Missing INDEX on guild_id');
+    }
+    console.log('  - INDEX on guild_id: PASSED');
+}
+
+function testGuildRanksMigrationFileExists() {
+    console.log('Testing guild_ranks migration file exists...');
+    const filePath = path.join(migrationsDir, '038_create_guild_ranks_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('038_create_guild_ranks_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testGuildRanksTableSchema() {
+    console.log('Testing guild_ranks table schema structure...');
+    const filePath = path.join(migrationsDir, '038_create_guild_ranks_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    if (!sql.includes('create table') || !sql.includes('guild_ranks')) {
+        throw new Error('Missing CREATE TABLE guild_ranks statement');
+    }
+    console.log('  - CREATE TABLE guild_ranks statement: PASSED');
+
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'guild_id', pattern: /guild_id\s+(int|bigint)/i },
+        { name: 'rank_name', pattern: /rank_name\s+varchar/i },
+        { name: 'rank_order', pattern: /rank_order\s+(int|bigint)/i },
+        { name: 'permissions_json', pattern: /permissions_json\s+(json|text|longtext)/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    if (!sql.includes('unique')) {
+        throw new Error('Missing UNIQUE constraint on guild_id + rank_name');
+    }
+    console.log('  - UNIQUE constraint present: PASSED');
+
+    if (!sql.includes('references guilds')) {
+        throw new Error('Missing FOREIGN KEY reference to guilds table');
+    }
+    console.log('  - Foreign key to guilds table: PASSED');
+}
+
+function testGuildBankMigrationFileExists() {
+    console.log('Testing guild_bank migration file exists...');
+    const filePath = path.join(migrationsDir, '039_create_guild_bank_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('039_create_guild_bank_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testGuildBankTableSchema() {
+    console.log('Testing guild_bank table schema structure...');
+    const filePath = path.join(migrationsDir, '039_create_guild_bank_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    if (!sql.includes('create table') || !sql.includes('guild_bank')) {
+        throw new Error('Missing CREATE TABLE guild_bank statement');
+    }
+    console.log('  - CREATE TABLE guild_bank statement: PASSED');
+
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'guild_id', pattern: /guild_id\s+(int|bigint)/i },
+        { name: 'item_id', pattern: /item_id\s+(int|bigint)/i },
+        { name: 'quantity', pattern: /quantity\s+(int|bigint)/i },
+        { name: 'slot_position', pattern: /slot_position\s+(int|bigint)/i },
+        { name: 'deposited_by_character_id', pattern: /deposited_by_character_id\s+(int|bigint)/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    if (!sql.includes('unique')) {
+        throw new Error('Missing UNIQUE constraint on guild_id + slot_position');
+    }
+    console.log('  - UNIQUE constraint on slot: PASSED');
+
+    if (!sql.includes('references guilds') || !sql.includes('references items')) {
+        throw new Error('Missing FOREIGN KEY references to guilds and items');
+    }
+    console.log('  - Foreign keys to guilds and items: PASSED');
+
+    if (!sql.includes('idx_guild_bank_guild_id') && !(sql.includes('index') && sql.includes('guild_id'))) {
+        throw new Error('Missing INDEX on guild_id');
+    }
+    console.log('  - INDEX on guild_id: PASSED');
+}
+
+function testGuildInvitationsMigrationFileExists() {
+    console.log('Testing guild_invitations migration file exists...');
+    const filePath = path.join(migrationsDir, '040_create_guild_invitations_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('040_create_guild_invitations_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testGuildInvitationsTableSchema() {
+    console.log('Testing guild_invitations table schema structure...');
+    const filePath = path.join(migrationsDir, '040_create_guild_invitations_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    if (!sql.includes('create table') || !sql.includes('guild_invitations')) {
+        throw new Error('Missing CREATE TABLE guild_invitations statement');
+    }
+    console.log('  - CREATE TABLE guild_invitations statement: PASSED');
+
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'guild_id', pattern: /guild_id\s+(int|bigint)/i },
+        { name: 'character_id', pattern: /character_id\s+(int|bigint)/i },
+        { name: 'invited_by_character_id', pattern: /invited_by_character_id\s+(int|bigint)/i },
+        { name: 'expires_at', pattern: /expires_at\s+timestamp/i },
+        { name: 'status', pattern: /status\s+(enum|varchar)/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    if (!sql.includes('pending') || !sql.includes('accepted') || !sql.includes('declined')) {
+        throw new Error('Missing ENUM values for status (pending, accepted, declined)');
+    }
+    console.log('  - Status ENUM values correct: PASSED');
+
+    if (!sql.includes('references guilds') || !sql.includes('references characters')) {
+        throw new Error('Missing FOREIGN KEY references to guilds and characters');
+    }
+    console.log('  - Foreign keys to guilds and characters: PASSED');
+
+    if (!sql.includes('idx_guild_invitations_status') && !(sql.includes('index') && sql.includes('status'))) {
+        throw new Error('Missing INDEX on status column');
+    }
+    console.log('  - INDEX on status: PASSED');
+}
+
+function testGuildChatLogMigrationFileExists() {
+    console.log('Testing guild_chat_log migration file exists...');
+    const filePath = path.join(migrationsDir, '041_create_guild_chat_log_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('041_create_guild_chat_log_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testGuildChatLogTableSchema() {
+    console.log('Testing guild_chat_log table schema structure...');
+    const filePath = path.join(migrationsDir, '041_create_guild_chat_log_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    if (!sql.includes('create table') || !sql.includes('guild_chat_log')) {
+        throw new Error('Missing CREATE TABLE guild_chat_log statement');
+    }
+    console.log('  - CREATE TABLE guild_chat_log statement: PASSED');
+
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'guild_id', pattern: /guild_id\s+(int|bigint)/i },
+        { name: 'character_id', pattern: /character_id\s+(int|bigint)/i },
+        { name: 'message', pattern: /message\s+(text|varchar|longtext)/i },
+        { name: 'message_type', pattern: /message_type\s+(enum|varchar)/i },
+        { name: 'timestamp', pattern: /timestamp\s+timestamp/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    if (!sql.includes('chat') || !sql.includes('system')) {
+        throw new Error('Missing ENUM values for message_type (chat, system)');
+    }
+    console.log('  - message_type ENUM values correct: PASSED');
+
+    if (!sql.includes('references guilds')) {
+        throw new Error('Missing FOREIGN KEY reference to guilds table');
+    }
+    console.log('  - Foreign key to guilds table: PASSED');
+
+    if (!sql.includes('idx_guild_chat_log_timestamp') && !(sql.includes('index') && sql.includes('timestamp'))) {
+        throw new Error('Missing INDEX on timestamp column');
+    }
+    console.log('  - INDEX on timestamp: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -1969,6 +2290,18 @@ function runTests() {
         testItemDurabilityMigrationSchema();
         testAuctionListingsMigrationFileExists();
         testAuctionListingsTableSchema();
+        testGuildsMigrationFileExists();
+        testGuildsTableSchema();
+        testGuildMembersMigrationFileExists();
+        testGuildMembersTableSchema();
+        testGuildRanksMigrationFileExists();
+        testGuildRanksTableSchema();
+        testGuildBankMigrationFileExists();
+        testGuildBankTableSchema();
+        testGuildInvitationsMigrationFileExists();
+        testGuildInvitationsTableSchema();
+        testGuildChatLogMigrationFileExists();
+        testGuildChatLogTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {

@@ -6292,3 +6292,37 @@
   - partyService errorCodes use lowercase snake_case (e.g., 'not_in_party'), not SCREAMING_CASE
   - Name matching in kick/promote is case-insensitive
   - Next task: "Create guild table schema"
+
+---
+
+## Iteration 160 - Create guild table schema
+- What was implemented:
+  - 6 SQL migration files for the complete guild system schema:
+    - 036_create_guilds_table.sql: Core guild data (name, tag, description, leader_character_id, level, experience, max_members, bank_capacity, requirements_json)
+    - 037_create_guild_members_table.sql: Member-guild link (guild_id, character_id, rank_name, joined_at, notes); UNIQUE on character_id (one guild per character)
+    - 038_create_guild_ranks_table.sql: Custom rank definitions (guild_id, rank_name, rank_order, permissions_json); UNIQUE on (guild_id, rank_name) and (guild_id, rank_order)
+    - 039_create_guild_bank_table.sql: Shared item storage (guild_id, item_id, quantity, slot_position, deposited_by_character_id); UNIQUE on (guild_id, slot_position)
+    - 040_create_guild_invitations_table.sql: Invitation tracking (guild_id, character_id, invited_by_character_id, expires_at, status ENUM)
+    - 041_create_guild_chat_log_table.sql: Guild chat/events (guild_id, character_id, message, message_type ENUM, timestamp)
+  - Schema tests added to tests/schema.test.js for all 6 migration files
+
+- Files changed:
+  - database/migrations/036_create_guilds_table.sql (new)
+  - database/migrations/037_create_guild_members_table.sql (new)
+  - database/migrations/038_create_guild_ranks_table.sql (new)
+  - database/migrations/039_create_guild_bank_table.sql (new)
+  - database/migrations/040_create_guild_invitations_table.sql (new)
+  - database/migrations/041_create_guild_chat_log_table.sql (new)
+  - tests/schema.test.js (added guild schema tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Guild tables: guilds, guild_members, guild_ranks, guild_bank, guild_invitations, guild_chat_log
+  - guilds: FK to characters(leader_character_id) ON DELETE RESTRICT (can't delete leader)
+  - guild_members: UNIQUE(character_id) enforces one guild per character
+  - guild_bank: UNIQUE(guild_id, slot_position) enforces no slot overlap
+  - guild_ranks: rank_order 0 = highest rank (Guild Master)
+  - guild_invitations.status: 'pending', 'accepted', 'declined', 'expired', 'cancelled'
+  - guild_chat_log.message_type: 'chat', 'system', 'join', 'leave', 'kick', 'promote', 'demote'
+  - character_id in guild_chat_log is nullable (system messages have no character)
+  - Next task: "Add guild creation endpoint (name, tag, requirements)"
