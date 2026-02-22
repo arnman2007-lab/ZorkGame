@@ -6805,3 +6805,26 @@ Updated `questAcceptanceService.js`:
 `tests/escortQuestService.test.js` — 26 tests, all passing
 
 ### Next task: "Create chain quest system (sequential quests)"
+
+## Iteration 179 - Create chain quest system (sequential quests)
+- What was implemented:
+  - Created server/services/chainQuestService.js
+  - createChain: registers ordered quest sequences (min 2 quests, all must exist in questService)
+  - startChain: accepts first quest, initializes character progress record
+  - advanceChain: records step completion, auto-accepts next quest (autoUnlock=true default)
+  - getChainProgress: returns started/currentStep/completedSteps/isComplete/currentQuestId
+  - hasCompletedChain: simple boolean check
+  - getAllChains: lists all registered chains
+  - CHAIN_QUEST_EVENTS: CHAIN_STEP_COMPLETED, CHAIN_STEP_UNLOCKED, CHAIN_COMPLETED
+  - autoUnlock=false lets game handle quest acceptance manually
+
+- Files changed:
+  - server/services/chainQuestService.js (new)
+  - tests/chainQuestService.test.js (new)
+  - package.json (updated)
+  - PRD.md (marked complete)
+
+### Test results
+`tests/chainQuestService.test.js` — 37 tests, all passing
+
+### Next task: "Add repeatable daily/weekly quests"
