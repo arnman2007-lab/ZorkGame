@@ -7189,3 +7189,27 @@ Total tests: 3040 passing
 Total tests: 3103 passing
 
 ### Next task: Create weather system with gameplay effects
+
+## Iteration 197 - Create weather system with gameplay effects
+- What was implemented:
+  - Created `server/services/weatherService.js`
+    - WEATHER_TYPES: clear, cloudy, rain, heavy_rain, storm, fog, snow, blizzard, heatwave, windy
+    - WEATHER_SEVERITY: none(0), mild(1), moderate(2), severe(3), extreme(4)
+    - WEATHER_EFFECTS: per-type modifiers for visibilityModifier, movementModifier, fireSpellModifier, iceSpellModifier, lightningSpellModifier, rangedAttackModifier, staminaDrainRate
+    - WEATHER_TRANSITIONS: weighted Markov-chain transition table (storm→heavy_rain most likely, etc.)
+    - setWeather(type, regionId) — set weather for region, emits WEATHER_CHANGED if different
+    - getCurrentWeather(regionId) / getCurrentWeatherType / getWeatherEffects — query functions
+    - advanceWeather(regionId) — weighted random transition to next weather state
+    - getMostLikelyNext(type) — returns highest probability next state
+    - getRegionsWithWeather() / getWeatherHistory(regionId, limit) — region/history queries
+    - isWeatherSevere / isFireWeakened / isRangedPenalized — convenience checks
+    - formatCurrentWeather(regionId) — shows penalties/bonuses to player
+    - formatWeatherChange(prev, current) — weather change announcement with severity warning
+    - Global region (_global) used when no regionId specified
+  - Created `tests/weatherService.test.js` — 53 tests
+
+### Test results
+`tests/weatherService.test.js` — 53 tests, all passing
+Total tests: 3156 passing
+
+### Next task: Create time-of-day system (day/night cycle)
