@@ -295,8 +295,8 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create dialogue tree parser (JSON-based)
 - [x] Add dialogue choice system (multiple response options)
 - [x] Create quest trigger integration in dialogue
-- [ ] Add conditional dialogue (based on player progress)
-- [ ] Create NPC greeting randomizer
+- [x] Add conditional dialogue (based on player progress)
+- [x] Create NPC greeting randomizer
 - [ ] Add NPC reputation tracking (friendly/hostile)
 
 ---

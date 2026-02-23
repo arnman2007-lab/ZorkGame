@@ -7075,3 +7075,34 @@ Updated `questAcceptanceService.js`:
 All 2856 tests passing across all test files (0 failures)
 
 ### Next task: Add NPC combat AI improvements
+
+## Iteration 193 - Create NPC greeting randomizer
+- What was implemented:
+  - Created `server/services/npcGreetingService.js`
+    - GREETING_CONTEXT: first_visit, returning, after_quest, hostile, friendly, default
+    - registerGreetings(npcId, context, templates) — bulk register greeting templates per context
+    - addGreeting(npcId, context, text, weight) — add single greeting to context
+    - getGreetingTemplates(npcId) — get all registered templates
+    - removeNpcGreetings(npcId) — remove all greetings for an NPC
+    - recordVisit(characterId, npcId) — track character visit counts
+    - getVisitCount(characterId, npcId) / resetVisitCount — visit count management
+    - getGreeting(npcId, characterId, options) — context-aware greeting selection with:
+      - Automatic first_visit vs returning context based on visit history
+      - Custom context override
+      - Weighted random selection (higher weight = more frequent)
+      - Variable substitution: {playerName}, {npcName}, etc.
+      - Optional recordVisit=false for preview mode
+      - Fallback from specific → default → any available context
+    - previewGreeting(npcId, options) — get greeting without recording visit
+    - formatGreeting(result, npcName) — format for player display: 'NPC says: "text"'
+    - substituteVariables(text, variables) — replace {varName} placeholders
+    - weightedRandom(templates) — weighted random selection
+    - determineContext(visitCount, options) — determine appropriate greeting context
+    - Events: GREETING_SELECTED, TEMPLATE_REGISTERED, VISIT_RECORDED
+  - Created `tests/npcGreetingService.test.js` — 69 tests
+
+### Test results
+`tests/npcGreetingService.test.js` — 69 tests, all passing
+Total tests: 2925 passing
+
+### Next task: Add NPC reputation tracking (friendly/hostile)
