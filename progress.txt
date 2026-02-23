@@ -7213,3 +7213,31 @@ Total tests: 3103 passing
 Total tests: 3156 passing
 
 ### Next task: Create time-of-day system (day/night cycle)
+
+## Iteration 198 - Create time-of-day system (day/night cycle)
+- What was implemented:
+  - Created `server/services/timeOfDayService.js`
+    - TIME_PERIODS: midnight (0-3), dawn (4-5), morning (6-11), afternoon (12-17), evening (18-21), night (22-23)
+    - PERIOD_EFFECTS per period: visibilityModifier, monsterSpawnRate, npcActivity, shopOpen, xpModifier, stealthBonus, description
+    - DEFAULT_CONFIG: realSecondsPerGameHour=60, startHour=8
+    - getPeriodForHour(hour) — maps 0-23 to TIME_PERIODS
+    - formatTime12h(hour, minute) / formatTime24h — time display helpers
+    - getCurrentTime() — {hour, minute, day, period, effects, running}
+    - setTime(hour, minute, day) — sets game time with validation, emits period/hour events
+    - advanceTime(hours, minutes) — advances time, handles midnight rollover and day increment
+    - setConfig / getConfig — configure realSecondsPerGameHour, startHour/startMinute
+    - getCurrentPeriod() / getCurrentEffects()
+    - isDaytime() — morning or afternoon
+    - areShopsOpen() — shopOpen effect for current period
+    - isSafeHours() — monsterSpawnRate <= 1.0
+    - getHoursUntilPeriod(period) — hours until next occurrence of period
+    - formatCurrentTime(use24h) — "Day 3, 2:30 PM (afternoon)"
+    - formatTimeStatus() — full status with effects, warnings, shop info
+    - Events: HOUR_CHANGED, PERIOD_CHANGED, DAWN, SUNRISE, SUNSET, MIDNIGHT_EVENT
+  - Created `tests/timeOfDayService.test.js` — 75 tests
+
+### Test results
+`tests/timeOfDayService.test.js` — 75 tests, all passing
+Total tests: 3231 passing
+
+### Next task: Create bank/vault system for player storage
