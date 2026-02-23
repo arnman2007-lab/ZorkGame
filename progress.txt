@@ -7132,3 +7132,29 @@ Total tests: 2925 passing
 Total tests: 2997 passing
 
 ### Next task: Create player reputation command (view/manage reputation)
+
+## Iteration 195 - Create player reputation command
+- What was implemented:
+  - Created `server/commands/reputationCommand.js`
+    - SUBCOMMAND_TYPES: view_all, view_npc, view_faction, help
+    - REPUTATION_ALIASES: reputation, rep, standing, honor, relations
+    - isReputationCommand(input) — checks if input is a reputation command
+    - parseReputationCommand(input) — parses into subcommand, target, targetType
+      - "reputation" → VIEW_ALL
+      - "reputation npc <name>" → VIEW_NPC with targetType:'npc'
+      - "reputation faction <name>" → VIEW_FACTION with targetType:'faction'
+      - "reputation <name>" → VIEW_NPC with targetType:'auto'
+      - "reputation help" → HELP
+    - executeViewAll(characterId) — returns standing tier info
+    - executeHelp() — returns help result
+    - formatViewAllResult(result, repList) — shows NPC and faction reputations grouped by type
+    - formatNpcReputationResult(npcName, charId, npcId) — delegates to npcReputationService
+    - formatFactionReputationResult(factionName, charId, factionId) — formats faction rep
+    - formatHelpResult() — shows command usage and all standing tier ranges
+  - Created `tests/reputationCommand.test.js` — 43 tests
+
+### Test results
+`tests/reputationCommand.test.js` — 43 tests, all passing
+Total tests: 3040 passing
+
+### Next task: Create world event system (server-wide events)
