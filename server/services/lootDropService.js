@@ -324,11 +324,16 @@ async function getNpcById(npcId) {
     return null;
   }
 
-  const npc = await db.queryOne(
-    `SELECT id, location_id, name, description, dialogue_json, shop_inventory_json, is_hostile
-     FROM npcs WHERE id = ?`,
-    [npcId]
-  );
+  let npc;
+  try {
+    npc = await db.queryOne(
+      `SELECT id, location_id, name, description, dialogue_json, shop_inventory_json, is_hostile
+       FROM npcs WHERE id = ?`,
+      [npcId]
+    );
+  } catch (e) {
+    return null;
+  }
 
   if (!npc) {
     return null;

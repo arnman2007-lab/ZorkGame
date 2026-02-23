@@ -465,8 +465,9 @@ const tests = [
 
   test('generateLoot includes rarity in drops', async () => {
     const service = require('../server/services/lootDropService');
+    // dropChance: 500 ensures rare items (0.2 modifier) still have effective 100% chance
     const table = [
-      { itemId: 1, dropChance: 100, rarity: 'rare' }
+      { itemId: 1, dropChance: 500, rarity: 'rare' }
     ];
     const result = service.generateLoot(table);
     assert.strictEqual(result[0].rarity, 'rare');
