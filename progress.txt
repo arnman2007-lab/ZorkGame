@@ -7158,3 +7158,34 @@ Total tests: 2997 passing
 Total tests: 3040 passing
 
 ### Next task: Create world event system (server-wide events)
+
+## Iteration 196 - Create world event system (server-wide events)
+- What was implemented:
+  - Created `server/services/worldEventService.js`
+    - EVENT_TYPES: invasion, weather, double_xp, festival, raid_boss, merchant, plague, blessing, custom
+    - EVENT_STATE: scheduled, active, ending, completed, cancelled
+    - createEvent({type, name, description, durationMs, startTime, effects, affectedRegions, metadata}) — creates world event
+    - getEvent(id) / getActiveEvents() / getScheduledEvents() / getAllEvents() — query functions
+    - getActiveEventsByType(type) — filter by event type
+    - getActiveEventsForRegion(regionId) — includes global events + regional matches
+    - isEventTypeActive(type) — check if any event of type is running
+    - getActiveEffects([regionId]) — aggregates multipliers from all active events:
+      - xpMultiplier, dropRateModifier, goldModifier stacked multiplicatively
+    - startEvent(id) — manually start a scheduled event
+    - markEventEnding(id) — change state to 'ending' for final minutes
+    - completeEvent(id) — mark as completed
+    - cancelEvent(id, reason) — cancel with reason
+    - updateEvent(id, {name, description, effects, metadata}) — modify active event
+    - processExpiredEvents() — auto-complete events past endTime
+    - getTimeRemaining(id) — ms remaining
+    - formatDuration(ms) — "1h 30m 45s" format
+    - formatEventAnnouncement(event) — player-facing announcement with effects/regions
+    - formatActiveEventsList(events) — table of active events with ENDING SOON indicator
+    - Events: EVENT_SCHEDULED, EVENT_STARTED, EVENT_UPDATED, EVENT_ENDING, EVENT_COMPLETED, EVENT_CANCELLED
+  - Created `tests/worldEventService.test.js` — 63 tests
+
+### Test results
+`tests/worldEventService.test.js` — 63 tests, all passing
+Total tests: 3103 passing
+
+### Next task: Create weather system with gameplay effects
