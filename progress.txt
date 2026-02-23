@@ -7241,3 +7241,25 @@ Total tests: 3156 passing
 Total tests: 3231 passing
 
 ### Next task: Create bank/vault system for player storage
+
+## Iteration 199 - Bank Service (bankService.js)
+- What was implemented:
+  - Created `server/services/bankService.js` — in-memory bank account system
+    - TRANSACTION_TYPES: deposit, withdrawal, transfer, interest, fee
+    - BANK_ERRORS: account_not_found, insufficient_funds, insufficient_balance, invalid_amount, amount_too_small, exceeds_capacity, invalid_account
+    - DEFAULT_CONFIG: maxBalance=10000000, minTransaction=1, transferFeePercent=0, interestRatePercent=0
+    - createAccount(characterId, initialBalance) — creates account, rejects duplicates
+    - deposit(characterId, amount) — auto-creates account, validates integer, checks maxBalance
+    - withdraw(characterId, amount) — requires existing account, checks balance
+    - transfer(fromCharId, toCharId, amount) — with optional fee (charged to sender only)
+    - getTransactionHistory(characterId, limit) — returns last N transactions with balanceBefore/balanceAfter
+    - formatCurrency(copper) — converts to gold/silver/copper string
+    - formatBalance / formatTransactionResult / formatTransactionHistory
+    - Events: DEPOSIT, WITHDRAWAL, TRANSFER, ACCOUNT_CREATED
+  - Created `tests/bankService.test.js` — 68 tests
+
+### Test results
+`tests/bankService.test.js` — 68 tests, all passing
+Total tests: 3299 passing
+
+### Next task: Implement bank command for player interaction with bank
