@@ -7106,3 +7106,29 @@ All 2856 tests passing across all test files (0 failures)
 Total tests: 2925 passing
 
 ### Next task: Add NPC reputation tracking (friendly/hostile)
+
+## Iteration 194 - Add NPC reputation tracking (friendly/hostile)
+- What was implemented:
+  - Created `server/services/npcReputationService.js`
+    - STANDING tiers: hated, hostile, unfriendly, neutral, friendly, honored, revered, exalted
+    - Standing thresholds: exalted 900+, revered 750-899, honored 500-749, friendly 100-499, neutral -99 to 99, unfriendly -499 to -100, hostile -749 to -500, hated <= -750
+    - CHANGE_REASON: quest_complete, quest_abandon, trade, combat_win, combat_loss, gift, theft, dialogue, admin
+    - registerNpcFaction(npcId, factionId) — assign NPC to faction
+    - getNpcReputation(charId, npcId) — get numeric reputation
+    - setNpcReputation(charId, npcId, value) — set absolute value (clamped to ±1000)
+    - adjustNpcReputation(charId, npcId, amount, reason) — delta change with 25% faction bleed-through
+    - getFactionReputation / setFactionReputation / adjustFactionReputation — faction-level rep
+    - getNpcStanding / getFactionStanding — get standing tier
+    - isFriendly(charId, npcId) — rep >= 100
+    - isHostile(charId, npcId) — rep <= -500
+    - isKillOnSight(charId, npcId) — rep <= -750
+    - getReputationHistory(charId, npcId, limit) — change log
+    - formatNpcReputation / formatFactionReputation / formatReputationSummary
+    - Events: REPUTATION_CHANGED, STANDING_CHANGED, FACTION_REPUTATION_CHANGED
+  - Created `tests/npcReputationService.test.js` — 72 tests
+
+### Test results
+`tests/npcReputationService.test.js` — 72 tests, all passing
+Total tests: 2997 passing
+
+### Next task: Create player reputation command (view/manage reputation)
