@@ -7290,3 +7290,21 @@ Total tests: 3299 passing
   - meetsLevel uses LEVEL_ORDER array index comparison
   - Routes use existing authenticate middleware + adminAuthService.validateAdminLogin
 ---
+
+## Iteration 201 - Admin role assignment system
+- What was implemented:
+  - Added `assignRole(actorUserId, targetUserId, newLevel)` to adminAuthService.js
+    - Actor must have canManageAdmins permission (only super-admin by default, or manually granted)
+    - Creates new admin if target doesn't exist; changes role if they do
+    - Resets permissions to defaults for new level on role change
+    - Returns {success, admin} or {success:false, error}
+  - Added routes to server/routes/admin.js:
+    - POST /api/admin/roles/assign — assign/change role (body: {targetUserId, level})
+    - DELETE /api/admin/roles/:targetId — remove admin role
+    - GET /api/admin/roles — list all admins
+    - requireManageAdmins middleware gates all role routes
+  - Created tests/adminRoleAssignment.test.js — 40 tests
+- Learnings:
+  - Only super-admin has canManageAdmins by default; can be granted to admin with setPermission
+  - assignRole fires ADMIN_CREATED for new admins, PERMISSION_CHANGED for role changes
+---

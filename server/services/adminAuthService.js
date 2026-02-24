@@ -208,6 +208,41 @@ function setPermission(userId, permission, value) {
 }
 
 /**
+ * Assign or change an admin's role level.
+ * Resets permissions to defaults for the new level, preserving no overrides.
+ * Only an admin with canManageAdmins may call this.
+ * @param {string|number} actorUserId - the admin performing the assignment
+ * @param {string|number} targetUserId - the user whose role is being assigned/changed
+ * @param {string} newLevel - PERMISSION_LEVELS value
+ * @returns {{success: boolean, admin?: Object, error?: string}}
+ */
+function assignRole(actorUserId, targetUserId, newLevel) {
+  if (!LEVEL_ORDER.includes(newLevel)) {
+    return { success: false, error: ADMIN_AUTH_ERRORS.INVALID_LEVEL };
+  }
+
+  // Actor must be an admin with canManageAdmins
+  if (!hasPermission(actorUserId, 'canManageAdmins')) {
+    return { success: false, error: ADMIN_AUTH_ERRORS.INSUFFICIENT_PERMISSIONS };
+  }
+
+  const uid = String(targetUserId);
+  const existing = adminRegistry.get(uid);
+
+  if (existing) {
+    // Change existing admin's role
+    const permissions = Object.assign({}, DEFAULT_PERMISSIONS[newLevel], { level: newLevel });
+    existing.level = newLevel;
+    existing.permissions = permissions;
+    emitter.emit(EVENTS.PERMISSION_CHANGED, { userId: uid, level: newLevel, changedBy: String(actorUserId) });
+    return { success: true, admin: existing };
+  } else {
+    // Create new admin record
+    return createAdmin(uid, newLevel);
+  }
+}
+
+/**
  * Validate an admin login attempt
  * Used after normal user authentication — checks the user also has admin privileges.
  * @param {string|number} userId
@@ -272,6 +307,7 @@ module.exports = {
   hasPermission,
   meetsLevel,
   setPermission,
+  assignRole,
   validateAdminLogin,
   listAdmins,
   reset,

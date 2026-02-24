@@ -305,7 +305,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Admin Authentication
 - [x] Create admin login endpoint with permission check
-- [ ] Add admin role assignment system
+- [x] Add admin role assignment system
 - [ ] Create admin permission levels (moderator, admin, super-admin)
 - [ ] Add admin action logging
 - [ ] Create admin session timeout
