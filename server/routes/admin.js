@@ -17,6 +17,7 @@ const {
   getPermissionLevelInfo, getAllPermissionLevels
 } = require('../services/adminAuthService');
 const { ErrorCodes } = require('../utils/responseFormatter');
+const actionLog = require('../services/adminActionLog');
 
 const router = express.Router();
 
@@ -46,6 +47,14 @@ router.post('/login', authenticate, (req, res) => {
     }
     return res.error('Admin login failed', { code: ErrorCodes.UNAUTHORIZED }, 401);
   }
+
+  actionLog.logAction({
+    adminUserId: userId,
+    category: actionLog.ACTION_CATEGORIES.AUTH,
+    action: 'admin_login',
+    details: { level: result.admin.level },
+    ip: req.ip
+  });
 
   return res.success({
     userId: result.admin.userId,
@@ -158,6 +167,14 @@ router.post('/roles/assign', authenticate, requireManageAdmins, (req, res) => {
     return res.error('Role assignment failed', { code: ErrorCodes.INTERNAL_ERROR }, 500);
   }
 
+  actionLog.logAction({
+    adminUserId: actorId,
+    category: actionLog.ACTION_CATEGORIES.ROLE,
+    action: 'role_assigned',
+    details: { targetUserId, level },
+    ip: req.ip
+  });
+
   return res.success({
     userId: result.admin.userId,
     level: result.admin.level,
@@ -183,6 +200,14 @@ router.delete('/roles/:targetId', authenticate, requireManageAdmins, (req, res) 
     return res.error('Role removal failed', { code: ErrorCodes.INTERNAL_ERROR }, 500);
   }
 
+  actionLog.logAction({
+    adminUserId: req.user.id,
+    category: actionLog.ACTION_CATEGORIES.ROLE,
+    action: 'role_removed',
+    details: { targetUserId: targetId },
+    ip: req.ip
+  });
+
   return res.success({ message: `Admin role removed for user ${targetId}` });
 });
 
@@ -194,6 +219,25 @@ router.delete('/roles/:targetId', authenticate, requireManageAdmins, (req, res) 
 router.get('/roles', authenticate, requireManageAdmins, (req, res) => {
   const admins = listAdmins();
   return res.success({ admins, total: admins.length });
+});
+
+/**
+ * GET /api/admin/action-log
+ * Query admin action log. Supports ?category=&action=&adminUserId=&limit=&offset=
+ * Requires: canManageAdmins
+ */
+router.get('/action-log', authenticate, requireManageAdmins, (req, res) => {
+  const { category, action, adminUserId, limit, offset } = req.query;
+  const opts = {};
+  if (category)     opts.category = category;
+  if (action)       opts.action = action;
+  if (adminUserId)  opts.adminUserId = adminUserId;
+  if (limit)        opts.limit = parseInt(limit, 10) || 50;
+  if (offset)       opts.offset = parseInt(offset, 10) || 0;
+
+  const entries = actionLog.getLog(opts);
+  const total = actionLog.countLog(opts);
+  return res.success({ entries, total });
 });
 
 module.exports = router;

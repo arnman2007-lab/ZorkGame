@@ -7322,3 +7322,19 @@ Total tests: 3299 passing
   - Permission level info is derived from LEVEL_ORDER + DEFAULT_PERMISSIONS constants
   - No separate tests file needed — covered by existing adminAuthService.test.js + manual verification
 ---
+
+## Iteration 203 - Admin action logging
+- What was implemented:
+  - Created `server/services/adminActionLog.js`
+    - ACTION_CATEGORIES: auth, role, player, item, npc, announce, teleport, spawn, ban, kick, server, content, godmode, other
+    - logAction({adminUserId, category, action, details, ip}) — appends entry, enforces maxEntries cap
+    - getLog({adminUserId, category, action, limit, offset}) — newest-first filtered query
+    - countLog(filter) — count matching entries
+    - getAdminHistory(adminUserId, limit) — shorthand for admin-filtered getLog
+    - clearLog() / configure({maxEntries, enabled}) / reset()
+    - Events: ACTION_LOGGED
+    - Default maxEntries: 10000, enabled: true
+  - Wired logging into server/routes/admin.js (admin_login, role_assigned, role_removed)
+  - Added GET /api/admin/action-log route (canManageAdmins required)
+  - Created tests/adminActionLog.test.js — 42 tests
+---
