@@ -16,6 +16,8 @@ const guildRoutes = require('./routes/guild');
 const questRoutes = require('./routes/quest');
 const adminRoutes = require('./routes/admin');
 
+const path = require('path');
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -24,6 +26,9 @@ const server = http.createServer(app);
 
 // Create WebSocket server attached to HTTP server
 const wss = createWebSocketServer(server);
+
+// Serve static files (admin panel, future frontend)
+app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // Middleware
 app.use(express.json());

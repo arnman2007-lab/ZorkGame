@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zork MMORPG — Admin Panel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    [x-cloak] { display: none !important; }
+    .sidebar-link { @apply flex items-center gap-2 px-3 py-2 rounded text-sm font-medium text-slate-300 hover:bg-slate-700 hover:text-white transition-colors; }
+    .sidebar-link.active { @apply bg-slate-700 text-white; }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col">
+
+<!-- Login Screen -->
+<div id="login-screen" class="flex items-center justify-center min-h-screen">
+  <div class="bg-slate-800 rounded-lg p-8 w-full max-w-sm shadow-xl border border-slate-700">
+    <h1 class="text-2xl font-bold text-amber-400 mb-1">Zork MMORPG</h1>
+    <p class="text-slate-400 text-sm mb-6">Admin Panel</p>
+
+    <div id="login-error" class="hidden bg-red-900/50 border border-red-700 text-red-300 text-sm rounded p-3 mb-4"></div>
+
+    <label class="block text-sm font-medium text-slate-300 mb-1">Username</label>
+    <input id="login-username" type="text" placeholder="Username"
+      class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm mb-3 focus:outline-none focus:border-amber-500" />
+
+    <label class="block text-sm font-medium text-slate-300 mb-1">Password</label>
+    <input id="login-password" type="password" placeholder="Password"
+      class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm mb-6 focus:outline-none focus:border-amber-500" />
+
+    <button id="login-btn" onclick="adminLogin()"
+      class="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-4 py-2 text-sm transition-colors">
+      Login as Admin
+    </button>
+  </div>
+</div>
+
+<!-- Admin Panel (hidden until logged in) -->
+<div id="admin-panel" class="hidden flex min-h-screen">
+
+  <!-- Sidebar -->
+  <aside class="w-56 bg-slate-800 border-r border-slate-700 flex flex-col flex-shrink-0">
+    <div class="p-4 border-b border-slate-700">
+      <h1 class="font-bold text-amber-400 text-lg">Zork Admin</h1>
+      <p id="sidebar-level" class="text-xs text-slate-400 mt-0.5"></p>
+    </div>
+
+    <nav class="flex-1 p-3 space-y-1 overflow-y-auto">
+      <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 pt-2 pb-1">Overview</p>
+      <a href="#" class="sidebar-link active" data-section="dashboard" onclick="showSection('dashboard', this)">
+        <span>📊</span> Dashboard
+      </a>
+
+      <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 pt-3 pb-1">Management</p>
+      <a href="#" class="sidebar-link" data-section="players" onclick="showSection('players', this)">
+        <span>👥</span> Players
+      </a>
+      <a href="#" class="sidebar-link" data-section="items" onclick="showSection('items', this)">
+        <span>⚔️</span> Items
+      </a>
+      <a href="#" class="sidebar-link" data-section="npcs" onclick="showSection('npcs', this)">
+        <span>🧙</span> NPCs
+      </a>
+      <a href="#" class="sidebar-link" data-section="quests" onclick="showSection('quests', this)">
+        <span>📜</span> Quests
+      </a>
+      <a href="#" class="sidebar-link" data-section="map" onclick="showSection('map', this)">
+        <span>🗺️</span> Map Editor
+      </a>
+
+      <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 pt-3 pb-1">Server</p>
+      <a href="#" class="sidebar-link" data-section="stats" onclick="showSection('stats', this)">
+        <span>📈</span> Statistics
+      </a>
+      <a href="#" class="sidebar-link" data-section="actionlog" onclick="showSection('actionlog', this)">
+        <span>📋</span> Action Log
+      </a>
+      <a href="#" class="sidebar-link" data-section="admins" onclick="showSection('admins', this)">
+        <span>🔑</span> Admin Roles
+      </a>
+    </nav>
+
+    <div class="p-3 border-t border-slate-700">
+      <button onclick="adminLogout()"
+        class="w-full text-left sidebar-link text-red-400 hover:text-red-300 hover:bg-red-900/30">
+        <span>🚪</span> Logout
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main class="flex-1 overflow-y-auto">
+
+    <!-- Header bar -->
+    <header class="bg-slate-800 border-b border-slate-700 px-6 py-3 flex items-center justify-between">
+      <h2 id="section-title" class="font-semibold text-slate-100">Dashboard</h2>
+      <div class="flex items-center gap-4">
+        <span id="header-username" class="text-sm text-slate-400"></span>
+        <span id="header-session" class="text-xs text-slate-500"></span>
+      </div>
+    </header>
+
+    <!-- ── Dashboard ── -->
+    <section id="section-dashboard" class="p-6">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div class="bg-slate-800 rounded-lg p-4 border border-slate-700">
+          <p class="text-xs text-slate-400 uppercase tracking-wider">Server</p>
+          <p id="stat-server" class="text-2xl font-bold text-green-400 mt-1">—</p>
+        </div>
+        <div class="bg-slate-800 rounded-lg p-4 border border-slate-700">
+          <p class="text-xs text-slate-400 uppercase tracking-wider">Uptime</p>
+          <p id="stat-uptime" class="text-2xl font-bold text-amber-400 mt-1">—</p>
+        </div>
+        <div class="bg-slate-800 rounded-lg p-4 border border-slate-700">
+          <p class="text-xs text-slate-400 uppercase tracking-wider">WS Clients</p>
+          <p id="stat-ws" class="text-2xl font-bold text-blue-400 mt-1">—</p>
+        </div>
+        <div class="bg-slate-800 rounded-lg p-4 border border-slate-700">
+          <p class="text-xs text-slate-400 uppercase tracking-wider">Admin Level</p>
+          <p id="stat-level" class="text-2xl font-bold text-purple-400 mt-1">—</p>
+        </div>
+      </div>
+      <div class="bg-slate-800 rounded-lg p-4 border border-slate-700">
+        <h3 class="font-semibold mb-3 text-slate-200">Quick Actions</h3>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="showSection('players', document.querySelector('[data-section=players]'))"
+            class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm transition-colors">
+            View Players
+          </button>
+          <button onclick="showSection('stats', document.querySelector('[data-section=stats]'))"
+            class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm transition-colors">
+            Server Stats
+          </button>
+          <button onclick="showSection('actionlog', document.querySelector('[data-section=actionlog]'))"
+            class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm transition-colors">
+            Action Log
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Players ── -->
+    <section id="section-players" class="p-6 hidden">
+      <div class="flex items-center justify-between mb-4">
+        <p class="text-slate-400 text-sm">Player management (view, edit, ban) — see Players section</p>
+      </div>
+      <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 text-slate-400 text-sm text-center">
+        Player Management panel — loaded in the Players section
+      </div>
+    </section>
+
+    <!-- ── Items ── -->
+    <section id="section-items" class="p-6 hidden">
+      <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 text-slate-400 text-sm text-center">
+        Item creation/editing interface — loaded in the Items section
+      </div>
+    </section>
+
+    <!-- ── NPCs ── -->
+    <section id="section-npcs" class="p-6 hidden">
+      <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 text-slate-400 text-sm text-center">
+        NPC creation/editing interface — loaded in the NPCs section
+      </div>
+    </section>
+
+    <!-- ── Quests ── -->
+    <section id="section-quests" class="p-6 hidden">
+      <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 text-slate-400 text-sm text-center">
+        Quest creation/editing interface — loaded in the Quests section
+      </div>
+    </section>
+
+    <!-- ── Map Editor ── -->
+    <section id="section-map" class="p-6 hidden">
+      <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 text-slate-400 text-sm text-center">
+        Map editor (visual grid interface) — loaded in the Map section
+      </div>
+    </section>
+
+    <!-- ── Statistics ── -->
+    <section id="section-stats" class="p-6 hidden">
+      <h3 class="font-semibold mb-4 text-slate-200">Server Statistics</h3>
+      <div id="stats-content" class="bg-slate-800 rounded-lg border border-slate-700 p-4">
+        <p class="text-slate-400 text-sm">Loading...</p>
+      </div>
+    </section>
+
+    <!-- ── Action Log ── -->
+    <section id="section-actionlog" class="p-6 hidden">
+      <h3 class="font-semibold mb-4 text-slate-200">Admin Action Log</h3>
+      <div class="flex gap-2 mb-4">
+        <select id="log-category" onchange="loadActionLog()"
+          class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm">
+          <option value="">All categories</option>
+          <option value="auth">auth</option>
+          <option value="role">role</option>
+          <option value="player">player</option>
+          <option value="ban">ban</option>
+          <option value="kick">kick</option>
+          <option value="server">server</option>
+        </select>
+        <button onclick="loadActionLog()" class="px-3 py-1 bg-slate-700 hover:bg-slate-600 rounded text-sm">Refresh</button>
+      </div>
+      <div id="action-log-content" class="bg-slate-800 rounded-lg border border-slate-700 overflow-hidden">
+        <p class="text-slate-400 text-sm p-4">Loading...</p>
+      </div>
+    </section>
+
+    <!-- ── Admin Roles ── -->
+    <section id="section-admins" class="p-6 hidden">
+      <h3 class="font-semibold mb-4 text-slate-200">Admin Roles</h3>
+      <div id="admins-content" class="bg-slate-800 rounded-lg border border-slate-700 p-4">
+        <p class="text-slate-400 text-sm">Loading...</p>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script>
+// ─── State ──────────────────────────────────────────────────────────────────
+let adminState = {
+  token: null,
+  sessionId: null,
+  level: null,
+  username: null,
+  expiresAt: null
+};
+
+// ─── Login ───────────────────────────────────────────────────────────────────
+async function adminLogin() {
+  const username = document.getElementById('login-username').value.trim();
+  const password = document.getElementById('login-password').value;
+  const errEl = document.getElementById('login-error');
+  errEl.classList.add('hidden');
+
+  if (!username || !password) {
+    showLoginError('Please enter username and password.');
+    return;
+  }
+
+  try {
+    // Step 1: normal user login to get JWT
+    const authRes = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    const authData = await authRes.json();
+    if (!authData.success) {
+      showLoginError(authData.error || 'Login failed');
+      return;
+    }
+    const token = authData.data && authData.data.token;
+    if (!token) { showLoginError('No token received'); return; }
+
+    // Step 2: admin login to verify admin privilege + create admin session
+    const adminRes = await fetch('/api/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }
+    });
+    const adminData = await adminRes.json();
+    if (!adminData.success) {
+      showLoginError(adminData.error || 'Not an admin account');
+      return;
+    }
+
+    adminState.token = token;
+    adminState.sessionId = adminData.data.sessionId;
+    adminState.level = adminData.data.level;
+    adminState.username = username;
+    adminState.expiresAt = adminData.data.expiresAt;
+
+    showAdminPanel();
+  } catch (e) {
+    showLoginError('Connection error: ' + e.message);
+  }
+}
+
+function showLoginError(msg) {
+  const el = document.getElementById('login-error');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+// ─── Panel init ───────────────────────────────────────────────────────────────
+function showAdminPanel() {
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('admin-panel').classList.remove('hidden');
+
+  document.getElementById('sidebar-level').textContent = adminState.level;
+  document.getElementById('header-username').textContent = adminState.username;
+  document.getElementById('stat-level').textContent = adminState.level;
+
+  if (adminState.expiresAt) {
+    const exp = new Date(adminState.expiresAt).toLocaleTimeString();
+    document.getElementById('header-session').textContent = 'Session expires ~' + exp;
+  }
+
+  loadDashboard();
+}
+
+// ─── Logout ───────────────────────────────────────────────────────────────────
+async function adminLogout() {
+  if (adminState.sessionId) {
+    await apiFetch('/api/admin/logout', {
+      method: 'POST',
+      body: JSON.stringify({ sessionId: adminState.sessionId })
+    }).catch(() => {});
+  }
+  adminState = { token: null, sessionId: null, level: null, username: null };
+  document.getElementById('admin-panel').classList.add('hidden');
+  document.getElementById('login-screen').classList.remove('hidden');
+  document.getElementById('login-password').value = '';
+}
+
+// ─── API helper ───────────────────────────────────────────────────────────────
+async function apiFetch(url, opts = {}) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (adminState.token) headers['Authorization'] = 'Bearer ' + adminState.token;
+  const res = await fetch(url, { ...opts, headers: { ...headers, ...(opts.headers || {}) } });
+  return res.json();
+}
+
+// ─── Section routing ──────────────────────────────────────────────────────────
+function showSection(name, linkEl) {
+  document.querySelectorAll('[id^="section-"]').forEach(el => el.classList.add('hidden'));
+  const target = document.getElementById('section-' + name);
+  if (target) target.classList.remove('hidden');
+
+  document.querySelectorAll('.sidebar-link').forEach(el => el.classList.remove('active'));
+  if (linkEl) linkEl.classList.add('active');
+
+  const titles = { dashboard: 'Dashboard', players: 'Players', items: 'Items',
+    npcs: 'NPCs', quests: 'Quests', map: 'Map Editor',
+    stats: 'Server Statistics', actionlog: 'Action Log', admins: 'Admin Roles' };
+  document.getElementById('section-title').textContent = titles[name] || name;
+
+  if (name === 'dashboard') loadDashboard();
+  if (name === 'stats')     loadStats();
+  if (name === 'actionlog') loadActionLog();
+  if (name === 'admins')    loadAdmins();
+  return false;
+}
+
+// ─── Dashboard ────────────────────────────────────────────────────────────────
+async function loadDashboard() {
+  try {
+    const data = await apiFetch('/health');
+    document.getElementById('stat-server').textContent = data.status === 'ok' ? '● Online' : '✗ Error';
+    const uptime = Math.floor((data.uptime || 0) / 60);
+    document.getElementById('stat-uptime').textContent = uptime + 'm';
+    document.getElementById('stat-ws').textContent = (data.websocket && data.websocket.clients) || '0';
+  } catch (e) {
+    document.getElementById('stat-server').textContent = 'Error';
+  }
+}
+
+// ─── Stats ────────────────────────────────────────────────────────────────────
+async function loadStats() {
+  const el = document.getElementById('stats-content');
+  try {
+    const data = await apiFetch('/health');
+    el.innerHTML = `<pre class="text-xs text-slate-300 overflow-auto">${JSON.stringify(data, null, 2)}</pre>`;
+  } catch (e) {
+    el.innerHTML = `<p class="text-red-400 text-sm">Failed to load stats: ${e.message}</p>`;
+  }
+}
+
+// ─── Action Log ───────────────────────────────────────────────────────────────
+async function loadActionLog() {
+  const el = document.getElementById('action-log-content');
+  const category = document.getElementById('log-category').value;
+  const params = new URLSearchParams({ limit: 50 });
+  if (category) params.set('category', category);
+
+  try {
+    const data = await apiFetch('/api/admin/action-log?' + params.toString());
+    if (!data.success) {
+      el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error || 'Failed'}</p>`;
+      return;
+    }
+    const entries = data.data.entries || [];
+    if (!entries.length) {
+      el.innerHTML = '<p class="text-slate-400 text-sm p-4">No entries yet.</p>';
+      return;
+    }
+    el.innerHTML = `<table class="w-full text-xs">
+      <thead class="bg-slate-700 text-slate-300">
+        <tr>
+          <th class="text-left px-3 py-2">Time</th>
+          <th class="text-left px-3 py-2">Admin</th>
+          <th class="text-left px-3 py-2">Category</th>
+          <th class="text-left px-3 py-2">Action</th>
+          <th class="text-left px-3 py-2">Details</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-700">
+        ${entries.map(e => `<tr class="hover:bg-slate-750">
+          <td class="px-3 py-2 text-slate-400">${new Date(e.timestamp).toLocaleTimeString()}</td>
+          <td class="px-3 py-2">${e.adminUserId}</td>
+          <td class="px-3 py-2"><span class="bg-slate-700 px-1.5 py-0.5 rounded">${e.category}</span></td>
+          <td class="px-3 py-2 text-amber-300">${e.action}</td>
+          <td class="px-3 py-2 text-slate-400 font-mono">${JSON.stringify(e.details || {})}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  } catch (err) {
+    el.innerHTML = `<p class="text-red-400 text-sm p-4">Error: ${err.message}</p>`;
+  }
+}
+
+// ─── Admin Roles ──────────────────────────────────────────────────────────────
+async function loadAdmins() {
+  const el = document.getElementById('admins-content');
+  try {
+    const data = await apiFetch('/api/admin/roles');
+    if (!data.success) {
+      el.innerHTML = `<p class="text-red-400 text-sm">${data.error || 'Not authorized'}</p>`;
+      return;
+    }
+    const admins = data.data.admins || [];
+    if (!admins.length) {
+      el.innerHTML = '<p class="text-slate-400 text-sm">No admins registered.</p>';
+      return;
+    }
+    el.innerHTML = `<table class="w-full text-sm">
+      <thead class="text-slate-400 text-xs uppercase">
+        <tr>
+          <th class="text-left pb-2">User ID</th>
+          <th class="text-left pb-2">Level</th>
+          <th class="text-left pb-2">Since</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-700">
+        ${admins.map(a => `<tr>
+          <td class="py-2 font-mono text-xs">${a.userId}</td>
+          <td class="py-2"><span class="px-2 py-0.5 rounded text-xs ${
+            a.level === 'super-admin' ? 'bg-purple-900 text-purple-300' :
+            a.level === 'admin' ? 'bg-blue-900 text-blue-300' :
+            'bg-slate-700 text-slate-300'}">${a.level}</span></td>
+          <td class="py-2 text-slate-400 text-xs">${a.createdAt ? new Date(a.createdAt).toLocaleDateString() : '—'}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  } catch (err) {
+    el.innerHTML = `<p class="text-red-400 text-sm">Error: ${err.message}</p>`;
+  }
+}
+
+// Enter key on login
+document.getElementById('login-password').addEventListener('keydown', e => {
+  if (e.key === 'Enter') adminLogin();
+});
+document.getElementById('login-username').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('login-password').focus();
+});
+</script>
+</body>
+</html>

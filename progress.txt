@@ -7357,3 +7357,23 @@ Total tests: 3299 passing
     - POST /api/admin/logout terminates session by sessionId
   - Created tests/adminSessionService.test.js — 40 tests
 ---
+
+## Iteration 205 - Admin panel HTML interface
+- What was implemented:
+  - Created `public/admin/index.html` — full admin panel UI
+    - Login screen: username/password → JWT login → admin login (2-step)
+    - Sidebar nav: Dashboard, Players, Items, NPCs, Quests, Map Editor, Statistics, Action Log, Admin Roles
+    - Dashboard section: server status, uptime, WS client count, admin level cards + quick actions
+    - Action Log section: filterable table (category dropdown, refresh) with timestamp/admin/category/action/details columns
+    - Admin Roles section: table of admins with level badges (color-coded by level)
+    - Server Statistics section: raw /health JSON output
+    - Stub sections for: Players, Items, NPCs, Quests, Map Editor (filled in subsequent tasks)
+    - Tailwind CSS via CDN
+    - Logout terminates admin session via POST /api/admin/logout
+  - Updated server/index.js to serve `public/` as static files
+    - Admin panel accessible at http://localhost:3000/admin/
+- Learnings:
+  - Admin panel served as static HTML at /public/admin/index.html
+  - 2-step login: POST /api/auth/login → get JWT → POST /api/admin/login → get sessionId
+  - Stub sections for Dashboard sub-panels (Players, Items, etc.) filled by next tasks
+---
