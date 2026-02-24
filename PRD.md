@@ -313,7 +313,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Admin Dashboard
 - [x] Create admin panel HTML interface
 - [x] Add player management section (view, edit, ban)
-- [ ] Create item creation/editing interface
+- [x] Create item creation/editing interface
 - [ ] Add NPC creation/editing interface
 - [ ] Create quest creation/editing interface
 - [ ] Add map editor (visual grid interface)

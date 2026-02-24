@@ -170,8 +170,63 @@
 
     <!-- ── Items ── -->
     <section id="section-items" class="p-6 hidden">
-      <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 text-slate-400 text-sm text-center">
-        Item creation/editing interface — loaded in the Items section
+      <div class="flex items-center gap-3 mb-4">
+        <input id="item-search" type="text" placeholder="Search items…"
+          class="bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-amber-500" />
+        <select id="item-type-filter" onchange="loadItems()"
+          class="bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm">
+          <option value="">All types</option>
+        </select>
+        <button onclick="loadItems()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm">Search</button>
+        <button onclick="openItemModal(null)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">+ New Item</button>
+      </div>
+      <div id="items-content" class="bg-slate-800 rounded-lg border border-slate-700">
+        <p class="text-slate-400 text-sm p-4">Loading…</p>
+      </div>
+      <!-- Item edit modal -->
+      <div id="item-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 w-full max-w-lg shadow-xl overflow-y-auto max-h-screen">
+          <h3 id="item-modal-title" class="font-semibold mb-4 text-amber-400">New Item</h3>
+          <div class="grid grid-cols-2 gap-3 mb-3">
+            <div class="col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Name *</label>
+              <input id="item-name" type="text" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Description</label>
+              <textarea id="item-desc" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none resize-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Type</label>
+              <select id="item-type" class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm"></select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Weight</label>
+              <input id="item-weight" type="number" min="0" step="0.1" value="1"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Value (copper)</label>
+              <input id="item-value" type="number" min="0" value="0"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Max Stack Size</label>
+              <input id="item-stack" type="number" min="1" value="1"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Stats JSON</label>
+              <textarea id="item-stats" rows="2" placeholder="{}"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm font-mono focus:outline-none resize-none"></textarea>
+            </div>
+          </div>
+          <div id="item-modal-error" class="hidden text-red-400 text-xs mb-3"></div>
+          <div class="flex gap-2">
+            <button onclick="submitItem()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">Save</button>
+            <button onclick="closeItemModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -357,6 +412,7 @@ function showSection(name, linkEl) {
 
   if (name === 'dashboard') loadDashboard();
   if (name === 'players')   loadPlayers();
+  if (name === 'items')     loadItems();
   if (name === 'stats')     loadStats();
   if (name === 'actionlog') loadActionLog();
   if (name === 'admins')    loadAdmins();
@@ -559,6 +615,135 @@ async function submitBan() {
 async function unbanPlayer(userId) {
   await apiFetch(`/api/admin/players/${userId}/ban`, { method: 'DELETE' });
   showBans();
+}
+
+// ─── Items ───────────────────────────────────────────────────────────────────
+let editingItemId = null;
+
+async function loadItems() {
+  const el = document.getElementById('items-content');
+  const search = document.getElementById('item-search').value.trim();
+  const type = document.getElementById('item-type-filter').value;
+  try {
+    const data = await apiFetch(`/api/admin/items?search=${encodeURIComponent(search)}&type=${type}&limit=50`);
+    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error}</p>`; return; }
+
+    // Populate type dropdowns on first load
+    const types = data.data.types || [];
+    const filterSel = document.getElementById('item-type-filter');
+    if (filterSel.options.length <= 1) {
+      types.forEach(t => { const o = new Option(t, t); filterSel.add(o); });
+    }
+    const typeSel = document.getElementById('item-type');
+    if (typeSel && typeSel.options.length === 0) {
+      types.forEach(t => { const o = new Option(t, t); typeSel.add(o); });
+    }
+
+    const items = data.data.items || [];
+    if (!items.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No items found.</p>'; return; }
+    el.innerHTML = `<table class="w-full text-sm">
+      <thead class="bg-slate-700 text-slate-300 text-xs uppercase">
+        <tr>
+          <th class="text-left px-3 py-2">ID</th>
+          <th class="text-left px-3 py-2">Name</th>
+          <th class="text-left px-3 py-2">Type</th>
+          <th class="text-right px-3 py-2">Weight</th>
+          <th class="text-right px-3 py-2">Value</th>
+          <th class="text-left px-3 py-2">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-700">
+        ${items.map(i => `<tr class="hover:bg-slate-750">
+          <td class="px-3 py-2 text-slate-400 text-xs">${i.id}</td>
+          <td class="px-3 py-2 font-medium">${i.name}</td>
+          <td class="px-3 py-2"><span class="bg-slate-700 px-1.5 py-0.5 rounded text-xs">${i.type}</span></td>
+          <td class="px-3 py-2 text-right text-slate-400">${i.weight}</td>
+          <td class="px-3 py-2 text-right text-amber-400">${i.value_copper}c</td>
+          <td class="px-3 py-2 flex gap-1">
+            <button onclick="openItemModal(${i.id})" class="px-2 py-0.5 bg-blue-900/50 hover:bg-blue-900 border border-blue-700 rounded text-xs text-blue-300">Edit</button>
+            <button onclick="deleteItem(${i.id})" class="px-2 py-0.5 bg-red-900/50 hover:bg-red-900 border border-red-700 rounded text-xs text-red-300">Del</button>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  } catch(e) { el.innerHTML = `<p class="text-red-400 text-sm p-4">Error: ${e.message}</p>`; }
+}
+
+async function openItemModal(itemId) {
+  editingItemId = itemId;
+  const titleEl = document.getElementById('item-modal-title');
+  document.getElementById('item-modal-error').classList.add('hidden');
+
+  // Ensure type select is populated
+  const data = await apiFetch('/api/admin/items?limit=1');
+  const types = (data.data && data.data.types) || [];
+  const typeSel = document.getElementById('item-type');
+  if (typeSel.options.length === 0) {
+    types.forEach(t => { const o = new Option(t, t); typeSel.add(o); });
+  }
+
+  if (!itemId) {
+    titleEl.textContent = 'New Item';
+    document.getElementById('item-name').value = '';
+    document.getElementById('item-desc').value = '';
+    typeSel.value = types[0] || 'misc';
+    document.getElementById('item-weight').value = '1';
+    document.getElementById('item-value').value = '0';
+    document.getElementById('item-stack').value = '1';
+    document.getElementById('item-stats').value = '{}';
+  } else {
+    titleEl.textContent = 'Edit Item';
+    const res = await apiFetch(`/api/admin/items/${itemId}`);
+    if (!res.success) return;
+    const item = res.data.item;
+    document.getElementById('item-name').value = item.name;
+    document.getElementById('item-desc').value = item.description || '';
+    typeSel.value = item.type;
+    document.getElementById('item-weight').value = item.weight;
+    document.getElementById('item-value').value = item.value_copper;
+    document.getElementById('item-stack').value = item.max_stack_size;
+    document.getElementById('item-stats').value = JSON.stringify(item.stats_json || {}, null, 2);
+  }
+  document.getElementById('item-modal').classList.remove('hidden');
+}
+
+function closeItemModal() {
+  editingItemId = null;
+  document.getElementById('item-modal').classList.add('hidden');
+}
+
+async function submitItem() {
+  const errEl = document.getElementById('item-modal-error');
+  errEl.classList.add('hidden');
+
+  let stats_json = {};
+  try { stats_json = JSON.parse(document.getElementById('item-stats').value || '{}'); } catch(e) {
+    errEl.textContent = 'Stats JSON is invalid'; errEl.classList.remove('hidden'); return;
+  }
+
+  const body = {
+    name: document.getElementById('item-name').value,
+    description: document.getElementById('item-desc').value,
+    type: document.getElementById('item-type').value,
+    weight: parseFloat(document.getElementById('item-weight').value) || 1,
+    value_copper: parseInt(document.getElementById('item-value').value, 10) || 0,
+    max_stack_size: parseInt(document.getElementById('item-stack').value, 10) || 1,
+    stats_json
+  };
+
+  const url = editingItemId ? `/api/admin/items/${editingItemId}` : '/api/admin/items';
+  const method = editingItemId ? 'PATCH' : 'POST';
+  const res = await apiFetch(url, { method, body: JSON.stringify(body) });
+  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+
+  closeItemModal();
+  loadItems();
+}
+
+async function deleteItem(itemId) {
+  if (!confirm('Delete this item?')) return;
+  await apiFetch(`/api/admin/items/${itemId}`, { method: 'DELETE' });
+  loadItems();
 }
 
 // Enter key on login

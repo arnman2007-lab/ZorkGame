@@ -7403,3 +7403,26 @@ Total tests: 3299 passing
     - Ban list with Unban button
   - Created tests/adminPlayerService.test.js — 55 tests
 ---
+
+## Iteration 207 - Item creation/editing interface
+- What was implemented:
+  - Created `server/services/adminItemService.js`
+    - ITEM_TYPES: weapon, armor, consumable, material, quest, tool, accessory, misc
+    - createItem(actorAdminId, data) — validates name/type/weight/value/stack, checks duplicates
+    - updateItem(actorAdminId, itemId, changes) — validates, checks duplicate names
+    - deleteItem(actorAdminId, itemId)
+    - getItem(itemId) / listItems({search, type, limit, offset}) / countItems(search, type)
+    - stores: name, description, type, weight, value_copper, stats_json, max_stack_size, effects_json, requirements_json
+    - Events: ITEM_CREATED, ITEM_UPDATED, ITEM_DELETED
+  - Added routes to server/routes/admin.js:
+    - GET /api/admin/items — list (canViewPlayers) + returns ITEM_TYPES
+    - GET /api/admin/items/:id — get item
+    - POST /api/admin/items — create (canEditContent)
+    - PATCH /api/admin/items/:id — update (canEditContent)
+    - DELETE /api/admin/items/:id — delete (canEditContent)
+  - Updated public/admin/index.html Items section:
+    - Searchable/filterable item list table
+    - Modal form: name, description, type, weight, value_copper, max_stack_size, stats_json
+    - Edit and delete buttons per row
+  - Created tests/adminItemService.test.js — 64 tests
+---

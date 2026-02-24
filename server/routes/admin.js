@@ -17,6 +17,7 @@ const {
   getPermissionLevelInfo, getAllPermissionLevels
 } = require('../services/adminAuthService');
 const playerMgmt = require('../services/adminPlayerService');
+const itemMgmt = require('../services/adminItemService');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const actionLog = require('../services/adminActionLog');
 const adminSession = require('../services/adminSessionService');
@@ -379,6 +380,61 @@ router.post('/players/:userId/note', authenticate, requireViewPlayers, (req, res
   actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
     action: 'note_added', details: { targetUserId: req.params.userId }, ip: req.ip });
   return res.success({ notes: result.notes });
+});
+
+// ─── Item Management ──────────────────────────────────────────────────────────
+
+function requireEditContent(req, res, next) {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', { code: ErrorCodes.FORBIDDEN }, 403);
+  if (!hasPermission(req.user.id, 'canEditContent')) return res.error('canEditContent required', { code: ErrorCodes.FORBIDDEN }, 403);
+  next();
+}
+
+/** GET /api/admin/items — list items */
+router.get('/items', authenticate, requireViewPlayers, (req, res) => {
+  const { search = '', type = '', limit, offset } = req.query;
+  const items = itemMgmt.listItems({ search, type, limit: parseInt(limit, 10) || 50, offset: parseInt(offset, 10) || 0 });
+  const total = itemMgmt.countItems(search, type);
+  return res.success({ items, total, types: itemMgmt.ITEM_TYPES });
+});
+
+/** GET /api/admin/items/:id */
+router.get('/items/:id', authenticate, requireViewPlayers, (req, res) => {
+  const item = itemMgmt.getItem(parseInt(req.params.id, 10));
+  if (!item) return res.error('Item not found', { code: ErrorCodes.NOT_FOUND }, 404);
+  return res.success({ item });
+});
+
+/** POST /api/admin/items — create item */
+router.post('/items', authenticate, requireEditContent, (req, res) => {
+  const result = itemMgmt.createItem(req.user.id, req.body || {});
+  if (!result.success) {
+    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.ITEM,
+    action: 'item_created', details: { id: result.item.id, name: result.item.name }, ip: req.ip });
+  return res.success({ item: result.item }, 201);
+});
+
+/** PATCH /api/admin/items/:id — update item */
+router.patch('/items/:id', authenticate, requireEditContent, (req, res) => {
+  const result = itemMgmt.updateItem(req.user.id, parseInt(req.params.id, 10), req.body || {});
+  if (!result.success) {
+    if (result.error === itemMgmt.ITEM_ERRORS.NOT_FOUND) return res.error('Item not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.ITEM,
+    action: 'item_updated', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+  return res.success({ item: result.item });
+});
+
+/** DELETE /api/admin/items/:id — delete item */
+router.delete('/items/:id', authenticate, requireEditContent, (req, res) => {
+  const result = itemMgmt.deleteItem(req.user.id, parseInt(req.params.id, 10));
+  if (!result.success) return res.error('Item not found', { code: ErrorCodes.NOT_FOUND }, 404);
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.ITEM,
+    action: 'item_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+  return res.success({ message: 'Item deleted' });
 });
 
 module.exports = router;
