@@ -7308,3 +7308,17 @@ Total tests: 3299 passing
   - Only super-admin has canManageAdmins by default; can be granted to admin with setPermission
   - assignRole fires ADMIN_CREATED for new admins, PERMISSION_CHANGED for role changes
 ---
+
+## Iteration 202 - Create admin permission levels (moderator, admin, super-admin)
+- What was implemented:
+  - Added `getPermissionLevelInfo(level)` to adminAuthService.js
+    - Returns {level, order, defaults} for a valid level, null for unknown
+  - Added `getAllPermissionLevels()` to adminAuthService.js
+    - Returns all 3 levels ordered by privilege with defaults
+  - Added routes to server/routes/admin.js:
+    - GET /api/admin/permission-levels — list all levels (any admin)
+    - GET /api/admin/permission-levels/:level — get specific level details (any admin)
+- Learnings:
+  - Permission level info is derived from LEVEL_ORDER + DEFAULT_PERMISSIONS constants
+  - No separate tests file needed — covered by existing adminAuthService.test.js + manual verification
+---

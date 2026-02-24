@@ -1,17 +1,20 @@
 /**
  * Admin Authentication Routes
- * POST /api/admin/login              - Admin login (requires existing user auth + admin privilege)
- * GET  /api/admin/me                 - Get current admin's permissions
- * POST /api/admin/roles/assign       - Assign or change an admin role (requires canManageAdmins)
- * DELETE /api/admin/roles/:targetId  - Remove admin role (requires canManageAdmins)
- * GET  /api/admin/roles              - List all admins (requires canManageAdmins)
+ * POST /api/admin/login                   - Admin login (requires existing user auth + admin privilege)
+ * GET  /api/admin/me                      - Get current admin's permissions
+ * GET  /api/admin/permission-levels       - List all permission levels and their defaults (any admin)
+ * GET  /api/admin/permission-levels/:lvl  - Get details for a specific permission level (any admin)
+ * POST /api/admin/roles/assign            - Assign or change an admin role (requires canManageAdmins)
+ * DELETE /api/admin/roles/:targetId       - Remove admin role (requires canManageAdmins)
+ * GET  /api/admin/roles                   - List all admins (requires canManageAdmins)
  */
 
 const express = require('express');
 const { authenticate } = require('../middleware/authMiddleware');
 const {
   validateAdminLogin, isAdmin, getAdmin, assignRole,
-  removeAdmin, listAdmins, hasPermission, PERMISSION_LEVELS, ADMIN_AUTH_ERRORS
+  removeAdmin, listAdmins, hasPermission, PERMISSION_LEVELS, ADMIN_AUTH_ERRORS,
+  getPermissionLevelInfo, getAllPermissionLevels
 } = require('../services/adminAuthService');
 const { ErrorCodes } = require('../utils/responseFormatter');
 
@@ -73,6 +76,40 @@ router.get('/me', authenticate, (req, res) => {
     level: admin.level,
     permissions: admin.permissions
   });
+});
+
+/**
+ * GET /api/admin/permission-levels
+ * List all permission levels and their default capabilities.
+ * Requires: any admin
+ */
+router.get('/permission-levels', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const levels = getAllPermissionLevels();
+  return res.success({ levels, total: levels.length });
+});
+
+/**
+ * GET /api/admin/permission-levels/:level
+ * Get details for a specific permission level.
+ * Requires: any admin
+ */
+router.get('/permission-levels/:level', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const info = getPermissionLevelInfo(req.params.level);
+  if (!info) {
+    return res.error(
+      `Unknown level. Valid levels: ${Object.values(PERMISSION_LEVELS).join(', ')}`,
+      { code: ErrorCodes.NOT_FOUND }, 404
+    );
+  }
+  return res.success(info);
 });
 
 /**

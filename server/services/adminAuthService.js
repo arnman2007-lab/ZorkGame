@@ -208,6 +208,33 @@ function setPermission(userId, permission, value) {
 }
 
 /**
+ * Get information about a permission level including its default capabilities.
+ * @param {string} level - PERMISSION_LEVELS value
+ * @returns {{level: string, order: number, defaults: Object}|null}
+ */
+function getPermissionLevelInfo(level) {
+  const idx = LEVEL_ORDER.indexOf(level);
+  if (idx === -1) return null;
+  return {
+    level,
+    order: idx,
+    defaults: Object.assign({}, DEFAULT_PERMISSIONS[level])
+  };
+}
+
+/**
+ * Get all permission levels with their default capabilities, ordered by privilege.
+ * @returns {Object[]}
+ */
+function getAllPermissionLevels() {
+  return LEVEL_ORDER.map((level, order) => ({
+    level,
+    order,
+    defaults: Object.assign({}, DEFAULT_PERMISSIONS[level])
+  }));
+}
+
+/**
  * Assign or change an admin's role level.
  * Resets permissions to defaults for the new level, preserving no overrides.
  * Only an admin with canManageAdmins may call this.
@@ -307,6 +334,8 @@ module.exports = {
   hasPermission,
   meetsLevel,
   setPermission,
+  getPermissionLevelInfo,
+  getAllPermissionLevels,
   assignRole,
   validateAdminLogin,
   listAdmins,
