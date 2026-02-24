@@ -7377,3 +7377,29 @@ Total tests: 3299 passing
   - 2-step login: POST /api/auth/login → get JWT → POST /api/admin/login → get sessionId
   - Stub sections for Dashboard sub-panels (Players, Items, etc.) filled by next tasks
 ---
+
+## Iteration 206 - Player management section (view, edit, ban)
+- What was implemented:
+  - Created `server/services/adminPlayerService.js`
+    - upsertPlayer / getPlayer / listPlayers / countPlayers (with search/pagination)
+    - editPlayer (whitelist: username, email, notes) — logs via adminActionLog
+    - banPlayer({actorAdminId, targetUserId, reason, durationHours}) — permanent or timed bans
+    - unbanPlayer(actorAdminId, targetUserId)
+    - isBanned(userId) — auto-clears expired bans
+    - getBan(userId) / listBans()
+    - addNote / getNotes — timestamped admin notes on player records
+    - Events: PLAYER_BANNED, PLAYER_UNBANNED, PLAYER_EDITED, NOTE_ADDED
+  - Added routes to server/routes/admin.js:
+    - GET /api/admin/players — list players (canViewPlayers)
+    - GET /api/admin/players/:userId — get player + ban + notes
+    - PATCH /api/admin/players/:userId — edit player (canEditPlayers)
+    - POST /api/admin/players/:userId/ban — ban (canBan)
+    - DELETE /api/admin/players/:userId/ban — unban (canBan)
+    - GET /api/admin/players/bans/list — list all bans
+    - POST /api/admin/players/:userId/note — add note (canViewPlayers)
+  - Updated public/admin/index.html Players section:
+    - Player list table with search
+    - Ban modal (reason + optional duration)
+    - Ban list with Unban button
+  - Created tests/adminPlayerService.test.js — 55 tests
+---

@@ -142,11 +142,29 @@
 
     <!-- ── Players ── -->
     <section id="section-players" class="p-6 hidden">
-      <div class="flex items-center justify-between mb-4">
-        <p class="text-slate-400 text-sm">Player management (view, edit, ban) — see Players section</p>
+      <div class="flex items-center gap-3 mb-4">
+        <input id="player-search" type="text" placeholder="Search by username…"
+          class="bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm w-56 focus:outline-none focus:border-amber-500" />
+        <button onclick="loadPlayers()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm">Search</button>
+        <button onclick="showBans()" class="px-3 py-1.5 bg-red-900/50 hover:bg-red-900 border border-red-700 rounded text-sm text-red-300">View Bans</button>
       </div>
-      <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 text-slate-400 text-sm text-center">
-        Player Management panel — loaded in the Players section
+      <div id="players-content" class="bg-slate-800 rounded-lg border border-slate-700">
+        <p class="text-slate-400 text-sm p-4">Loading players…</p>
+      </div>
+      <!-- Ban modal -->
+      <div id="ban-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 w-full max-w-sm shadow-xl">
+          <h3 class="font-semibold mb-4">Ban Player <span id="ban-target-name" class="text-amber-400"></span></h3>
+          <label class="block text-sm text-slate-300 mb-1">Reason</label>
+          <input id="ban-reason" type="text" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm mb-3 focus:outline-none" />
+          <label class="block text-sm text-slate-300 mb-1">Duration (hours, blank = permanent)</label>
+          <input id="ban-duration" type="number" min="1" placeholder="Permanent"
+            class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm mb-4 focus:outline-none" />
+          <div class="flex gap-2">
+            <button onclick="submitBan()" class="px-4 py-2 bg-red-700 hover:bg-red-600 rounded text-sm font-medium">Ban</button>
+            <button onclick="closeBanModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -338,6 +356,7 @@ function showSection(name, linkEl) {
   document.getElementById('section-title').textContent = titles[name] || name;
 
   if (name === 'dashboard') loadDashboard();
+  if (name === 'players')   loadPlayers();
   if (name === 'stats')     loadStats();
   if (name === 'actionlog') loadActionLog();
   if (name === 'admins')    loadAdmins();
@@ -447,6 +466,99 @@ async function loadAdmins() {
   } catch (err) {
     el.innerHTML = `<p class="text-red-400 text-sm">Error: ${err.message}</p>`;
   }
+}
+
+// ─── Players ─────────────────────────────────────────────────────────────────
+let banTargetId = null;
+
+async function loadPlayers() {
+  const el = document.getElementById('players-content');
+  const search = document.getElementById('player-search').value.trim();
+  try {
+    const data = await apiFetch('/api/admin/players?search=' + encodeURIComponent(search) + '&limit=50');
+    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error}</p>`; return; }
+    const players = data.data.players || [];
+    if (!players.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No players found.</p>'; return; }
+    el.innerHTML = `<table class="w-full text-sm">
+      <thead class="bg-slate-700 text-slate-300 text-xs uppercase">
+        <tr>
+          <th class="text-left px-3 py-2">ID</th>
+          <th class="text-left px-3 py-2">Username</th>
+          <th class="text-left px-3 py-2">Email</th>
+          <th class="text-left px-3 py-2">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-700">
+        ${players.map(p => `<tr class="hover:bg-slate-750">
+          <td class="px-3 py-2 font-mono text-xs text-slate-400">${p.userId}</td>
+          <td class="px-3 py-2 font-medium">${p.username || '—'}</td>
+          <td class="px-3 py-2 text-slate-400">${p.email || '—'}</td>
+          <td class="px-3 py-2">
+            <button onclick="openBanModal('${p.userId}','${p.username}')"
+              class="px-2 py-0.5 bg-red-900/50 hover:bg-red-900 border border-red-700 rounded text-xs text-red-300 mr-1">Ban</button>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  } catch(e) { el.innerHTML = `<p class="text-red-400 text-sm p-4">Error: ${e.message}</p>`; }
+}
+
+async function showBans() {
+  const el = document.getElementById('players-content');
+  try {
+    const data = await apiFetch('/api/admin/players/bans/list');
+    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error}</p>`; return; }
+    const bans = data.data.bans || [];
+    if (!bans.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No active bans.</p>'; return; }
+    el.innerHTML = `<table class="w-full text-sm">
+      <thead class="bg-slate-700 text-slate-300 text-xs uppercase">
+        <tr><th class="text-left px-3 py-2">User ID</th><th class="text-left px-3 py-2">Reason</th>
+        <th class="text-left px-3 py-2">Type</th><th class="text-left px-3 py-2">Expires</th>
+        <th class="text-left px-3 py-2">Actions</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-700">
+        ${bans.map(b => `<tr>
+          <td class="px-3 py-2 font-mono text-xs">${b.userId}</td>
+          <td class="px-3 py-2">${b.reason}</td>
+          <td class="px-3 py-2">${b.permanent ? '<span class="text-red-400">Permanent</span>' : 'Temporary'}</td>
+          <td class="px-3 py-2 text-slate-400 text-xs">${b.expiresAt ? new Date(b.expiresAt).toLocaleString() : '—'}</td>
+          <td class="px-3 py-2">
+            <button onclick="unbanPlayer('${b.userId}')"
+              class="px-2 py-0.5 bg-green-900/50 hover:bg-green-900 border border-green-700 rounded text-xs text-green-300">Unban</button>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  } catch(e) { el.innerHTML = `<p class="text-red-400 text-sm p-4">Error: ${e.message}</p>`; }
+}
+
+function openBanModal(userId, username) {
+  banTargetId = userId;
+  document.getElementById('ban-target-name').textContent = username;
+  document.getElementById('ban-reason').value = '';
+  document.getElementById('ban-duration').value = '';
+  document.getElementById('ban-modal').classList.remove('hidden');
+}
+function closeBanModal() {
+  banTargetId = null;
+  document.getElementById('ban-modal').classList.add('hidden');
+}
+
+async function submitBan() {
+  if (!banTargetId) return;
+  const reason = document.getElementById('ban-reason').value.trim();
+  const durStr = document.getElementById('ban-duration').value.trim();
+  const durationHours = durStr ? parseFloat(durStr) : null;
+  await apiFetch(`/api/admin/players/${banTargetId}/ban`, {
+    method: 'POST', body: JSON.stringify({ reason, durationHours })
+  });
+  closeBanModal();
+  loadPlayers();
+}
+
+async function unbanPlayer(userId) {
+  await apiFetch(`/api/admin/players/${userId}/ban`, { method: 'DELETE' });
+  showBans();
 }
 
 // Enter key on login

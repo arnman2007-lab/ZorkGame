@@ -16,6 +16,7 @@ const {
   removeAdmin, listAdmins, hasPermission, PERMISSION_LEVELS, ADMIN_AUTH_ERRORS,
   getPermissionLevelInfo, getAllPermissionLevels
 } = require('../services/adminAuthService');
+const playerMgmt = require('../services/adminPlayerService');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const actionLog = require('../services/adminActionLog');
 const adminSession = require('../services/adminSessionService');
@@ -266,6 +267,118 @@ router.get('/action-log', authenticate, requireManageAdmins, (req, res) => {
   const entries = actionLog.getLog(opts);
   const total = actionLog.countLog(opts);
   return res.success({ entries, total });
+});
+
+// ─── Player Management ────────────────────────────────────────────────────────
+
+function requireViewPlayers(req, res, next) {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', { code: ErrorCodes.FORBIDDEN }, 403);
+  if (!hasPermission(req.user.id, 'canViewPlayers')) return res.error('canViewPlayers required', { code: ErrorCodes.FORBIDDEN }, 403);
+  next();
+}
+function requireEditPlayers(req, res, next) {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', { code: ErrorCodes.FORBIDDEN }, 403);
+  if (!hasPermission(req.user.id, 'canEditPlayers')) return res.error('canEditPlayers required', { code: ErrorCodes.FORBIDDEN }, 403);
+  next();
+}
+function requireBan(req, res, next) {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', { code: ErrorCodes.FORBIDDEN }, 403);
+  if (!hasPermission(req.user.id, 'canBan')) return res.error('canBan required', { code: ErrorCodes.FORBIDDEN }, 403);
+  next();
+}
+
+/**
+ * GET /api/admin/players
+ * List players. Query: ?search=&limit=&offset=
+ */
+router.get('/players', authenticate, requireViewPlayers, (req, res) => {
+  const { search = '', limit, offset } = req.query;
+  const opts = { search, limit: parseInt(limit, 10) || 50, offset: parseInt(offset, 10) || 0 };
+  const players = playerMgmt.listPlayers(opts);
+  const total = playerMgmt.countPlayers(search);
+  return res.success({ players, total });
+});
+
+/**
+ * GET /api/admin/players/:userId
+ * Get a specific player.
+ */
+router.get('/players/:userId', authenticate, requireViewPlayers, (req, res) => {
+  const player = playerMgmt.getPlayer(req.params.userId);
+  if (!player) return res.error('Player not found', { code: ErrorCodes.NOT_FOUND }, 404);
+  const ban = playerMgmt.getBan(req.params.userId);
+  const notes = playerMgmt.getNotes(req.params.userId);
+  return res.success({ player, ban, notes });
+});
+
+/**
+ * PATCH /api/admin/players/:userId
+ * Edit player fields. Body: { username?, email? }
+ */
+router.patch('/players/:userId', authenticate, requireEditPlayers, (req, res) => {
+  const result = playerMgmt.editPlayer(req.user.id, req.params.userId, req.body || {});
+  if (!result.success) {
+    if (result.error === playerMgmt.BAN_ERRORS.NOT_FOUND) return res.error('Player not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    return res.error('Edit failed', { code: ErrorCodes.INTERNAL_ERROR }, 500);
+  }
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
+    action: 'player_edited', details: { targetUserId: req.params.userId, changes: req.body }, ip: req.ip });
+  return res.success({ player: result.player });
+});
+
+/**
+ * POST /api/admin/players/:userId/ban
+ * Ban a player. Body: { reason, durationHours? }
+ */
+router.post('/players/:userId/ban', authenticate, requireBan, (req, res) => {
+  const { reason, durationHours = null } = req.body || {};
+  const result = playerMgmt.banPlayer({
+    actorAdminId: req.user.id, targetUserId: req.params.userId, reason, durationHours
+  });
+  if (!result.success) {
+    if (result.error === playerMgmt.BAN_ERRORS.ALREADY_BANNED) return res.error('Player already banned', { code: ErrorCodes.VALIDATION_ERROR }, 409);
+    if (result.error === playerMgmt.BAN_ERRORS.INVALID_DURATION) return res.error('Invalid durationHours', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    return res.error('Ban failed', { code: ErrorCodes.INTERNAL_ERROR }, 500);
+  }
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.BAN,
+    action: 'player_banned', details: { targetUserId: req.params.userId, reason, durationHours }, ip: req.ip });
+  return res.success({ ban: result.ban });
+});
+
+/**
+ * DELETE /api/admin/players/:userId/ban
+ * Unban a player.
+ */
+router.delete('/players/:userId/ban', authenticate, requireBan, (req, res) => {
+  const result = playerMgmt.unbanPlayer(req.user.id, req.params.userId);
+  if (!result.success) {
+    if (result.error === playerMgmt.BAN_ERRORS.NOT_BANNED) return res.error('Player is not banned', { code: ErrorCodes.NOT_FOUND }, 404);
+    return res.error('Unban failed', { code: ErrorCodes.INTERNAL_ERROR }, 500);
+  }
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.BAN,
+    action: 'player_unbanned', details: { targetUserId: req.params.userId }, ip: req.ip });
+  return res.success({ message: 'Player unbanned' });
+});
+
+/**
+ * GET /api/admin/players/bans/list
+ * List all current bans.
+ */
+router.get('/players/bans/list', authenticate, requireViewPlayers, (req, res) => {
+  return res.success({ bans: playerMgmt.listBans() });
+});
+
+/**
+ * POST /api/admin/players/:userId/note
+ * Add an admin note to a player. Body: { note }
+ */
+router.post('/players/:userId/note', authenticate, requireViewPlayers, (req, res) => {
+  const { note } = req.body || {};
+  const result = playerMgmt.addNote(req.user.id, req.params.userId, note);
+  if (!result.success) return res.error(result.error || 'Failed', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
+    action: 'note_added', details: { targetUserId: req.params.userId }, ip: req.ip });
+  return res.success({ notes: result.notes });
 });
 
 module.exports = router;
