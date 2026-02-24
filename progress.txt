@@ -7338,3 +7338,22 @@ Total tests: 3299 passing
   - Added GET /api/admin/action-log route (canManageAdmins required)
   - Created tests/adminActionLog.test.js — 42 tests
 ---
+
+## Iteration 204 - Admin session timeout
+- What was implemented:
+  - Created `server/services/adminSessionService.js`
+    - createSession(userId, level, meta) — creates admin session with expiry
+    - validateSession(sessionId) — validates session, refreshes expiry on success, removes if expired
+    - terminateSession(sessionId) — explicit logout
+    - terminateUserSessions(userId) — revoke all sessions for a user
+    - getSession(sessionId) — read-only session lookup
+    - getUserSessions(userId) — all active sessions for a user
+    - getActiveSessionCount() — count non-expired sessions
+    - cleanupExpired() — sweep and remove all expired sessions
+    - configure({timeoutMs, maxSessions}) — default 30min timeout
+    - Events: SESSION_CREATED, SESSION_REFRESHED, SESSION_EXPIRED, SESSION_TERMINATED
+  - Wired into server/routes/admin.js:
+    - POST /api/admin/login now creates admin session, returns sessionId + expiresAt
+    - POST /api/admin/logout terminates session by sessionId
+  - Created tests/adminSessionService.test.js — 40 tests
+---

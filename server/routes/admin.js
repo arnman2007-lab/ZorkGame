@@ -18,6 +18,7 @@ const {
 } = require('../services/adminAuthService');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const actionLog = require('../services/adminActionLog');
+const adminSession = require('../services/adminSessionService');
 
 const router = express.Router();
 
@@ -48,11 +49,13 @@ router.post('/login', authenticate, (req, res) => {
     return res.error('Admin login failed', { code: ErrorCodes.UNAUTHORIZED }, 401);
   }
 
+  const sess = adminSession.createSession(userId, result.admin.level, { ip: req.ip });
+
   actionLog.logAction({
     adminUserId: userId,
     category: actionLog.ACTION_CATEGORIES.AUTH,
     action: 'admin_login',
-    details: { level: result.admin.level },
+    details: { level: result.admin.level, sessionId: sess.session.sessionId },
     ip: req.ip
   });
 
@@ -60,8 +63,33 @@ router.post('/login', authenticate, (req, res) => {
     userId: result.admin.userId,
     level: result.admin.level,
     permissions: result.admin.permissions,
+    sessionId: sess.session.sessionId,
+    expiresAt: sess.session.expiresAt,
     message: `Admin login successful. Level: ${result.admin.level}`
   });
+});
+
+/**
+ * POST /api/admin/logout
+ * Terminate admin session. Body: { sessionId }
+ */
+router.post('/logout', authenticate, (req, res) => {
+  const { sessionId } = req.body || {};
+  if (!sessionId) {
+    return res.error('sessionId is required', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+  const r = adminSession.terminateSession(sessionId);
+  if (!r.success) {
+    return res.error('Session not found', { code: ErrorCodes.NOT_FOUND }, 404);
+  }
+  actionLog.logAction({
+    adminUserId: req.user.id,
+    category: actionLog.ACTION_CATEGORIES.AUTH,
+    action: 'admin_logout',
+    details: { sessionId },
+    ip: req.ip
+  });
+  return res.success({ message: 'Admin session terminated' });
 });
 
 /**
