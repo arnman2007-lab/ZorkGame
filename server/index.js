@@ -14,6 +14,7 @@ const recipeRoutes = require('./routes/recipes');
 const partyRoutes = require('./routes/party');
 const guildRoutes = require('./routes/guild');
 const questRoutes = require('./routes/quest');
+const adminRoutes = require('./routes/admin');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -41,6 +42,7 @@ app.use('/api/recipes', recipeRoutes);
 app.use('/api/party', partyRoutes);
 app.use('/api/guild', guildRoutes);
 app.use('/api/quest', questRoutes);
+app.use('/api/admin', adminRoutes);
 
 // Basic routes
 app.get('/', (req, res) => {

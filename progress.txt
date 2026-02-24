@@ -7263,3 +7263,30 @@ Total tests: 3231 passing
 Total tests: 3299 passing
 
 ### Next task: Implement bank command for player interaction with bank
+
+## Iteration 200 - Admin login endpoint with permission check
+- What was implemented:
+  - Created `server/services/adminAuthService.js`
+    - PERMISSION_LEVELS: moderator, admin, super-admin
+    - DEFAULT_PERMISSIONS per level (canKick, canBan, canTeleport, canAnnounce, canViewPlayers, etc.)
+    - createAdmin(userId, level, overrides) — registers admin with permission defaults + optional overrides
+    - removeAdmin(userId) — removes admin status
+    - isAdmin(userId) — boolean check
+    - getAdmin(userId) — returns full admin record or null
+    - hasPermission(userId, permission) — checks specific boolean permission
+    - meetsLevel(userId, minLevel) — checks if admin level >= minimum required
+    - setPermission(userId, permission, value) — update individual permission
+    - validateAdminLogin(userId, requiredPermission?) — validates user is admin for login check
+    - listAdmins() — returns all admin records
+    - serializePermissions(userId) — JSON string for database storage
+    - Events: ADMIN_CREATED, ADMIN_REMOVED, PERMISSION_CHANGED, ADMIN_LOGIN
+  - Created `server/routes/admin.js`
+    - POST /api/admin/login — validates JWT then checks admin registry
+    - GET /api/admin/me — returns current admin's level and permissions
+  - Registered /api/admin routes in server/index.js
+  - Created `tests/adminAuthService.test.js` — 73 tests
+- Learnings for future iterations:
+  - Admin system uses in-memory registry; database persistence handled separately
+  - meetsLevel uses LEVEL_ORDER array index comparison
+  - Routes use existing authenticate middleware + adminAuthService.validateAdminLogin
+---
