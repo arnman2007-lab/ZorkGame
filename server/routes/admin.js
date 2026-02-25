@@ -18,6 +18,8 @@ const {
 } = require('../services/adminAuthService');
 const playerMgmt = require('../services/adminPlayerService');
 const itemMgmt = require('../services/adminItemService');
+const npcMgmt = require('../services/adminNpcService');
+const questMgmt = require('../services/adminQuestService');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const actionLog = require('../services/adminActionLog');
 const adminSession = require('../services/adminSessionService');
@@ -435,6 +437,100 @@ router.delete('/items/:id', authenticate, requireEditContent, (req, res) => {
   actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.ITEM,
     action: 'item_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
   return res.success({ message: 'Item deleted' });
+});
+
+// ─── NPC Management ───────────────────────────────────────────────────────────
+
+/** GET /api/admin/npcs */
+router.get('/npcs', authenticate, requireViewPlayers, (req, res) => {
+  const { search = '', npc_type = '', limit, offset } = req.query;
+  const npcs = npcMgmt.listNpcs({ search, npc_type, limit: parseInt(limit, 10) || 50, offset: parseInt(offset, 10) || 0 });
+  const total = npcMgmt.countNpcs(search, npc_type);
+  return res.success({ npcs, total, types: npcMgmt.NPC_TYPES });
+});
+
+/** GET /api/admin/npcs/:id */
+router.get('/npcs/:id', authenticate, requireViewPlayers, (req, res) => {
+  const npc = npcMgmt.getNpc(parseInt(req.params.id, 10));
+  if (!npc) return res.error('NPC not found', { code: ErrorCodes.NOT_FOUND }, 404);
+  return res.success({ npc });
+});
+
+/** POST /api/admin/npcs */
+router.post('/npcs', authenticate, requireEditContent, (req, res) => {
+  const result = npcMgmt.createNpc(req.user.id, req.body || {});
+  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.NPC,
+    action: 'npc_created', details: { id: result.npc.id, name: result.npc.name }, ip: req.ip });
+  return res.success({ npc: result.npc }, 201);
+});
+
+/** PATCH /api/admin/npcs/:id */
+router.patch('/npcs/:id', authenticate, requireEditContent, (req, res) => {
+  const result = npcMgmt.updateNpc(req.user.id, parseInt(req.params.id, 10), req.body || {});
+  if (!result.success) {
+    if (result.error === npcMgmt.NPC_ERRORS.NOT_FOUND) return res.error('NPC not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.NPC,
+    action: 'npc_updated', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+  return res.success({ npc: result.npc });
+});
+
+/** DELETE /api/admin/npcs/:id */
+router.delete('/npcs/:id', authenticate, requireEditContent, (req, res) => {
+  const result = npcMgmt.deleteNpc(req.user.id, parseInt(req.params.id, 10));
+  if (!result.success) return res.error('NPC not found', { code: ErrorCodes.NOT_FOUND }, 404);
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.NPC,
+    action: 'npc_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+  return res.success({ message: 'NPC deleted' });
+});
+
+// ─── Quest Management ─────────────────────────────────────────────────────────
+
+/** GET /api/admin/quests */
+router.get('/quests', authenticate, requireViewPlayers, (req, res) => {
+  const { search = '', quest_type = '', limit, offset } = req.query;
+  const quests = questMgmt.listQuests({ search, quest_type, limit: parseInt(limit, 10) || 50, offset: parseInt(offset, 10) || 0 });
+  const total = questMgmt.countQuests(search, quest_type);
+  return res.success({ quests, total, types: questMgmt.QUEST_TYPES });
+});
+
+/** GET /api/admin/quests/:id */
+router.get('/quests/:id', authenticate, requireViewPlayers, (req, res) => {
+  const q = questMgmt.getQuest(parseInt(req.params.id, 10));
+  if (!q) return res.error('Quest not found', { code: ErrorCodes.NOT_FOUND }, 404);
+  return res.success({ quest: q });
+});
+
+/** POST /api/admin/quests */
+router.post('/quests', authenticate, requireEditContent, (req, res) => {
+  const result = questMgmt.createQuest(req.user.id, req.body || {});
+  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+    action: 'quest_created', details: { id: result.quest.id, name: result.quest.name }, ip: req.ip });
+  return res.success({ quest: result.quest }, 201);
+});
+
+/** PATCH /api/admin/quests/:id */
+router.patch('/quests/:id', authenticate, requireEditContent, (req, res) => {
+  const result = questMgmt.updateQuest(req.user.id, parseInt(req.params.id, 10), req.body || {});
+  if (!result.success) {
+    if (result.error === questMgmt.QUEST_ERRORS.NOT_FOUND) return res.error('Quest not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+    action: 'quest_updated', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+  return res.success({ quest: result.quest });
+});
+
+/** DELETE /api/admin/quests/:id */
+router.delete('/quests/:id', authenticate, requireEditContent, (req, res) => {
+  const result = questMgmt.deleteQuest(req.user.id, parseInt(req.params.id, 10));
+  if (!result.success) return res.error('Quest not found', { code: ErrorCodes.NOT_FOUND }, 404);
+  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+    action: 'quest_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+  return res.success({ message: 'Quest deleted' });
 });
 
 module.exports = router;
