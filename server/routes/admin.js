@@ -7,6 +7,7 @@
  * POST /api/admin/roles/assign            - Assign or change an admin role (requires canManageAdmins)
  * DELETE /api/admin/roles/:targetId       - Remove admin role (requires canManageAdmins)
  * GET  /api/admin/roles                   - List all admins (requires canManageAdmins)
+ * GET  /api/admin/stats                   - Server statistics dashboard data (any admin)
  */
 
 const express = require('express');
@@ -24,6 +25,7 @@ const mapMgmt = require('../services/adminMapService');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const actionLog = require('../services/adminActionLog');
 const adminSession = require('../services/adminSessionService');
+const serverStats = require('../services/serverStatsService');
 
 const router = express.Router();
 
@@ -614,6 +616,45 @@ router.delete('/maps/:mapId/locations/:locId', authenticate, requireEditContent,
   actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
     action: 'location_deleted', details: { mapId, locId }, ip: req.ip });
   return res.success({ message: 'Location deleted' });
+});
+
+// ─── Server Statistics ────────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/stats
+ * Return server statistics snapshot. Requires any admin account.
+ */
+router.get('/stats', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+
+  // Register live providers that are available at request time
+  serverStats.registerProvider('actionLog', () => {
+    const recent = actionLog.getLog({ limit: 10 });
+    const total = actionLog.countLog({});
+    return { recentEntries: recent.length, totalEntries: total };
+  });
+
+  serverStats.registerProvider('adminSessions', () => ({
+    active: adminSession.getActiveSessionCount ? adminSession.getActiveSessionCount() : 0
+  }));
+
+  serverStats.registerProvider('content', () => ({
+    items: itemMgmt.countItems('', ''),
+    npcs: npcMgmt.countNpcs('', ''),
+    quests: questMgmt.countQuests('', ''),
+    maps: mapMgmt.countMaps('')
+  }));
+
+  serverStats.registerProvider('players', () => ({
+    total: playerMgmt.countPlayers(''),
+    banned: (playerMgmt.listBans() || []).length
+  }));
+
+  const snapshot = serverStats.getStats();
+  return res.success({ stats: snapshot });
 });
 
 module.exports = router;
