@@ -7426,3 +7426,30 @@ Total tests: 3299 passing
     - Edit and delete buttons per row
   - Created tests/adminItemService.test.js — 64 tests
 ---
+
+## Iteration 209 - Create quest creation/editing interface
+- What was implemented:
+  - Created server/services/adminQuestService.js (in-memory quest CRUD service)
+  - Quest fields: id, name, description, quest_type, repeatable, min_level, requirements_json, rewards_json, chain_quest_ids
+  - QUEST_TYPES: kill, collection, delivery, exploration, escort, chain, daily, weekly, generic
+  - Validation: name required, duplicate name check (case-insensitive), quest_type enum check, min_level >= 1
+  - Events: QUEST_CREATED, QUEST_UPDATED, QUEST_DELETED via EventEmitter
+  - Created tests/adminQuestService.test.js (66 tests, all passing)
+  - Added quest CRUD routes to server/routes/admin.js (GET/POST/PATCH/DELETE /api/admin/quests)
+  - Uses ACTION_CATEGORIES.CONTENT for action logging (no dedicated QUEST category exists)
+  - Updated package.json: added adminNpcService.test.js and adminQuestService.test.js to main test command
+
+- Files changed:
+  - server/services/adminQuestService.js (new)
+  - tests/adminQuestService.test.js (new)
+  - server/routes/admin.js (added quest import and 5 quest routes)
+  - package.json (added 2 tests to main test command, 2 new dedicated scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Admin service pattern: in-memory Map catalog, nextId counter, EventEmitter for events
+  - Tests use section()/assert()/assertEqual() helpers, call reset() before each section
+  - Admin routes follow: requireViewPlayers for GET, requireEditContent for POST/PATCH/DELETE
+  - ACTION_CATEGORIES has: AUTH, ROLE, PLAYER, ITEM, NPC, CONTENT, etc. — no QUEST category, use CONTENT
+  - Both adminNpcService.test.js AND adminQuestService.test.js must be added to the main npm test command
+---

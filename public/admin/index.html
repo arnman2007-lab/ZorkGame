@@ -232,8 +232,57 @@
 
     <!-- ── NPCs ── -->
     <section id="section-npcs" class="p-6 hidden">
-      <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 text-slate-400 text-sm text-center">
-        NPC creation/editing interface — loaded in the NPCs section
+      <div class="flex items-center gap-3 mb-4">
+        <input id="npc-search" type="text" placeholder="Search NPCs…"
+          class="bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-amber-500" />
+        <select id="npc-type-filter" onchange="loadNpcs()"
+          class="bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm">
+          <option value="">All types</option>
+        </select>
+        <button onclick="loadNpcs()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm">Search</button>
+        <button onclick="openNpcModal(null)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">+ New NPC</button>
+      </div>
+      <div id="npcs-content" class="bg-slate-800 rounded-lg border border-slate-700">
+        <p class="text-slate-400 text-sm p-4">Loading…</p>
+      </div>
+      <!-- NPC modal -->
+      <div id="npc-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 w-full max-w-lg shadow-xl overflow-y-auto max-h-screen">
+          <h3 id="npc-modal-title" class="font-semibold mb-4 text-amber-400">New NPC</h3>
+          <div class="grid grid-cols-2 gap-3 mb-3">
+            <div class="col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Name *</label>
+              <input id="npc-name" type="text" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Description</label>
+              <textarea id="npc-desc" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none resize-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Type</label>
+              <select id="npc-type" class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm"></select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Level</label>
+              <input id="npc-level" type="number" min="1" value="1"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div class="flex items-center gap-2 col-span-2">
+              <input id="npc-hostile" type="checkbox" class="rounded" />
+              <label class="text-sm text-slate-300">Is Hostile</label>
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Dialogue JSON</label>
+              <textarea id="npc-dialogue" rows="2" placeholder="{}"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm font-mono focus:outline-none resize-none"></textarea>
+            </div>
+          </div>
+          <div id="npc-modal-error" class="hidden text-red-400 text-xs mb-3"></div>
+          <div class="flex gap-2">
+            <button onclick="submitNpc()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">Save</button>
+            <button onclick="closeNpcModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -246,8 +295,145 @@
 
     <!-- ── Map Editor ── -->
     <section id="section-map" class="p-6 hidden">
-      <div class="bg-slate-800 rounded-lg border border-slate-700 p-6 text-slate-400 text-sm text-center">
-        Map editor (visual grid interface) — loaded in the Map section
+      <div class="flex gap-4">
+
+        <!-- Left: Map List -->
+        <div class="w-64 flex-shrink-0">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="font-semibold text-slate-200 text-sm">Maps</h3>
+            <button onclick="openMapModal(null)"
+              class="px-2 py-1 bg-amber-600 hover:bg-amber-500 rounded text-xs font-medium text-slate-900">+ New</button>
+          </div>
+          <div id="map-list" class="space-y-1">
+            <p class="text-slate-400 text-xs p-2">Loading…</p>
+          </div>
+        </div>
+
+        <!-- Right: Grid Editor -->
+        <div class="flex-1 min-w-0">
+          <div id="map-editor-empty" class="bg-slate-800 rounded-lg border border-slate-700 p-8 text-slate-400 text-sm text-center">
+            Select a map from the list to edit it
+          </div>
+
+          <div id="map-editor-panel" class="hidden">
+            <!-- Map header -->
+            <div class="flex items-center gap-3 mb-3 flex-wrap">
+              <h3 id="map-editor-title" class="font-semibold text-slate-200"></h3>
+              <span id="map-editor-info" class="text-xs text-slate-400"></span>
+              <button id="map-edit-btn"
+                class="px-2 py-1 bg-blue-800/50 hover:bg-blue-800 border border-blue-700 rounded text-xs text-blue-300">Edit Map</button>
+              <button id="map-delete-btn"
+                class="px-2 py-1 bg-red-900/50 hover:bg-red-900 border border-red-700 rounded text-xs text-red-300">Delete Map</button>
+            </div>
+
+            <!-- Grid controls -->
+            <div class="flex items-center gap-3 mb-3 flex-wrap">
+              <span class="text-slate-400 text-xs">Viewport offset:</span>
+              <label class="text-xs text-slate-400">X:
+                <input id="grid-offset-x" type="number" min="0" value="0"
+                  class="w-16 bg-slate-700 border border-slate-600 rounded px-2 py-0.5 text-xs ml-1"
+                  onchange="renderGrid()" />
+              </label>
+              <label class="text-xs text-slate-400">Y:
+                <input id="grid-offset-y" type="number" min="0" value="0"
+                  class="w-16 bg-slate-700 border border-slate-600 rounded px-2 py-0.5 text-xs ml-1"
+                  onchange="renderGrid()" />
+              </label>
+              <div class="flex items-center gap-2 ml-auto">
+                <span class="w-3 h-3 rounded-sm bg-slate-600 inline-block border border-slate-500"></span>
+                <span class="text-xs text-slate-400">Empty</span>
+                <span class="w-3 h-3 rounded-sm bg-green-700 inline-block border border-green-600"></span>
+                <span class="text-xs text-slate-400">Location</span>
+                <span class="w-3 h-3 rounded-sm bg-blue-700 inline-block border border-blue-600"></span>
+                <span class="text-xs text-slate-400">Safe Zone</span>
+              </div>
+            </div>
+
+            <!-- Grid -->
+            <div id="map-grid-container"
+              class="bg-slate-900 rounded border border-slate-700 overflow-auto p-2 max-h-96">
+              <div id="map-grid" class="inline-grid gap-px"
+                style="grid-template-columns: repeat(20, 1.5rem);">
+              </div>
+            </div>
+            <p class="text-xs text-slate-500 mt-2">Showing 20×20 cells. Adjust X/Y offset to navigate. Click a cell to add/edit a location.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Map Create/Edit Modal -->
+      <div id="map-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 w-full max-w-md shadow-xl">
+          <h3 id="map-modal-title" class="font-semibold mb-4 text-amber-400">New Map</h3>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Name *</label>
+              <input id="map-name" type="text"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Description</label>
+              <textarea id="map-desc" rows="2"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm resize-none focus:outline-none"></textarea>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Width (columns)</label>
+                <input id="map-width" type="number" min="1" max="10000" value="100"
+                  class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Height (rows)</label>
+                <input id="map-height" type="number" min="1" max="10000" value="100"
+                  class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="map-instance" type="checkbox" class="rounded" />
+              <label class="text-sm text-slate-300">Is Instance (dungeon, house, shop interior)</label>
+            </div>
+          </div>
+          <div id="map-modal-error" class="hidden text-red-400 text-xs mt-3"></div>
+          <div class="flex gap-2 mt-4">
+            <button onclick="submitMap()"
+              class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">Save</button>
+            <button onclick="closeMapModal()"
+              class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Location Edit Modal -->
+      <div id="location-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 w-full max-w-md shadow-xl">
+          <h3 id="location-modal-title" class="font-semibold mb-1 text-amber-400">Edit Location</h3>
+          <p id="location-coords" class="text-xs text-slate-400 mb-4"></p>
+          <div class="space-y-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Title</label>
+              <input id="loc-title" type="text"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Description</label>
+              <textarea id="loc-desc" rows="3"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm resize-none focus:outline-none"></textarea>
+            </div>
+            <div class="flex items-center gap-2">
+              <input id="loc-safe" type="checkbox" class="rounded" />
+              <label class="text-sm text-slate-300">Safe Zone (no combat)</label>
+            </div>
+          </div>
+          <div id="location-modal-error" class="hidden text-red-400 text-xs mt-3"></div>
+          <div class="flex gap-2 mt-4">
+            <button onclick="submitLocation()"
+              class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">Save</button>
+            <button id="location-delete-btn" onclick="deleteLocation()"
+              class="hidden px-4 py-2 bg-red-700 hover:bg-red-600 rounded text-sm text-white">Delete</button>
+            <button onclick="closeLocationModal()"
+              class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -413,6 +599,8 @@ function showSection(name, linkEl) {
   if (name === 'dashboard') loadDashboard();
   if (name === 'players')   loadPlayers();
   if (name === 'items')     loadItems();
+  if (name === 'npcs')      loadNpcs();
+  if (name === 'map')       loadMaps();
   if (name === 'stats')     loadStats();
   if (name === 'actionlog') loadActionLog();
   if (name === 'admins')    loadAdmins();
@@ -744,6 +932,342 @@ async function deleteItem(itemId) {
   if (!confirm('Delete this item?')) return;
   await apiFetch(`/api/admin/items/${itemId}`, { method: 'DELETE' });
   loadItems();
+}
+
+// ─── NPCs ────────────────────────────────────────────────────────────────────
+let editingNpcId = null;
+
+async function loadNpcs() {
+  const el = document.getElementById('npcs-content');
+  const search = document.getElementById('npc-search').value.trim();
+  const npc_type = document.getElementById('npc-type-filter').value;
+  try {
+    const data = await apiFetch(`/api/admin/npcs?search=${encodeURIComponent(search)}&npc_type=${npc_type}&limit=50`);
+    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error}</p>`; return; }
+
+    const types = data.data.types || [];
+    const filterSel = document.getElementById('npc-type-filter');
+    if (filterSel.options.length <= 1) {
+      types.forEach(t => { const o = new Option(t, t); filterSel.add(o); });
+    }
+    const typeSel = document.getElementById('npc-type');
+    if (typeSel && typeSel.options.length === 0) {
+      types.forEach(t => { const o = new Option(t, t); typeSel.add(o); });
+    }
+
+    const npcs = data.data.npcs || [];
+    if (!npcs.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No NPCs found.</p>'; return; }
+    el.innerHTML = `<table class="w-full text-sm">
+      <thead class="bg-slate-700 text-slate-300 text-xs uppercase">
+        <tr>
+          <th class="text-left px-3 py-2">ID</th>
+          <th class="text-left px-3 py-2">Name</th>
+          <th class="text-left px-3 py-2">Type</th>
+          <th class="text-right px-3 py-2">Level</th>
+          <th class="text-left px-3 py-2">Hostile</th>
+          <th class="text-left px-3 py-2">Actions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-700">
+        ${npcs.map(n => `<tr class="hover:bg-slate-750">
+          <td class="px-3 py-2 text-slate-400 text-xs">${n.id}</td>
+          <td class="px-3 py-2 font-medium">${n.name}</td>
+          <td class="px-3 py-2"><span class="bg-slate-700 px-1.5 py-0.5 rounded text-xs">${n.npc_type}</span></td>
+          <td class="px-3 py-2 text-right">${n.level}</td>
+          <td class="px-3 py-2">${n.is_hostile ? '<span class="text-red-400">Yes</span>' : '<span class="text-slate-400">No</span>'}</td>
+          <td class="px-3 py-2 flex gap-1">
+            <button onclick="openNpcModal(${n.id})" class="px-2 py-0.5 bg-blue-900/50 hover:bg-blue-900 border border-blue-700 rounded text-xs text-blue-300">Edit</button>
+            <button onclick="deleteNpc(${n.id})" class="px-2 py-0.5 bg-red-900/50 hover:bg-red-900 border border-red-700 rounded text-xs text-red-300">Del</button>
+          </td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+  } catch(e) { el.innerHTML = `<p class="text-red-400 text-sm p-4">Error: ${e.message}</p>`; }
+}
+
+async function openNpcModal(npcId) {
+  editingNpcId = npcId;
+  document.getElementById('npc-modal-title').textContent = npcId ? 'Edit NPC' : 'New NPC';
+  document.getElementById('npc-modal-error').classList.add('hidden');
+
+  const data = await apiFetch('/api/admin/npcs?limit=1');
+  const types = (data.data && data.data.types) || [];
+  const typeSel = document.getElementById('npc-type');
+  if (typeSel.options.length === 0) {
+    types.forEach(t => { const o = new Option(t, t); typeSel.add(o); });
+  }
+
+  if (!npcId) {
+    document.getElementById('npc-name').value = '';
+    document.getElementById('npc-desc').value = '';
+    typeSel.value = types[0] || 'neutral';
+    document.getElementById('npc-level').value = '1';
+    document.getElementById('npc-hostile').checked = false;
+    document.getElementById('npc-dialogue').value = '{}';
+  } else {
+    const res = await apiFetch(`/api/admin/npcs/${npcId}`);
+    if (!res.success) return;
+    const n = res.data.npc;
+    document.getElementById('npc-name').value = n.name;
+    document.getElementById('npc-desc').value = n.description || '';
+    typeSel.value = n.npc_type;
+    document.getElementById('npc-level').value = n.level;
+    document.getElementById('npc-hostile').checked = n.is_hostile;
+    document.getElementById('npc-dialogue').value = JSON.stringify(n.dialogue_json || {}, null, 2);
+  }
+  document.getElementById('npc-modal').classList.remove('hidden');
+}
+
+function closeNpcModal() {
+  editingNpcId = null;
+  document.getElementById('npc-modal').classList.add('hidden');
+}
+
+async function submitNpc() {
+  const errEl = document.getElementById('npc-modal-error');
+  errEl.classList.add('hidden');
+
+  let dialogue_json = {};
+  try { dialogue_json = JSON.parse(document.getElementById('npc-dialogue').value || '{}'); } catch(e) {
+    errEl.textContent = 'Dialogue JSON is invalid'; errEl.classList.remove('hidden'); return;
+  }
+
+  const body = {
+    name: document.getElementById('npc-name').value,
+    description: document.getElementById('npc-desc').value,
+    npc_type: document.getElementById('npc-type').value,
+    level: parseInt(document.getElementById('npc-level').value, 10) || 1,
+    is_hostile: document.getElementById('npc-hostile').checked,
+    dialogue_json
+  };
+
+  const url = editingNpcId ? `/api/admin/npcs/${editingNpcId}` : '/api/admin/npcs';
+  const method = editingNpcId ? 'PATCH' : 'POST';
+  const res = await apiFetch(url, { method, body: JSON.stringify(body) });
+  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+  closeNpcModal();
+  loadNpcs();
+}
+
+async function deleteNpc(npcId) {
+  if (!confirm('Delete this NPC?')) return;
+  await apiFetch(`/api/admin/npcs/${npcId}`, { method: 'DELETE' });
+  loadNpcs();
+}
+
+// ─── Map Editor ──────────────────────────────────────────────────────────────
+let editingMapId = null;
+let selectedMapId = null;
+let selectedMapData = null;
+let editingLocId = null;
+let editingLocX = null;
+let editingLocY = null;
+
+async function loadMaps() {
+  const el = document.getElementById('map-list');
+  try {
+    const data = await apiFetch('/api/admin/maps?limit=100');
+    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-xs p-2">${data.error}</p>`; return; }
+    const maps = data.data.maps || [];
+    if (!maps.length) { el.innerHTML = '<p class="text-slate-500 text-xs p-2">No maps yet. Click "+ New" to create one.</p>'; return; }
+    el.innerHTML = maps.map(m => `
+      <button onclick="selectMap(${m.id})"
+        class="w-full text-left px-3 py-2 rounded text-xs font-medium transition-colors mb-1 ${selectedMapId === m.id ? 'bg-amber-600/30 text-amber-300 border border-amber-600/50' : 'bg-slate-700/50 hover:bg-slate-700 text-slate-300 border border-transparent'}">
+        <span class="font-semibold block">${m.name}</span>
+        <span class="text-slate-500 font-normal">${m.width}×${m.height}${m.is_instance ? ' · instance' : ''}</span>
+      </button>`).join('');
+  } catch(e) { el.innerHTML = `<p class="text-red-400 text-xs p-2">Error: ${e.message}</p>`; }
+}
+
+async function selectMap(mapId) {
+  selectedMapId = mapId;
+  loadMaps();
+
+  const panel = document.getElementById('map-editor-panel');
+  const empty = document.getElementById('map-editor-empty');
+  try {
+    const data = await apiFetch(`/api/admin/maps/${mapId}`);
+    if (!data.success) return;
+    selectedMapData = data.data.map;
+
+    panel.classList.remove('hidden');
+    empty.classList.add('hidden');
+
+    document.getElementById('map-editor-title').textContent = selectedMapData.name;
+    document.getElementById('map-editor-info').textContent =
+      `${selectedMapData.width}×${selectedMapData.height} · ${selectedMapData.locations.length} location(s)`;
+    document.getElementById('map-edit-btn').onclick = () => openMapModal(mapId);
+    document.getElementById('map-delete-btn').onclick = () => deleteMap(mapId);
+
+    document.getElementById('grid-offset-x').value = 0;
+    document.getElementById('grid-offset-y').value = 0;
+    renderGrid();
+  } catch(e) {}
+}
+
+function renderGrid() {
+  if (!selectedMapData) return;
+  const COLS = 20;
+  const ROWS = 20;
+  const offsetX = parseInt(document.getElementById('grid-offset-x').value) || 0;
+  const offsetY = parseInt(document.getElementById('grid-offset-y').value) || 0;
+
+  const locMap = {};
+  for (const loc of (selectedMapData.locations || [])) {
+    locMap[`${loc.x},${loc.y}`] = loc;
+  }
+
+  const grid = document.getElementById('map-grid');
+  grid.style.gridTemplateColumns = `repeat(${COLS}, 1.5rem)`;
+
+  let html = '';
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const x = offsetX + col;
+      const y = offsetY + row;
+
+      if (x >= selectedMapData.width || y >= selectedMapData.height) {
+        html += `<div class="w-6 h-6 border border-slate-800 bg-slate-800/30 cursor-not-allowed" title="Out of bounds (${x},${y})"></div>`;
+        continue;
+      }
+
+      const loc = locMap[`${x},${y}`];
+      let bg = loc ? (loc.is_safe_zone ? 'bg-blue-700 hover:bg-blue-600 border-blue-600' : 'bg-green-700 hover:bg-green-600 border-green-600') : 'bg-slate-600 hover:bg-slate-500 border-slate-500';
+      const title = loc ? `${loc.title} (${x},${y})` : `Empty (${x},${y})`;
+      html += `<div class="w-6 h-6 border ${bg} cursor-pointer transition-colors" onclick="openLocationModal(${x},${y})" title="${title}"></div>`;
+    }
+  }
+  grid.innerHTML = html;
+}
+
+// ── Map Modal ──────────────────────────────────────────────────────────────
+
+async function openMapModal(mapId) {
+  editingMapId = mapId;
+  document.getElementById('map-modal-error').classList.add('hidden');
+
+  if (!mapId) {
+    document.getElementById('map-modal-title').textContent = 'New Map';
+    document.getElementById('map-name').value = '';
+    document.getElementById('map-desc').value = '';
+    document.getElementById('map-width').value = '100';
+    document.getElementById('map-height').value = '100';
+    document.getElementById('map-instance').checked = false;
+  } else {
+    document.getElementById('map-modal-title').textContent = 'Edit Map';
+    const res = await apiFetch(`/api/admin/maps/${mapId}`);
+    if (!res.success) return;
+    const m = res.data.map;
+    document.getElementById('map-name').value = m.name;
+    document.getElementById('map-desc').value = m.description || '';
+    document.getElementById('map-width').value = m.width;
+    document.getElementById('map-height').value = m.height;
+    document.getElementById('map-instance').checked = m.is_instance;
+  }
+  document.getElementById('map-modal').classList.remove('hidden');
+}
+
+function closeMapModal() {
+  editingMapId = null;
+  document.getElementById('map-modal').classList.add('hidden');
+}
+
+async function submitMap() {
+  const errEl = document.getElementById('map-modal-error');
+  errEl.classList.add('hidden');
+
+  const body = {
+    name: document.getElementById('map-name').value,
+    description: document.getElementById('map-desc').value,
+    width: parseInt(document.getElementById('map-width').value, 10) || 100,
+    height: parseInt(document.getElementById('map-height').value, 10) || 100,
+    is_instance: document.getElementById('map-instance').checked
+  };
+
+  const url = editingMapId ? `/api/admin/maps/${editingMapId}` : '/api/admin/maps';
+  const method = editingMapId ? 'PATCH' : 'POST';
+  const res = await apiFetch(url, { method, body: JSON.stringify(body) });
+  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+
+  const savedId = res.data.map && res.data.map.id;
+  closeMapModal();
+  loadMaps();
+  if (savedId) selectMap(savedId);
+}
+
+async function deleteMap(mapId) {
+  if (!confirm('Delete this map and all its locations?')) return;
+  await apiFetch(`/api/admin/maps/${mapId}`, { method: 'DELETE' });
+  selectedMapId = null;
+  selectedMapData = null;
+  document.getElementById('map-editor-panel').classList.add('hidden');
+  document.getElementById('map-editor-empty').classList.remove('hidden');
+  loadMaps();
+}
+
+// ── Location Modal ─────────────────────────────────────────────────────────
+
+function openLocationModal(x, y) {
+  if (!selectedMapData) return;
+  editingLocX = x;
+  editingLocY = y;
+
+  const loc = (selectedMapData.locations || []).find(l => l.x === x && l.y === y);
+  editingLocId = loc ? loc.id : null;
+
+  document.getElementById('location-modal-title').textContent = loc ? 'Edit Location' : 'Add Location';
+  document.getElementById('location-coords').textContent = `Coordinates: (${x}, ${y}) on map "${selectedMapData.name}"`;
+  document.getElementById('loc-title').value = loc ? loc.title : `Location (${x},${y})`;
+  document.getElementById('loc-desc').value = loc ? (loc.description || '') : '';
+  document.getElementById('loc-safe').checked = loc ? loc.is_safe_zone : false;
+  document.getElementById('location-modal-error').classList.add('hidden');
+
+  const delBtn = document.getElementById('location-delete-btn');
+  if (loc) delBtn.classList.remove('hidden');
+  else delBtn.classList.add('hidden');
+
+  document.getElementById('location-modal').classList.remove('hidden');
+}
+
+function closeLocationModal() {
+  editingLocId = null;
+  editingLocX = null;
+  editingLocY = null;
+  document.getElementById('location-modal').classList.add('hidden');
+}
+
+async function submitLocation() {
+  const errEl = document.getElementById('location-modal-error');
+  errEl.classList.add('hidden');
+
+  const body = {
+    title: document.getElementById('loc-title').value,
+    description: document.getElementById('loc-desc').value,
+    is_safe_zone: document.getElementById('loc-safe').checked
+  };
+
+  let res;
+  if (editingLocId) {
+    res = await apiFetch(`/api/admin/maps/${selectedMapId}/locations/${editingLocId}`,
+      { method: 'PATCH', body: JSON.stringify(body) });
+  } else {
+    body.x = editingLocX;
+    body.y = editingLocY;
+    res = await apiFetch(`/api/admin/maps/${selectedMapId}/locations`,
+      { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+  closeLocationModal();
+  selectMap(selectedMapId);
+}
+
+async function deleteLocation() {
+  if (!editingLocId) return;
+  if (!confirm('Remove this location?')) return;
+  await apiFetch(`/api/admin/maps/${selectedMapId}/locations/${editingLocId}`, { method: 'DELETE' });
+  closeLocationModal();
+  selectMap(selectedMapId);
 }
 
 // Enter key on login
