@@ -321,7 +321,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Admin Commands
 - [x] Add "teleport" command to move players
-- [ ] Create "spawn" command for items/NPCs
+- [x] Create "spawn" command for items/NPCs
 - [ ] Add "kick" and "ban" player commands
 - [ ] Create "announce" command for server-wide messages
 - [ ] Add "godmode" toggle for testing

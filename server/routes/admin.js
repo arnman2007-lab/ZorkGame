@@ -27,6 +27,7 @@ const actionLog = require('../services/adminActionLog');
 const adminSession = require('../services/adminSessionService');
 const serverStats = require('../services/serverStatsService');
 const teleportMgmt = require('../services/adminTeleportService');
+const spawnMgmt = require('../services/adminSpawnService');
 
 const router = express.Router();
 
@@ -742,6 +743,99 @@ router.get('/teleport/log', authenticate, (req, res) => {
 
   const entries = teleportMgmt.getTeleportLog(filter);
   const total = teleportMgmt.countTeleports(filter);
+
+  return res.success({ entries, total, limit: filter.limit, offset: filter.offset });
+});
+
+// ─── Spawn ─────────────────────────────────────────────────────────────────────
+
+/**
+ * POST /api/admin/spawn
+ * Spawn an item at a location (or give to a character), or spawn an NPC at a location.
+ *
+ * Body (item at location):   { spawnType: 'item', subjectId, locationId, quantity?, reason? }
+ * Body (item to character):  { spawnType: 'item', subjectId, characterId, quantity?, reason? }
+ * Body (NPC):                { spawnType: 'npc',  subjectId, locationId, reason? }
+ *
+ * Requires: canSpawn permission
+ */
+router.post('/spawn', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  if (!hasPermission(userId, 'canSpawn')) {
+    return res.error('Access denied: insufficient permissions (canSpawn required)', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+
+  const { spawnType, subjectId, locationId, characterId, quantity, reason, subjectName, locationTitle } = req.body || {};
+
+  if (!spawnType) {
+    return res.error('spawnType is required', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+  if (!subjectId) {
+    return res.error('subjectId is required', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+
+  const subId = Number(subjectId);
+  const locId = locationId !== undefined ? Number(locationId) : undefined;
+  const charId = characterId !== undefined ? Number(characterId) : undefined;
+  const qty = quantity !== undefined ? Number(quantity) : undefined;
+
+  const data = { spawnType, subjectId: subId };
+  if (locId !== undefined) data.locationId = locId;
+  if (charId !== undefined) data.characterId = charId;
+  if (qty !== undefined) data.quantity = qty;
+  if (subjectName) data.subjectName = subjectName;
+  if (locationTitle) data.locationTitle = locationTitle;
+  if (reason) data.reason = reason;
+
+  const result = spawnMgmt.recordSpawn(userId, data);
+
+  if (!result.success) {
+    return res.error(`Spawn failed: ${result.error}`, { code: ErrorCodes.VALIDATION_ERROR, detail: result.error }, 400);
+  }
+
+  actionLog.logAction({
+    adminUserId: userId,
+    category: actionLog.ACTION_CATEGORIES.SPAWN,
+    action: `${spawnType}_spawned`,
+    details: { spawnType, subjectId: subId, locationId: locId || null, characterId: charId || null, quantity: qty || null, reason: reason || null },
+    ip: req.ip
+  });
+
+  return res.success({
+    spawn: result.record,
+    message: `${spawnType} ${subId} spawn recorded`
+  });
+});
+
+/**
+ * GET /api/admin/spawn/log
+ * Retrieve spawn log with optional filters.
+ * Query: spawnType, subjectId, adminId, locationId, limit, offset
+ * Requires: canSpawn permission
+ */
+router.get('/spawn/log', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  if (!hasPermission(userId, 'canSpawn')) {
+    return res.error('Access denied: insufficient permissions (canSpawn required)', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+
+  const { spawnType, subjectId, adminId, locationId, limit = 50, offset = 0 } = req.query;
+  const filter = {};
+  if (spawnType) filter.spawnType = spawnType;
+  if (subjectId) filter.subjectId = Number(subjectId);
+  if (adminId) filter.adminId = adminId;
+  if (locationId) filter.locationId = Number(locationId);
+  filter.limit = Math.min(Number(limit) || 50, 200);
+  filter.offset = Number(offset) || 0;
+
+  const entries = spawnMgmt.getSpawnLog(filter);
+  const total = spawnMgmt.countSpawns(filter);
 
   return res.success({ entries, total, limit: filter.limit, offset: filter.offset });
 });
