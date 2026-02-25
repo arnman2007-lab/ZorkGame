@@ -12,7 +12,8 @@ const EVENTS = {
   PLAYER_BANNED: 'PLAYER_BANNED',
   PLAYER_UNBANNED: 'PLAYER_UNBANNED',
   PLAYER_EDITED: 'PLAYER_EDITED',
-  NOTE_ADDED: 'NOTE_ADDED'
+  NOTE_ADDED: 'NOTE_ADDED',
+  PLAYER_KICKED: 'PLAYER_KICKED'
 };
 
 const BAN_ERRORS = {
@@ -31,6 +32,10 @@ const banRegistry = new Map();
 
 // Admin notes: userId → string[]
 const noteRegistry = new Map();
+
+// Kick log: array of kick records (oldest first)
+const kickLog = [];
+let nextKickId = 1;
 
 const emitter = new EventEmitter();
 
@@ -234,10 +239,89 @@ function getNotes(userId) {
   return noteRegistry.get(String(userId)) || [];
 }
 
+// ─── Kick system ──────────────────────────────────────────────────────────────
+
+/**
+ * Record a player kick. The actual session disconnect is handled by the caller.
+ * @param {Object} params
+ * @param {string|number} params.actorAdminId
+ * @param {string|number} params.targetUserId
+ * @param {string} [params.reason]
+ * @param {string} [params.username] - Display name (for log readability)
+ * @returns {{success: boolean, kick?: Object, error?: string}}
+ */
+function kickPlayer({ actorAdminId, targetUserId, reason, username }) {
+  if (!actorAdminId && actorAdminId !== 0) {
+    return { success: false, error: 'actor_required' };
+  }
+  if (!targetUserId && targetUserId !== 0) {
+    return { success: false, error: 'target_required' };
+  }
+
+  const kick = {
+    id: nextKickId++,
+    targetUserId: String(targetUserId),
+    actorAdminId: String(actorAdminId),
+    username: username || null,
+    reason: reason || 'No reason provided',
+    kickedAt: new Date().toISOString()
+  };
+
+  kickLog.push(kick);
+  emitter.emit(EVENTS.PLAYER_KICKED, { targetUserId: String(targetUserId), kick });
+  return { success: true, kick };
+}
+
+/**
+ * Get kick log entries with optional filtering.
+ * @param {Object} [opts]
+ * @param {string|number} [opts.targetUserId] - Filter by kicked player
+ * @param {string|number} [opts.adminId]      - Filter by acting admin
+ * @param {number}        [opts.limit=50]
+ * @param {number}        [opts.offset=0]
+ * @returns {Object[]} Newest first
+ */
+function getKickLog({ targetUserId, adminId, limit = 50, offset = 0 } = {}) {
+  let entries = [...kickLog].reverse();
+
+  if (targetUserId !== undefined) {
+    entries = entries.filter(e => e.targetUserId === String(targetUserId));
+  }
+  if (adminId !== undefined) {
+    entries = entries.filter(e => e.actorAdminId === String(adminId));
+  }
+
+  return entries.slice(offset, offset + limit);
+}
+
+/**
+ * Count kick log entries with optional filtering.
+ * @param {Object} [opts]
+ * @returns {number}
+ */
+function countKicks({ targetUserId, adminId } = {}) {
+  return getKickLog({ targetUserId, adminId, limit: Infinity }).length;
+}
+
+/**
+ * Get the most recent kick for a given player.
+ * @param {string|number} targetUserId
+ * @returns {Object|null}
+ */
+function getLastKick(targetUserId) {
+  const uid = String(targetUserId);
+  for (let i = kickLog.length - 1; i >= 0; i--) {
+    if (kickLog[i].targetUserId === uid) return kickLog[i];
+  }
+  return null;
+}
+
 function reset() {
   playerRegistry.clear();
   banRegistry.clear();
   noteRegistry.clear();
+  kickLog.length = 0;
+  nextKickId = 1;
 }
 
 function on(event, listener) { emitter.on(event, listener); }
@@ -258,6 +342,10 @@ module.exports = {
   listBans,
   addNote,
   getNotes,
+  kickPlayer,
+  getKickLog,
+  countKicks,
+  getLastKick,
   reset,
   on,
   off

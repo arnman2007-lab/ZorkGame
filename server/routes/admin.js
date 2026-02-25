@@ -294,6 +294,11 @@ function requireBan(req, res, next) {
   if (!hasPermission(req.user.id, 'canBan')) return res.error('canBan required', { code: ErrorCodes.FORBIDDEN }, 403);
   next();
 }
+function requireKick(req, res, next) {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', { code: ErrorCodes.FORBIDDEN }, 403);
+  if (!hasPermission(req.user.id, 'canKick')) return res.error('canKick required', { code: ErrorCodes.FORBIDDEN }, 403);
+  next();
+}
 
 /**
  * GET /api/admin/players
@@ -387,6 +392,67 @@ router.post('/players/:userId/note', authenticate, requireViewPlayers, (req, res
   actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
     action: 'note_added', details: { targetUserId: req.params.userId }, ip: req.ip });
   return res.success({ notes: result.notes });
+});
+
+/**
+ * POST /api/admin/players/:userId/kick
+ * Kick a player (disconnect without banning). Body: { reason? }
+ * Requires: canKick permission
+ */
+router.post('/players/:userId/kick', authenticate, requireKick, (req, res) => {
+  const { reason, username } = req.body || {};
+  const result = playerMgmt.kickPlayer({
+    actorAdminId: req.user.id,
+    targetUserId: req.params.userId,
+    reason,
+    username
+  });
+  if (!result.success) {
+    return res.error(result.error || 'Kick failed', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+  actionLog.logAction({
+    adminUserId: req.user.id,
+    category: actionLog.ACTION_CATEGORIES.KICK,
+    action: 'player_kicked',
+    details: { targetUserId: req.params.userId, reason: reason || null },
+    ip: req.ip
+  });
+  return res.success({ kick: result.kick });
+});
+
+/**
+ * GET /api/admin/players/:userId/kicks
+ * Get kick history for a player.
+ * Requires: canViewPlayers permission
+ */
+router.get('/players/:userId/kicks', authenticate, requireViewPlayers, (req, res) => {
+  const { limit = 50, offset = 0 } = req.query;
+  const entries = playerMgmt.getKickLog({
+    targetUserId: req.params.userId,
+    limit: Math.min(Number(limit) || 50, 200),
+    offset: Number(offset) || 0
+  });
+  const total = playerMgmt.countKicks({ targetUserId: req.params.userId });
+  return res.success({ kicks: entries, total });
+});
+
+/**
+ * GET /api/admin/kicks/log
+ * Get global kick log with optional filters.
+ * Query: targetUserId, adminId, limit, offset
+ * Requires: canKick permission
+ */
+router.get('/kicks/log', authenticate, requireKick, (req, res) => {
+  const { targetUserId, adminId, limit = 50, offset = 0 } = req.query;
+  const filter = {};
+  if (targetUserId) filter.targetUserId = targetUserId;
+  if (adminId) filter.adminId = adminId;
+  filter.limit = Math.min(Number(limit) || 50, 200);
+  filter.offset = Number(offset) || 0;
+
+  const entries = playerMgmt.getKickLog(filter);
+  const total = playerMgmt.countKicks(filter);
+  return res.success({ entries, total, limit: filter.limit, offset: filter.offset });
 });
 
 // ─── Item Management ──────────────────────────────────────────────────────────
