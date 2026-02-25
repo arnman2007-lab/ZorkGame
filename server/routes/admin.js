@@ -26,6 +26,7 @@ const { ErrorCodes } = require('../utils/responseFormatter');
 const actionLog = require('../services/adminActionLog');
 const adminSession = require('../services/adminSessionService');
 const serverStats = require('../services/serverStatsService');
+const teleportMgmt = require('../services/adminTeleportService');
 
 const router = express.Router();
 
@@ -655,6 +656,94 @@ router.get('/stats', authenticate, (req, res) => {
 
   const snapshot = serverStats.getStats();
   return res.success({ stats: snapshot });
+});
+
+// ─── Teleport ─────────────────────────────────────────────────────────────────
+
+/**
+ * POST /api/admin/teleport
+ * Teleport a player's character to a specified location.
+ * Body: { characterId, locationId, reason }
+ * Requires: canTeleport permission
+ */
+router.post('/teleport', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  if (!hasPermission(userId, 'canTeleport')) {
+    return res.error('Access denied: insufficient permissions (canTeleport required)', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+
+  const { characterId, locationId, reason } = req.body || {};
+
+  if (!characterId) {
+    return res.error('characterId is required', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+  if (!locationId) {
+    return res.error('locationId is required', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+
+  const charId = Number(characterId);
+  const locId = Number(locationId);
+
+  if (!Number.isInteger(charId) || charId < 1) {
+    return res.error('characterId must be a positive integer', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+  if (!Number.isInteger(locId) || locId < 1) {
+    return res.error('locationId must be a positive integer', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+
+  const result = teleportMgmt.recordTeleport(userId, {
+    characterId: charId,
+    locationId: locId,
+    reason: reason || null
+  });
+
+  if (!result.success) {
+    return res.error('Teleport failed', { code: ErrorCodes.VALIDATION_ERROR, detail: result.error }, 400);
+  }
+
+  actionLog.logAction({
+    adminUserId: userId,
+    category: actionLog.ACTION_CATEGORIES.TELEPORT,
+    action: 'player_teleported',
+    details: { characterId: charId, locationId: locId, reason: reason || null },
+    ip: req.ip
+  });
+
+  return res.success({
+    teleport: result.record,
+    message: `Character ${charId} teleport recorded to location ${locId}`
+  });
+});
+
+/**
+ * GET /api/admin/teleport/log
+ * Retrieve teleport log with optional filters.
+ * Query: characterId, adminId, limit, offset
+ * Requires: canTeleport permission
+ */
+router.get('/teleport/log', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  if (!hasPermission(userId, 'canTeleport')) {
+    return res.error('Access denied: insufficient permissions (canTeleport required)', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+
+  const { characterId, adminId, limit = 50, offset = 0 } = req.query;
+  const filter = {};
+  if (characterId) filter.characterId = Number(characterId);
+  if (adminId) filter.adminId = adminId;
+  filter.limit = Math.min(Number(limit) || 50, 200);
+  filter.offset = Number(offset) || 0;
+
+  const entries = teleportMgmt.getTeleportLog(filter);
+  const total = teleportMgmt.countTeleports(filter);
+
+  return res.success({ entries, total, limit: filter.limit, offset: filter.offset });
 });
 
 module.exports = router;
