@@ -82,6 +82,9 @@
       <a href="#" class="sidebar-link" data-section="locations" onclick="showSection('locations', this)">
         <span>📍</span> Locations
       </a>
+      <a href="#" class="sidebar-link" data-section="tutorials" onclick="showSection('tutorials', this)">
+        <span>📖</span> Tutorials
+      </a>
 
       <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 pt-3 pb-1">Server</p>
       <a href="#" class="sidebar-link" data-section="maintenance" onclick="showSection('maintenance', this)">
@@ -799,6 +802,83 @@
       </div>
     </section>
 
+    <!-- ── Tutorials ── -->
+    <section id="section-tutorials" class="p-6 hidden">
+      <div class="flex items-center gap-3 mb-4">
+        <input id="tutorial-search" type="text" placeholder="Search tutorials…"
+          class="bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-amber-500" />
+        <select id="tutorial-category-filter" onchange="loadTutorials()"
+          class="bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm">
+          <option value="">All categories</option>
+          <option value="general">General</option>
+          <option value="combat">Combat</option>
+          <option value="movement">Movement</option>
+          <option value="crafting">Crafting</option>
+          <option value="economy">Economy</option>
+          <option value="social">Social</option>
+        </select>
+        <select id="tutorial-active-filter" onchange="loadTutorials()"
+          class="bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm">
+          <option value="">All</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+        <button onclick="loadTutorials()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm">Search</button>
+        <button onclick="openTutorialModal(null)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">+ New Tutorial</button>
+      </div>
+      <div id="tutorials-content" class="bg-slate-800 rounded-lg border border-slate-700">
+        <p class="text-slate-400 text-sm p-4">Loading…</p>
+      </div>
+      <!-- Tutorial edit modal -->
+      <div id="tutorial-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 w-full max-w-2xl shadow-xl overflow-y-auto max-h-screen">
+          <h3 id="tutorial-modal-title" class="font-semibold mb-4 text-amber-400">New Tutorial</h3>
+          <div class="grid grid-cols-2 gap-3 mb-3">
+            <div class="col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Title *</label>
+              <input id="tutorial-title" type="text" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Description</label>
+              <textarea id="tutorial-desc" rows="2" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none resize-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Category</label>
+              <select id="tutorial-category" class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm">
+                <option value="general">General</option>
+                <option value="combat">Combat</option>
+                <option value="movement">Movement</option>
+                <option value="crafting">Crafting</option>
+                <option value="economy">Economy</option>
+                <option value="social">Social</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Order Index</label>
+              <input id="tutorial-order" type="number" min="0" value="0"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div class="col-span-2 flex items-center gap-2">
+              <input id="tutorial-active" type="checkbox" class="accent-amber-500" />
+              <label class="text-sm text-slate-300">Active (visible to players)</label>
+            </div>
+            <div class="col-span-2">
+              <label class="block text-xs text-slate-400 mb-1">Steps JSON</label>
+              <p class="text-xs text-slate-500 mb-1">Array of step objects, each with a <code class="bg-slate-700 px-1 rounded">text</code> field. Example: <code class="bg-slate-700 px-1 rounded">[{"text":"Welcome!"},{"text":"Move with n/s/e/w"}]</code></p>
+              <textarea id="tutorial-steps" rows="6" placeholder="[]"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm font-mono focus:outline-none resize-none"></textarea>
+            </div>
+          </div>
+          <div id="tutorial-modal-error" class="hidden text-red-400 text-xs mb-3"></div>
+          <div class="flex gap-2">
+            <button onclick="submitTutorial()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">Save</button>
+            <button id="tutorial-delete-btn" onclick="deleteTutorialEntry()" class="hidden px-4 py-2 bg-red-800 hover:bg-red-700 rounded text-sm font-medium">Delete</button>
+            <button onclick="closeTutorialModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ── Maintenance Mode ── -->
     <section id="section-maintenance" class="p-6 hidden">
       <div class="max-w-xl space-y-6">
@@ -980,8 +1060,8 @@ function showSection(name, linkEl) {
 
   const titles = { dashboard: 'Dashboard', players: 'Players', items: 'Items',
     npcs: 'NPCs', quests: 'Quests', map: 'Map Editor', races: 'Race Editor', classes: 'Class Editor',
-    skills: 'Skill Editor', locations: 'Location Editor', maintenance: 'Maintenance Mode',
-    stats: 'Server Statistics', actionlog: 'Action Log', admins: 'Admin Roles' };
+    skills: 'Skill Editor', locations: 'Location Editor', tutorials: 'Tutorial Builder',
+    maintenance: 'Maintenance Mode', stats: 'Server Statistics', actionlog: 'Action Log', admins: 'Admin Roles' };
   document.getElementById('section-title').textContent = titles[name] || name;
 
   if (name === 'dashboard') loadDashboard();
@@ -992,7 +1072,8 @@ function showSection(name, linkEl) {
   if (name === 'races')     loadRaces();
   if (name === 'classes')   loadClasses();
   if (name === 'skills')    loadSkills();
-  if (name === 'locations')    loadLocations();
+  if (name === 'locations')  loadLocations();
+  if (name === 'tutorials')  loadTutorials();
   if (name === 'maintenance')  loadMaintenance();
   if (name === 'stats')        loadStats();
   if (name === 'actionlog') loadActionLog();
@@ -2282,6 +2363,128 @@ async function deleteLocationEntry() {
 }
 
 // ─── End Location Editor ───────────────────────────────────────────────────────
+
+// ─── Tutorial Builder ─────────────────────────────────────────────────────────
+let editingTutorialId = null;
+
+async function loadTutorials() {
+  const search = document.getElementById('tutorial-search').value.trim();
+  const category = document.getElementById('tutorial-category-filter').value;
+  const activeFilter = document.getElementById('tutorial-active-filter').value;
+  const el = document.getElementById('tutorials-content');
+
+  let url = `/api/admin/tutorials?search=${encodeURIComponent(search)}&category=${encodeURIComponent(category)}&limit=100`;
+  if (activeFilter === 'active') url += '&is_active=true';
+  if (activeFilter === 'inactive') url += '&is_active=false';
+
+  const data = await apiFetch(url);
+  if (!data.success) { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load tutorials.</p>'; return; }
+  const tutorials = data.data && data.data.tutorials || [];
+  if (!tutorials.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No tutorials found.</p>'; return; }
+  el.innerHTML = `<table class="w-full text-sm">
+    <thead><tr class="border-b border-slate-700 text-slate-400 text-xs">
+      <th class="px-4 py-2 text-left">Order</th>
+      <th class="px-4 py-2 text-left">Title</th>
+      <th class="px-4 py-2 text-left">Category</th>
+      <th class="px-4 py-2 text-left">Steps</th>
+      <th class="px-4 py-2 text-left">Active</th>
+      <th class="px-4 py-2"></th>
+    </tr></thead>
+    <tbody>
+      ${tutorials.map(t => `
+      <tr class="border-b border-slate-700/50 hover:bg-slate-700/30">
+        <td class="px-4 py-2 text-slate-400 text-xs">${t.order_index}</td>
+        <td class="px-4 py-2 font-medium">${t.title}</td>
+        <td class="px-4 py-2 text-slate-400 text-xs capitalize">${t.category}</td>
+        <td class="px-4 py-2 text-slate-400 text-xs">${t.steps_json ? t.steps_json.length : 0}</td>
+        <td class="px-4 py-2 text-xs">${t.is_active ? '<span class="text-green-400">Yes</span>' : '<span class="text-slate-500">No</span>'}</td>
+        <td class="px-4 py-2"><button onclick="openTutorialModal(${t.id})" class="text-amber-400 hover:text-amber-300 text-xs">Edit</button></td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+function openTutorialModal(tutorialId) {
+  editingTutorialId = tutorialId;
+  const errEl = document.getElementById('tutorial-modal-error');
+  errEl.classList.add('hidden');
+  errEl.textContent = '';
+  if (tutorialId) {
+    document.getElementById('tutorial-modal-title').textContent = 'Edit Tutorial';
+    document.getElementById('tutorial-delete-btn').classList.remove('hidden');
+    apiFetch(`/api/admin/tutorials/${tutorialId}`).then(data => {
+      if (!data.success) return;
+      const t = data.data && data.data.tutorial;
+      document.getElementById('tutorial-title').value = t.title || '';
+      document.getElementById('tutorial-desc').value = t.description || '';
+      document.getElementById('tutorial-category').value = t.category || 'general';
+      document.getElementById('tutorial-order').value = t.order_index !== undefined ? t.order_index : 0;
+      document.getElementById('tutorial-active').checked = !!t.is_active;
+      document.getElementById('tutorial-steps').value = t.steps_json && t.steps_json.length
+        ? JSON.stringify(t.steps_json, null, 2)
+        : '[]';
+    });
+  } else {
+    document.getElementById('tutorial-modal-title').textContent = 'New Tutorial';
+    document.getElementById('tutorial-delete-btn').classList.add('hidden');
+    document.getElementById('tutorial-title').value = '';
+    document.getElementById('tutorial-desc').value = '';
+    document.getElementById('tutorial-category').value = 'general';
+    document.getElementById('tutorial-order').value = 0;
+    document.getElementById('tutorial-active').checked = false;
+    document.getElementById('tutorial-steps').value = '[]';
+  }
+  document.getElementById('tutorial-modal').classList.remove('hidden');
+}
+
+function closeTutorialModal() {
+  document.getElementById('tutorial-modal').classList.add('hidden');
+}
+
+async function submitTutorial() {
+  const errEl = document.getElementById('tutorial-modal-error');
+  errEl.classList.add('hidden');
+  const title = document.getElementById('tutorial-title').value.trim();
+  const description = document.getElementById('tutorial-desc').value.trim();
+  const category = document.getElementById('tutorial-category').value;
+  const order_index = parseInt(document.getElementById('tutorial-order').value, 10);
+  const is_active = document.getElementById('tutorial-active').checked;
+  const stepsRaw = document.getElementById('tutorial-steps').value.trim();
+
+  if (!title) { errEl.textContent = 'Title is required.'; errEl.classList.remove('hidden'); return; }
+  if (isNaN(order_index) || order_index < 0) { errEl.textContent = 'Order Index must be a non-negative integer.'; errEl.classList.remove('hidden'); return; }
+
+  let steps_json = [];
+  try {
+    steps_json = JSON.parse(stepsRaw || '[]');
+    if (!Array.isArray(steps_json)) throw new Error();
+  } catch (e) {
+    errEl.textContent = 'Steps JSON must be a valid JSON array.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const body = { title, description, category, order_index, is_active, steps_json };
+  let res;
+  if (editingTutorialId) {
+    res = await apiFetch(`/api/admin/tutorials/${editingTutorialId}`, { method: 'PATCH', body: JSON.stringify(body) });
+  } else {
+    res = await apiFetch('/api/admin/tutorials', { method: 'POST', body: JSON.stringify(body) });
+  }
+  if (!res.success) { errEl.textContent = res.error || 'Save failed.'; errEl.classList.remove('hidden'); return; }
+  closeTutorialModal();
+  loadTutorials();
+}
+
+async function deleteTutorialEntry() {
+  if (!editingTutorialId) return;
+  if (!confirm('Delete this tutorial? This cannot be undone.')) return;
+  await apiFetch(`/api/admin/tutorials/${editingTutorialId}`, { method: 'DELETE' });
+  closeTutorialModal();
+  loadTutorials();
+}
+
+// ─── End Tutorial Builder ──────────────────────────────────────────────────────
 
 // Enter key on login
 document.getElementById('login-password').addEventListener('keydown', e => {
