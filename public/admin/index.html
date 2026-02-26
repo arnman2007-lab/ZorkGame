@@ -76,6 +76,9 @@
       <a href="#" class="sidebar-link" data-section="classes" onclick="showSection('classes', this)">
         <span>⚔️</span> Classes
       </a>
+      <a href="#" class="sidebar-link" data-section="skills" onclick="showSection('skills', this)">
+        <span>✨</span> Skills
+      </a>
 
       <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 pt-3 pb-1">Server</p>
       <a href="#" class="sidebar-link" data-section="stats" onclick="showSection('stats', this)">
@@ -656,6 +659,76 @@
       </div>
     </section>
 
+    <!-- ── Skills ── -->
+    <section id="section-skills" class="p-6 hidden">
+      <div class="flex items-center gap-3 mb-4">
+        <input id="skill-search" type="text" placeholder="Search skills…"
+          class="bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-amber-500" />
+        <select id="skill-category-filter"
+          class="bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none focus:border-amber-500">
+          <option value="">All Categories</option>
+          <option value="combat">Combat</option>
+          <option value="crafting">Crafting</option>
+          <option value="social">Social</option>
+          <option value="exploration">Exploration</option>
+          <option value="magic">Magic</option>
+          <option value="trade">Trade</option>
+          <option value="other">Other</option>
+        </select>
+        <button onclick="loadSkills()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm">Search</button>
+        <button onclick="openSkillModal(null)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">+ New Skill</button>
+      </div>
+      <div id="skills-content" class="bg-slate-800 rounded-lg border border-slate-700">
+        <p class="text-slate-400 text-sm p-4">Loading…</p>
+      </div>
+      <!-- Skill edit modal -->
+      <div id="skill-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 w-full max-w-lg shadow-xl overflow-y-auto max-h-screen">
+          <h3 id="skill-modal-title" class="font-semibold mb-4 text-amber-400">New Skill</h3>
+          <div class="space-y-3 mb-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Name *</label>
+              <input id="skill-name" type="text" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Description</label>
+              <textarea id="skill-desc" rows="3" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none resize-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Category</label>
+              <select id="skill-category" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none">
+                <option value="combat">Combat</option>
+                <option value="crafting">Crafting</option>
+                <option value="social">Social</option>
+                <option value="exploration">Exploration</option>
+                <option value="magic">Magic</option>
+                <option value="trade">Trade</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Max Level</label>
+              <input id="skill-max-level" type="number" min="1" value="100"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+              <p class="text-xs text-slate-500 mt-1">Maximum level players can reach in this skill.</p>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Base Experience per Level</label>
+              <input id="skill-base-exp" type="number" min="0" value="100"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+              <p class="text-xs text-slate-500 mt-1">Base XP required per level-up (used by experience calculator).</p>
+            </div>
+          </div>
+          <div id="skill-modal-error" class="hidden text-red-400 text-xs mb-3"></div>
+          <div class="flex gap-2">
+            <button onclick="submitSkill()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">Save</button>
+            <button id="skill-delete-btn" onclick="deleteSkill()" class="hidden px-4 py-2 bg-red-700 hover:bg-red-600 rounded text-sm">Delete</button>
+            <button onclick="closeSkillModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ── Admin Roles ── -->
     <section id="section-admins" class="p-6 hidden">
       <h3 class="font-semibold mb-4 text-slate-200">Admin Roles</h3>
@@ -783,7 +856,7 @@ function showSection(name, linkEl) {
 
   const titles = { dashboard: 'Dashboard', players: 'Players', items: 'Items',
     npcs: 'NPCs', quests: 'Quests', map: 'Map Editor', races: 'Race Editor', classes: 'Class Editor',
-    stats: 'Server Statistics', actionlog: 'Action Log', admins: 'Admin Roles' };
+    skills: 'Skill Editor', stats: 'Server Statistics', actionlog: 'Action Log', admins: 'Admin Roles' };
   document.getElementById('section-title').textContent = titles[name] || name;
 
   if (name === 'dashboard') loadDashboard();
@@ -793,6 +866,7 @@ function showSection(name, linkEl) {
   if (name === 'map')       loadMaps();
   if (name === 'races')     loadRaces();
   if (name === 'classes')   loadClasses();
+  if (name === 'skills')    loadSkills();
   if (name === 'stats')     loadStats();
   if (name === 'actionlog') loadActionLog();
   if (name === 'admins')    loadAdmins();
@@ -1750,6 +1824,108 @@ async function deleteClass() {
 }
 
 // ─── End Class Editor ─────────────────────────────────────────────────────────
+
+// ─── Skill Editor ─────────────────────────────────────────────────────────────
+let editingSkillId = null;
+
+async function loadSkills() {
+  const search = document.getElementById('skill-search').value.trim();
+  const category = document.getElementById('skill-category-filter').value;
+  const el = document.getElementById('skills-content');
+  const data = await apiFetch(`/api/admin/skills?search=${encodeURIComponent(search)}&category=${encodeURIComponent(category)}&limit=100`);
+  if (!data.success) { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load skills.</p>'; return; }
+  const skills = data.data && data.data.skills || [];
+  if (!skills.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No skills found.</p>'; return; }
+  el.innerHTML = `<table class="w-full text-sm">
+    <thead><tr class="border-b border-slate-700 text-slate-400 text-xs">
+      <th class="px-4 py-2 text-left">Name</th>
+      <th class="px-4 py-2 text-left">Category</th>
+      <th class="px-4 py-2 text-left">Max Level</th>
+      <th class="px-4 py-2 text-left">Base XP</th>
+      <th class="px-4 py-2 text-left">Description</th>
+      <th class="px-4 py-2"></th>
+    </tr></thead>
+    <tbody>
+      ${skills.map(s => `
+      <tr class="border-b border-slate-700/50 hover:bg-slate-700/30">
+        <td class="px-4 py-2 font-medium">${s.name}</td>
+        <td class="px-4 py-2 text-slate-400 text-xs capitalize">${s.category}</td>
+        <td class="px-4 py-2 text-slate-400 text-xs">${s.max_level}</td>
+        <td class="px-4 py-2 text-slate-400 text-xs">${s.base_experience}</td>
+        <td class="px-4 py-2 text-slate-500 text-xs truncate max-w-xs">${s.description || '—'}</td>
+        <td class="px-4 py-2"><button onclick="openSkillModal(${s.id})" class="text-amber-400 hover:text-amber-300 text-xs">Edit</button></td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+function openSkillModal(skillId) {
+  editingSkillId = skillId;
+  const errEl = document.getElementById('skill-modal-error');
+  errEl.classList.add('hidden');
+  errEl.textContent = '';
+  if (skillId) {
+    document.getElementById('skill-modal-title').textContent = 'Edit Skill';
+    document.getElementById('skill-delete-btn').classList.remove('hidden');
+    apiFetch(`/api/admin/skills/${skillId}`).then(data => {
+      if (!data.success) return;
+      const s = data.data && data.data.skill;
+      document.getElementById('skill-name').value = s.name || '';
+      document.getElementById('skill-desc').value = s.description || '';
+      document.getElementById('skill-category').value = s.category || 'other';
+      document.getElementById('skill-max-level').value = s.max_level !== undefined ? s.max_level : 100;
+      document.getElementById('skill-base-exp').value = s.base_experience !== undefined ? s.base_experience : 100;
+    });
+  } else {
+    document.getElementById('skill-modal-title').textContent = 'New Skill';
+    document.getElementById('skill-delete-btn').classList.add('hidden');
+    document.getElementById('skill-name').value = '';
+    document.getElementById('skill-desc').value = '';
+    document.getElementById('skill-category').value = 'other';
+    document.getElementById('skill-max-level').value = 100;
+    document.getElementById('skill-base-exp').value = 100;
+  }
+  document.getElementById('skill-modal').classList.remove('hidden');
+}
+
+function closeSkillModal() {
+  document.getElementById('skill-modal').classList.add('hidden');
+}
+
+async function submitSkill() {
+  const errEl = document.getElementById('skill-modal-error');
+  errEl.classList.add('hidden');
+  const name = document.getElementById('skill-name').value.trim();
+  const description = document.getElementById('skill-desc').value.trim();
+  const category = document.getElementById('skill-category').value;
+  const max_level = parseInt(document.getElementById('skill-max-level').value, 10);
+  const base_experience = parseFloat(document.getElementById('skill-base-exp').value);
+
+  if (!name) { errEl.textContent = 'Name is required.'; errEl.classList.remove('hidden'); return; }
+  if (!Number.isInteger(max_level) || max_level < 1) { errEl.textContent = 'Max Level must be a positive integer.'; errEl.classList.remove('hidden'); return; }
+  if (isNaN(base_experience) || base_experience < 0) { errEl.textContent = 'Base Experience must be a non-negative number.'; errEl.classList.remove('hidden'); return; }
+
+  const body = { name, description, category, max_level, base_experience };
+  let res;
+  if (editingSkillId) {
+    res = await apiFetch(`/api/admin/skills/${editingSkillId}`, { method: 'PATCH', body: JSON.stringify(body) });
+  } else {
+    res = await apiFetch('/api/admin/skills', { method: 'POST', body: JSON.stringify(body) });
+  }
+  if (!res.success) { errEl.textContent = res.error || 'Save failed.'; errEl.classList.remove('hidden'); return; }
+  closeSkillModal();
+  loadSkills();
+}
+
+async function deleteSkill() {
+  if (!editingSkillId) return;
+  if (!confirm('Delete this skill? This cannot be undone.')) return;
+  await apiFetch(`/api/admin/skills/${editingSkillId}`, { method: 'DELETE' });
+  closeSkillModal();
+  loadSkills();
+}
+
+// ─── End Skill Editor ─────────────────────────────────────────────────────────
 
 // Enter key on login
 document.getElementById('login-password').addEventListener('keydown', e => {

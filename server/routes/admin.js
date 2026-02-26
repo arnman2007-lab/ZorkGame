@@ -30,6 +30,8 @@ const teleportMgmt = require('../services/adminTeleportService');
 const spawnMgmt = require('../services/adminSpawnService');
 const announceMgmt = require('../services/adminAnnounceService');
 const raceMgmt = require('../services/adminRaceService');
+const classMgmt = require('../services/adminClassService');
+const skillMgmt = require('../services/adminSkillService');
 
 const router = express.Router();
 
@@ -1072,6 +1074,158 @@ router.delete('/races/:id', authenticate, (req, res) => {
   }
   const result = raceMgmt.deleteRace(userId, Number(req.params.id));
   if (!result.success) return res.notFound('Race not found');
+  return res.success({ deleted: true });
+});
+
+// ─── Class Editor Routes ──────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/classes
+ * List all classes with optional search.
+ */
+router.get('/classes', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const { search = '', limit = 50, offset = 0 } = req.query;
+  const classes = classMgmt.listClasses({ search, limit: Number(limit), offset: Number(offset) });
+  const total = classMgmt.countClasses(search);
+  return res.success({ classes, total, limit: Number(limit), offset: Number(offset) });
+});
+
+/**
+ * GET /api/admin/classes/:id
+ * Get a single class by ID.
+ */
+router.get('/classes/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const cls = classMgmt.getClass(Number(req.params.id));
+  if (!cls) return res.notFound('Class not found');
+  return res.success({ class: cls });
+});
+
+/**
+ * POST /api/admin/classes
+ * Create a new class.
+ */
+router.post('/classes', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = classMgmt.createClass(userId, req.body);
+  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  return res.success({ class: result.class }, 201);
+});
+
+/**
+ * PATCH /api/admin/classes/:id
+ * Update a class.
+ */
+router.patch('/classes/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = classMgmt.updateClass(userId, Number(req.params.id), req.body);
+  if (!result.success) {
+    const status = result.error === classMgmt.CLASS_ERRORS.NOT_FOUND ? 404 : 400;
+    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, status);
+  }
+  return res.success({ class: result.class });
+});
+
+/**
+ * DELETE /api/admin/classes/:id
+ * Delete a class.
+ */
+router.delete('/classes/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = classMgmt.deleteClass(userId, Number(req.params.id));
+  if (!result.success) return res.notFound('Class not found');
+  return res.success({ deleted: true });
+});
+
+// ─── Skill Editor Routes ──────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/skills
+ * List all skills with optional search and category filter.
+ */
+router.get('/skills', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const { search = '', category = '', limit = 50, offset = 0 } = req.query;
+  const skills = skillMgmt.listSkills({ search, category, limit: Number(limit), offset: Number(offset) });
+  const total = skillMgmt.countSkills(search, category);
+  return res.success({ skills, total, limit: Number(limit), offset: Number(offset) });
+});
+
+/**
+ * GET /api/admin/skills/:id
+ * Get a single skill by ID.
+ */
+router.get('/skills/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const skill = skillMgmt.getSkill(Number(req.params.id));
+  if (!skill) return res.notFound('Skill not found');
+  return res.success({ skill });
+});
+
+/**
+ * POST /api/admin/skills
+ * Create a new skill template.
+ */
+router.post('/skills', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = skillMgmt.createSkill(userId, req.body);
+  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  return res.success({ skill: result.skill }, 201);
+});
+
+/**
+ * PATCH /api/admin/skills/:id
+ * Update a skill template.
+ */
+router.patch('/skills/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = skillMgmt.updateSkill(userId, Number(req.params.id), req.body);
+  if (!result.success) {
+    const status = result.error === skillMgmt.SKILL_ERRORS.NOT_FOUND ? 404 : 400;
+    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, status);
+  }
+  return res.success({ skill: result.skill });
+});
+
+/**
+ * DELETE /api/admin/skills/:id
+ * Delete a skill template.
+ */
+router.delete('/skills/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = skillMgmt.deleteSkill(userId, Number(req.params.id));
+  if (!result.success) return res.notFound('Skill not found');
   return res.success({ deleted: true });
 });
 
