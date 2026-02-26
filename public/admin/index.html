@@ -69,6 +69,11 @@
         <span>🗺️</span> Map Editor
       </a>
 
+      <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 pt-3 pb-1">Content</p>
+      <a href="#" class="sidebar-link" data-section="races" onclick="showSection('races', this)">
+        <span>🧝</span> Races
+      </a>
+
       <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 pt-3 pb-1">Server</p>
       <a href="#" class="sidebar-link" data-section="stats" onclick="showSection('stats', this)">
         <span>📈</span> Statistics
@@ -554,6 +559,53 @@
       </div>
     </section>
 
+    <!-- ── Races ── -->
+    <section id="section-races" class="p-6 hidden">
+      <div class="flex items-center gap-3 mb-4">
+        <input id="race-search" type="text" placeholder="Search races…"
+          class="bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-amber-500" />
+        <button onclick="loadRaces()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm">Search</button>
+        <button onclick="openRaceModal(null)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">+ New Race</button>
+      </div>
+      <div id="races-content" class="bg-slate-800 rounded-lg border border-slate-700">
+        <p class="text-slate-400 text-sm p-4">Loading…</p>
+      </div>
+      <!-- Race edit modal -->
+      <div id="race-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 w-full max-w-lg shadow-xl overflow-y-auto max-h-screen">
+          <h3 id="race-modal-title" class="font-semibold mb-4 text-amber-400">New Race</h3>
+          <div class="space-y-3 mb-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Name *</label>
+              <input id="race-name" type="text" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Description</label>
+              <textarea id="race-desc" rows="3" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none resize-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Stat Bonuses (JSON object, e.g. {"strength":2,"agility":-1})</label>
+              <textarea id="race-stat-bonuses" rows="3" placeholder="{}"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm font-mono focus:outline-none resize-none"></textarea>
+              <p class="text-xs text-slate-500 mt-1">Valid stats: strength, agility, intelligence, wisdom, constitution, charisma, health, mana, stamina</p>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Available Classes (JSON array, e.g. ["warrior","mage"])</label>
+              <textarea id="race-classes" rows="2" placeholder="[]"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm font-mono focus:outline-none resize-none"></textarea>
+              <p class="text-xs text-slate-500 mt-1">Leave empty to allow all classes.</p>
+            </div>
+          </div>
+          <div id="race-modal-error" class="hidden text-red-400 text-xs mb-3"></div>
+          <div class="flex gap-2">
+            <button onclick="submitRace()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">Save</button>
+            <button id="race-delete-btn" onclick="deleteRace()" class="hidden px-4 py-2 bg-red-700 hover:bg-red-600 rounded text-sm">Delete</button>
+            <button onclick="closeRaceModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ── Admin Roles ── -->
     <section id="section-admins" class="p-6 hidden">
       <h3 class="font-semibold mb-4 text-slate-200">Admin Roles</h3>
@@ -680,7 +732,7 @@ function showSection(name, linkEl) {
   if (linkEl) linkEl.classList.add('active');
 
   const titles = { dashboard: 'Dashboard', players: 'Players', items: 'Items',
-    npcs: 'NPCs', quests: 'Quests', map: 'Map Editor',
+    npcs: 'NPCs', quests: 'Quests', map: 'Map Editor', races: 'Race Editor',
     stats: 'Server Statistics', actionlog: 'Action Log', admins: 'Admin Roles' };
   document.getElementById('section-title').textContent = titles[name] || name;
 
@@ -689,6 +741,7 @@ function showSection(name, linkEl) {
   if (name === 'items')     loadItems();
   if (name === 'npcs')      loadNpcs();
   if (name === 'map')       loadMaps();
+  if (name === 'races')     loadRaces();
   if (name === 'stats')     loadStats();
   if (name === 'actionlog') loadActionLog();
   if (name === 'admins')    loadAdmins();
@@ -1409,6 +1462,125 @@ async function deleteLocation() {
   closeLocationModal();
   selectMap(selectedMapId);
 }
+
+// ─── Race Editor ─────────────────────────────────────────────────────────────
+
+let editingRaceId = null;
+
+async function loadRaces() {
+  const search = document.getElementById('race-search').value.trim();
+  const el = document.getElementById('races-content');
+  el.innerHTML = '<p class="text-slate-400 text-sm p-4">Loading…</p>';
+  const data = await apiFetch(`/api/admin/races?search=${encodeURIComponent(search)}&limit=100`);
+  if (!data.success) { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load races.</p>'; return; }
+  const races = data.data && data.data.races || [];
+  if (!races.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No races found.</p>'; return; }
+  el.innerHTML = `
+    <table class="w-full text-sm">
+      <thead class="border-b border-slate-700 text-xs text-slate-400 uppercase">
+        <tr>
+          <th class="px-4 py-2 text-left">Name</th>
+          <th class="px-4 py-2 text-left">Description</th>
+          <th class="px-4 py-2 text-left">Stat Bonuses</th>
+          <th class="px-4 py-2 text-left">Classes</th>
+          <th class="px-4 py-2 text-left"></th>
+        </tr>
+      </thead>
+      <tbody>
+        ${races.map(r => `
+          <tr class="border-b border-slate-700/50 hover:bg-slate-700/30">
+            <td class="px-4 py-2 font-medium text-amber-400">${r.name}</td>
+            <td class="px-4 py-2 text-slate-300 max-w-xs truncate">${r.description || '—'}</td>
+            <td class="px-4 py-2 text-slate-400 font-mono text-xs">${JSON.stringify(r.stat_bonuses || {})}</td>
+            <td class="px-4 py-2 text-slate-400 text-xs">${(r.available_classes && r.available_classes.length) ? r.available_classes.join(', ') : 'All'}</td>
+            <td class="px-4 py-2">
+              <button onclick="openRaceModal(${r.id})"
+                class="px-2 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs">Edit</button>
+            </td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function openRaceModal(raceId) {
+  editingRaceId = raceId;
+  const modal = document.getElementById('race-modal');
+  const errEl = document.getElementById('race-modal-error');
+  errEl.classList.add('hidden');
+  document.getElementById('race-delete-btn').classList.toggle('hidden', !raceId);
+
+  if (raceId) {
+    document.getElementById('race-modal-title').textContent = 'Edit Race';
+    apiFetch(`/api/admin/races/${raceId}`).then(data => {
+      if (!data.success) return;
+      const r = data.data.race;
+      document.getElementById('race-name').value = r.name;
+      document.getElementById('race-desc').value = r.description || '';
+      document.getElementById('race-stat-bonuses').value = JSON.stringify(r.stat_bonuses || {}, null, 2);
+      document.getElementById('race-classes').value = JSON.stringify(r.available_classes || [], null, 2);
+    });
+  } else {
+    document.getElementById('race-modal-title').textContent = 'New Race';
+    document.getElementById('race-name').value = '';
+    document.getElementById('race-desc').value = '';
+    document.getElementById('race-stat-bonuses').value = '{}';
+    document.getElementById('race-classes').value = '[]';
+  }
+  modal.classList.remove('hidden');
+}
+
+function closeRaceModal() {
+  document.getElementById('race-modal').classList.add('hidden');
+}
+
+async function submitRace() {
+  const errEl = document.getElementById('race-modal-error');
+  errEl.classList.add('hidden');
+
+  let stat_bonuses, available_classes;
+  try {
+    stat_bonuses = JSON.parse(document.getElementById('race-stat-bonuses').value || '{}');
+  } catch (e) {
+    errEl.textContent = 'Stat Bonuses must be valid JSON.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+  try {
+    available_classes = JSON.parse(document.getElementById('race-classes').value || '[]');
+  } catch (e) {
+    errEl.textContent = 'Available Classes must be valid JSON array.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const body = {
+    name: document.getElementById('race-name').value,
+    description: document.getElementById('race-desc').value,
+    stat_bonuses,
+    available_classes
+  };
+
+  let res;
+  if (editingRaceId) {
+    res = await apiFetch(`/api/admin/races/${editingRaceId}`, { method: 'PATCH', body: JSON.stringify(body) });
+  } else {
+    res = await apiFetch('/api/admin/races', { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+  closeRaceModal();
+  loadRaces();
+}
+
+async function deleteRace() {
+  if (!editingRaceId) return;
+  if (!confirm('Delete this race? This cannot be undone.')) return;
+  await apiFetch(`/api/admin/races/${editingRaceId}`, { method: 'DELETE' });
+  closeRaceModal();
+  loadRaces();
+}
+
+// ─── End Race Editor ──────────────────────────────────────────────────────────
 
 // Enter key on login
 document.getElementById('login-password').addEventListener('keydown', e => {

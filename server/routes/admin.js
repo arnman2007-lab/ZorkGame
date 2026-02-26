@@ -29,6 +29,7 @@ const serverStats = require('../services/serverStatsService');
 const teleportMgmt = require('../services/adminTeleportService');
 const spawnMgmt = require('../services/adminSpawnService');
 const announceMgmt = require('../services/adminAnnounceService');
+const raceMgmt = require('../services/adminRaceService');
 
 const router = express.Router();
 
@@ -996,6 +997,82 @@ router.get('/announce/log', authenticate, (req, res) => {
   const total = announceMgmt.countAnnouncements(filter);
 
   return res.success({ entries, total, limit: filter.limit, offset: filter.offset });
+});
+
+// ─── Race Editor Routes ───────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/races
+ * List all races with optional search.
+ */
+router.get('/races', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const { search = '', limit = 50, offset = 0 } = req.query;
+  const races = raceMgmt.listRaces({ search, limit: Number(limit), offset: Number(offset) });
+  const total = raceMgmt.countRaces(search);
+  return res.success({ races, total, limit: Number(limit), offset: Number(offset) });
+});
+
+/**
+ * GET /api/admin/races/:id
+ * Get a single race by ID.
+ */
+router.get('/races/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const race = raceMgmt.getRace(Number(req.params.id));
+  if (!race) return res.notFound('Race not found');
+  return res.success({ race });
+});
+
+/**
+ * POST /api/admin/races
+ * Create a new race.
+ */
+router.post('/races', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = raceMgmt.createRace(userId, req.body);
+  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  return res.success({ race: result.race }, 201);
+});
+
+/**
+ * PATCH /api/admin/races/:id
+ * Update a race.
+ */
+router.patch('/races/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = raceMgmt.updateRace(userId, Number(req.params.id), req.body);
+  if (!result.success) {
+    const status = result.error === raceMgmt.RACE_ERRORS.NOT_FOUND ? 404 : 400;
+    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, status);
+  }
+  return res.success({ race: result.race });
+});
+
+/**
+ * DELETE /api/admin/races/:id
+ * Delete a race.
+ */
+router.delete('/races/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = raceMgmt.deleteRace(userId, Number(req.params.id));
+  if (!result.success) return res.notFound('Race not found');
+  return res.success({ deleted: true });
 });
 
 module.exports = router;

@@ -329,7 +329,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add database backup command
 
 ### Admin Content Management
-- [ ] Create race editor interface
+- [x] Create race editor interface
 - [ ] Add class editor interface
 - [ ] Create skill editor interface
 - [ ] Add location editor (title, description, exits)
