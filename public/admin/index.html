@@ -73,6 +73,9 @@
       <a href="#" class="sidebar-link" data-section="races" onclick="showSection('races', this)">
         <span>🧝</span> Races
       </a>
+      <a href="#" class="sidebar-link" data-section="classes" onclick="showSection('classes', this)">
+        <span>⚔️</span> Classes
+      </a>
 
       <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 pt-3 pb-1">Server</p>
       <a href="#" class="sidebar-link" data-section="stats" onclick="showSection('stats', this)">
@@ -606,6 +609,53 @@
       </div>
     </section>
 
+    <!-- ── Classes ── -->
+    <section id="section-classes" class="p-6 hidden">
+      <div class="flex items-center gap-3 mb-4">
+        <input id="class-search" type="text" placeholder="Search classes…"
+          class="bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-amber-500" />
+        <button onclick="loadClasses()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm">Search</button>
+        <button onclick="openClassModal(null)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">+ New Class</button>
+      </div>
+      <div id="classes-content" class="bg-slate-800 rounded-lg border border-slate-700">
+        <p class="text-slate-400 text-sm p-4">Loading…</p>
+      </div>
+      <!-- Class edit modal -->
+      <div id="class-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 w-full max-w-lg shadow-xl overflow-y-auto max-h-screen">
+          <h3 id="class-modal-title" class="font-semibold mb-4 text-amber-400">New Class</h3>
+          <div class="space-y-3 mb-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Name *</label>
+              <input id="class-name" type="text" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Description</label>
+              <textarea id="class-desc" rows="3" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none resize-none"></textarea>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Starting Stats (JSON object, e.g. {"strength":10,"agility":8})</label>
+              <textarea id="class-starting-stats" rows="3" placeholder="{}"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm font-mono focus:outline-none resize-none"></textarea>
+              <p class="text-xs text-slate-500 mt-1">Valid stats: strength, agility, intelligence, wisdom, constitution, charisma, health, mana, stamina</p>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Starting Skills (JSON array, e.g. ["sword_fighting","shield_block"])</label>
+              <textarea id="class-starting-skills" rows="2" placeholder="[]"
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm font-mono focus:outline-none resize-none"></textarea>
+              <p class="text-xs text-slate-500 mt-1">List skill names the class begins with.</p>
+            </div>
+          </div>
+          <div id="class-modal-error" class="hidden text-red-400 text-xs mb-3"></div>
+          <div class="flex gap-2">
+            <button onclick="submitClass()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">Save</button>
+            <button id="class-delete-btn" onclick="deleteClass()" class="hidden px-4 py-2 bg-red-700 hover:bg-red-600 rounded text-sm">Delete</button>
+            <button onclick="closeClassModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ── Admin Roles ── -->
     <section id="section-admins" class="p-6 hidden">
       <h3 class="font-semibold mb-4 text-slate-200">Admin Roles</h3>
@@ -732,7 +782,7 @@ function showSection(name, linkEl) {
   if (linkEl) linkEl.classList.add('active');
 
   const titles = { dashboard: 'Dashboard', players: 'Players', items: 'Items',
-    npcs: 'NPCs', quests: 'Quests', map: 'Map Editor', races: 'Race Editor',
+    npcs: 'NPCs', quests: 'Quests', map: 'Map Editor', races: 'Race Editor', classes: 'Class Editor',
     stats: 'Server Statistics', actionlog: 'Action Log', admins: 'Admin Roles' };
   document.getElementById('section-title').textContent = titles[name] || name;
 
@@ -742,6 +792,7 @@ function showSection(name, linkEl) {
   if (name === 'npcs')      loadNpcs();
   if (name === 'map')       loadMaps();
   if (name === 'races')     loadRaces();
+  if (name === 'classes')   loadClasses();
   if (name === 'stats')     loadStats();
   if (name === 'actionlog') loadActionLog();
   if (name === 'admins')    loadAdmins();
@@ -1581,6 +1632,124 @@ async function deleteRace() {
 }
 
 // ─── End Race Editor ──────────────────────────────────────────────────────────
+
+// ─── Class Editor ─────────────────────────────────────────────────────────────
+let editingClassId = null;
+
+async function loadClasses() {
+  const search = document.getElementById('class-search').value.trim();
+  const el = document.getElementById('classes-content');
+  el.innerHTML = '<p class="text-slate-400 text-sm p-4">Loading…</p>';
+  const data = await apiFetch(`/api/admin/classes?search=${encodeURIComponent(search)}&limit=100`);
+  if (!data.success) { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load classes.</p>'; return; }
+  const classes = data.data && data.data.classes || [];
+  if (!classes.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No classes found.</p>'; return; }
+  el.innerHTML = `
+    <table class="w-full text-sm">
+      <thead class="border-b border-slate-700 text-xs text-slate-400 uppercase">
+        <tr>
+          <th class="px-4 py-2 text-left">Name</th>
+          <th class="px-4 py-2 text-left">Description</th>
+          <th class="px-4 py-2 text-left">Starting Stats</th>
+          <th class="px-4 py-2 text-left">Starting Skills</th>
+          <th class="px-4 py-2 text-left"></th>
+        </tr>
+      </thead>
+      <tbody>
+        ${classes.map(c => `
+          <tr class="border-b border-slate-700/50 hover:bg-slate-700/30">
+            <td class="px-4 py-2 font-medium text-amber-400">${c.name}</td>
+            <td class="px-4 py-2 text-slate-300 max-w-xs truncate">${c.description || '—'}</td>
+            <td class="px-4 py-2 text-slate-400 font-mono text-xs">${JSON.stringify(c.starting_stats || {})}</td>
+            <td class="px-4 py-2 text-slate-400 text-xs">${(c.starting_skills && c.starting_skills.length) ? c.starting_skills.join(', ') : '—'}</td>
+            <td class="px-4 py-2">
+              <button onclick="openClassModal(${c.id})"
+                class="px-2 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs">Edit</button>
+            </td>
+          </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function openClassModal(classId) {
+  editingClassId = classId;
+  const modal = document.getElementById('class-modal');
+  const errEl = document.getElementById('class-modal-error');
+  errEl.classList.add('hidden');
+  document.getElementById('class-delete-btn').classList.toggle('hidden', !classId);
+
+  if (classId) {
+    document.getElementById('class-modal-title').textContent = 'Edit Class';
+    apiFetch(`/api/admin/classes/${classId}`).then(data => {
+      if (!data.success) return;
+      const c = data.data.class;
+      document.getElementById('class-name').value = c.name;
+      document.getElementById('class-desc').value = c.description || '';
+      document.getElementById('class-starting-stats').value = JSON.stringify(c.starting_stats || {}, null, 2);
+      document.getElementById('class-starting-skills').value = JSON.stringify(c.starting_skills || [], null, 2);
+    });
+  } else {
+    document.getElementById('class-modal-title').textContent = 'New Class';
+    document.getElementById('class-name').value = '';
+    document.getElementById('class-desc').value = '';
+    document.getElementById('class-starting-stats').value = '{}';
+    document.getElementById('class-starting-skills').value = '[]';
+  }
+  modal.classList.remove('hidden');
+}
+
+function closeClassModal() {
+  document.getElementById('class-modal').classList.add('hidden');
+}
+
+async function submitClass() {
+  const errEl = document.getElementById('class-modal-error');
+  errEl.classList.add('hidden');
+
+  let starting_stats, starting_skills;
+  try {
+    starting_stats = JSON.parse(document.getElementById('class-starting-stats').value || '{}');
+  } catch (e) {
+    errEl.textContent = 'Starting Stats must be valid JSON.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+  try {
+    starting_skills = JSON.parse(document.getElementById('class-starting-skills').value || '[]');
+  } catch (e) {
+    errEl.textContent = 'Starting Skills must be valid JSON array.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const body = {
+    name: document.getElementById('class-name').value,
+    description: document.getElementById('class-desc').value,
+    starting_stats,
+    starting_skills
+  };
+
+  let res;
+  if (editingClassId) {
+    res = await apiFetch(`/api/admin/classes/${editingClassId}`, { method: 'PATCH', body: JSON.stringify(body) });
+  } else {
+    res = await apiFetch('/api/admin/classes', { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+  closeClassModal();
+  loadClasses();
+}
+
+async function deleteClass() {
+  if (!editingClassId) return;
+  if (!confirm('Delete this class? This cannot be undone.')) return;
+  await apiFetch(`/api/admin/classes/${editingClassId}`, { method: 'DELETE' });
+  closeClassModal();
+  loadClasses();
+}
+
+// ─── End Class Editor ─────────────────────────────────────────────────────────
 
 // Enter key on login
 document.getElementById('login-password').addEventListener('keydown', e => {
