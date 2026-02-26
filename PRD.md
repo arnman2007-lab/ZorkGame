@@ -326,7 +326,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create "announce" command for server-wide messages
 - [x] Add "godmode" toggle for testing
 - [x] Create "restart" command with warning broadcast
-- [ ] Add database backup command
+- [x] Add database backup command
 
 ### Admin Content Management
 - [ ] Create race editor interface

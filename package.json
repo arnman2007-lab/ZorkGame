@@ -182,7 +182,8 @@
     "test:adminKickService": "node tests/adminKickService.test.js",
     "test:adminAnnounceService": "node tests/adminAnnounceService.test.js",
     "test:adminGodmodeService": "node tests/adminGodmodeService.test.js",
-    "test:adminRestartService": "node tests/adminRestartService.test.js"
+    "test:adminRestartService": "node tests/adminRestartService.test.js",
+    "test:adminBackupService": "node tests/adminBackupService.test.js"
   },
   "keywords": [],
   "author": "",
