@@ -7887,3 +7887,88 @@ Total tests: 3299 passing
   - exp rates must be strictly > 0 (NaN, Infinity, zero all rejected via isFinite check)
   - Integer validation for character_limit: Number.isInteger() rejects floats and strings
 ---
+
+## Iteration 224 - Add server maintenance mode toggle
+- What was implemented:
+  - Created server/services/adminMaintenanceService.js (in-memory singleton toggle)
+  - enableMaintenance(actorAdminId, { message }) - enable with optional message (max 500 chars)
+  - disableMaintenance(actorAdminId, { reason }) - disable with optional reason (max 500 chars)
+  - getStatus() - returns copy of current state { enabled, message, enabledAt, enabledBy }
+  - isInMaintenance() - boolean check
+  - getLog(opts) / countLog(opts) - paginated audit log, newest first, filterable by adminId/action
+  - EventEmitter: MAINTENANCE_ENABLED, MAINTENANCE_DISABLED events
+  - Added routes to server/routes/admin.js:
+    - GET /api/admin/maintenance - get status
+    - POST /api/admin/maintenance/enable - enable (body: { message? })
+    - POST /api/admin/maintenance/disable - disable (body: { reason? })
+    - GET /api/admin/maintenance/log - audit log
+  - Added "Maintenance" sidebar link, section, and JS to public/admin/index.html
+  - Panel: status card (ONLINE/MAINTENANCE badge), enable modal, disable button, audit log table
+  - 49 tests in tests/adminMaintenanceService.test.js (all passing)
+
+- Files changed:
+  - server/services/adminMaintenanceService.js (new)
+  - tests/adminMaintenanceService.test.js (new)
+  - server/routes/admin.js (added maintenanceMgmt import + 4 routes)
+  - public/admin/index.html (sidebar link + section + JS)
+  - package.json (added test:adminMaintenanceService + added to main test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Maintenance service is singleton (like adminSettingsService) - only one toggle state, not a catalog
+  - Error ALREADY_ENABLED on double-enable; NOT_ENABLED on double-disable
+  - getStatus() returns a copy to prevent external mutation
+  - Same EventEmitter + in-memory pattern as all other admin services
+  - Routes: GET /api/admin/maintenance for status, POST .../enable, POST .../disable, GET .../log
+  - Admin HTML pattern: sidebar link → section HTML → showSection titles + trigger → JS functions
+  - disableMaintenance() in frontend cannot use name "disableMaintenance" — conflicts with service? No, this is frontend JS so it's fine
+  - Next task: Create tutorial builder interface
+---
+
+## Iteration 225 - Create tutorial builder interface
+- What was implemented:
+  - Created server/services/adminTutorialService.js with full CRUD for tutorial definitions
+  - Tutorial fields: title, description, category, steps_json (array), is_active, order_index
+  - TUTORIAL_CATEGORIES constant: general, combat, movement, crafting, economy, social
+  - Validates: title required, valid category, steps_json must be array of objects with text field, order_index >= 0
+  - Duplicate title check (case-insensitive), EventEmitter for CREATED/UPDATED/DELETED events
+  - Created tests/adminTutorialService.test.js with 61 tests covering all paths (all pass)
+  - Updated public/admin/index.html: sidebar link (Content section), HTML section with table + modal, JS functions
+  - Tutorial modal: title, description, category select, order index, active toggle, steps JSON textarea
+  - Hooked into showSection() and titles map with 'Tutorial Builder' label
+
+- Files changed:
+  - server/services/adminTutorialService.js (new)
+  - tests/adminTutorialService.test.js (new)
+  - public/admin/index.html (sidebar nav + HTML section + JS)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Tutorial builder follows same pattern as NPC/Class/Skill editors
+  - steps_json uses array of {text: string} objects for step validation
+  - HTML section inserted before Maintenance Mode section (consistent placement)
+  - showSection() needs both title entry and load<Section>() call for each new section
+---
+
+## Iteration 226 - Create registration HTML form (username, email, password)
+- What was implemented:
+  - Created public/register.html with Tailwind CSS dark theme matching admin panel style
+  - Form includes: username (text), email (email), password (password) input fields
+  - Error and success display elements with appropriate styling
+  - Submit handler posts to /api/auth/register, redirects to login.html on success
+  - Created tests/registrationForm.test.js with 11 tests validating form structure
+  - Added test:registrationForm script to package.json and included in main test run
+
+- Files changed:
+  - public/register.html (new)
+  - tests/registrationForm.test.js (new)
+  - package.json (added test script + added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Frontend HTML tests use fs.readFileSync to check file existence and element presence via string matching
+  - Registration form follows same Tailwind dark theme as admin panel (bg-slate-900, bg-slate-800, amber-400 accents)
+  - Form uses id attributes for JS targeting (register-username, register-email, register-password, register-btn)
+  - Error/success feedback via hidden div elements toggled with classList.add/remove('hidden')
+  - No external test runner needed - Node.js test files work with process.exit(1) on failure
+---
