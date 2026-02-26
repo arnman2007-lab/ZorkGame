@@ -7680,3 +7680,210 @@ Total tests: 3299 passing
   - Toggle log stores 'enable' or 'disable' action for full audit trail
   - Next task: Create "restart" command with warning broadcast
 ---
+
+## Iteration N - Create "restart" command with warning broadcast
+- What was implemented:
+  - Created adminRestartService.js with full restart scheduling and cancellation
+  - Restart schedule includes: delaySeconds, reason, scheduledAt, restartAt, warningIntervals
+  - Warning intervals: [300, 120, 60, 30, 10, 5] seconds before restart (only those < delaySeconds apply)
+  - getWarningMessages() returns formatted broadcast texts with human-readable time
+  - cancelRestart() clears the pending schedule and logs the cancellation
+  - Full audit log via getRestartLog() / countRestartLog() with admin/action filtering
+  - EventEmitter emits RESTART_SCHEDULED and RESTART_CANCELED events
+  - reset() for clean test isolation
+  - Created 82-test suite: tests/adminRestartService.test.js
+
+- Files changed:
+  - server/services/adminRestartService.js (new)
+  - tests/adminRestartService.test.js (new)
+  - package.json (added test:adminRestartService and added to main test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Restart service follows same in-memory EventEmitter pattern as other admin services
+  - Only one restart can be scheduled at a time (ALREADY_SCHEDULED guard)
+  - MIN_DELAY_SECONDS = 5; delaySeconds must be a positive integer
+  - Warning intervals use strict < (not <=) so equal delay excludes that interval
+  - Actual broadcast to WS clients is left to the route/WS layer (service only models state)
+  - formatTime() helper: < 60s → "N second(s)", >= 60s → "N minute(s)"
+  - Next task: Add database backup command
+---
+
+## Iteration 143 - Add database backup command
+- What was implemented:
+  - Created admin backup service: server/services/adminBackupService.js
+  - requestBackup(actorAdminId, data) - request a new backup (pending state)
+  - markInProgress(backupId) - transition from pending to in_progress
+  - completeBackup(backupId, data) - mark backup completed with optional filePath
+  - failBackup(backupId, data) - mark backup failed with error message
+  - cancelBackup(actorAdminId, data) - cancel a pending backup (cannot cancel in_progress)
+  - getActiveBackup() / isBackupActive() - check current active backup
+  - getBackupById(id) - lookup from full history log
+  - getBackupLog(opts) / countBackupLog(opts) - paginated log with admin/state filtering
+  - formatBackupStatus(backup) - human-readable status string
+  - Event system: BACKUP_REQUESTED, BACKUP_STARTED, BACKUP_COMPLETED, BACKUP_FAILED, BACKUP_CANCELED
+  - 95 tests in tests/adminBackupService.test.js (all passing)
+
+- Files changed:
+  - server/services/adminBackupService.js (new)
+  - tests/adminBackupService.test.js (new)
+  - package.json (added test:adminBackupService script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Backup service is at server/services/adminBackupService.js
+  - Import: const backup = require('./services/adminBackupService')
+  - Only one backup can be active at a time (ALREADY_IN_PROGRESS guard)
+  - State machine: pending -> in_progress -> completed/failed; pending -> canceled
+  - Cannot cancel in_progress backups (INVALID_STATE error)
+  - Transport layer calls markInProgress/completeBackup/failBackup; admin calls requestBackup/cancelBackup
+  - getBackupLog returns newest-first with limit/offset pagination
+  - Follows same EventEmitter + in-memory pattern as all other admin services
+  - Next task: Create race editor interface (Phase 12 Admin Content Management)
+---
+
+## Iteration 93 - Create race editor interface
+- What was implemented:
+  - Created server/services/adminRaceService.js (in-memory CRUD for races)
+  - Added admin race routes to server/routes/admin.js (GET/POST/PATCH/DELETE /api/admin/races)
+  - Added "Races" sidebar link (Content section) to public/admin/index.html
+  - Added race editor section HTML with search, table, and modal (name, description, stat bonuses, available classes)
+  - Added JavaScript functions: loadRaces(), openRaceModal(), closeRaceModal(), submitRace(), deleteRace()
+  - Created tests/adminRaceService.test.js (62 tests, all passing)
+
+- Files changed:
+  - server/services/adminRaceService.js (new)
+  - server/routes/admin.js (added raceMgmt import + 5 race routes)
+  - public/admin/index.html (sidebar link + section + JS)
+  - tests/adminRaceService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Race schema: id, name, description, stat_bonuses (object), available_classes (array)
+  - Valid stats: strength, agility, intelligence, wisdom, constitution, charisma, health, mana, stamina
+  - Admin service pattern: in-memory Map with EventEmitter, same as adminNpcService.js
+  - showSection() in admin HTML calls loadXxx() per section — add both sidebar link and the trigger
+  - Admin HTML doesn't have escHtml() — uses raw template literals like other sections
+---
+
+## Iteration N - Add class editor interface
+- What was implemented:
+  - adminClassService.js, routes (GET/POST/PATCH/DELETE /api/admin/classes), and tests were already created (untracked files)
+  - Added "Classes" sidebar link (Content section) to public/admin/index.html
+  - Added class editor section HTML with search, table, and modal (name, description, starting stats, starting skills)
+  - Added JavaScript functions: loadClasses(), openClassModal(), closeClassModal(), submitClass(), deleteClass()
+  - Added editingClassId state variable
+  - Updated showSection titles and trigger for 'classes'
+  - Added adminClassService.test.js and adminRaceService.test.js to main test script in package.json
+  - 73 class service tests pass, 62 race service tests pass
+
+- Files changed:
+  - public/admin/index.html (sidebar link + section + JS)
+  - package.json (added two test files to main test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Class schema: id, name, description, starting_stats (object), starting_skills (array of strings)
+  - Valid stats for classes same as races: strength, agility, intelligence, wisdom, constitution, charisma, health, mana, stamina
+  - Routes already existed in admin.js as /api/admin/classes (GET/POST/PATCH/DELETE)
+  - showSection() needs both a titles entry and a load trigger for each new section
+  - Pattern for content editor sections: sidebar link → section HTML → showSection entry → JS functions
+  - deleteClass() in frontend conflicts with no global namespace issue since adminClassService uses classMgmt internally
+---
+
+## Iteration N+1 - Create skill editor interface
+- What was implemented:
+  - Created server/services/adminSkillService.js (in-memory CRUD for skill templates)
+  - Skill schema: id, name, description, category, max_level, base_experience
+  - VALID_CATEGORIES: combat, crafting, social, exploration, magic, trade, other
+  - createSkill, updateSkill, deleteSkill, getSkill, listSkills, countSkills, reset, on/off
+  - listSkills supports search + category filter
+  - Added skill routes to server/routes/admin.js (GET/GET:id/POST/PATCH/DELETE /api/admin/skills)
+  - Added "Skills" sidebar link (Content section) to public/admin/index.html
+  - Added skill editor section HTML with search bar, category dropdown filter, table, and modal
+  - Modal fields: name, description, category (select), max_level (number), base_experience (number)
+  - Added JavaScript: loadSkills(), openSkillModal(), closeSkillModal(), submitSkill(), deleteSkill()
+  - Added editingSkillId state variable
+  - Updated showSection titles map + load trigger for 'skills'
+  - 119 tests in tests/adminSkillService.test.js (all passing)
+
+- Files changed:
+  - server/services/adminSkillService.js (new)
+  - server/routes/admin.js (added skillMgmt import + 5 skill routes)
+  - public/admin/index.html (sidebar link + section + JS)
+  - tests/adminSkillService.test.js (new)
+  - package.json (added test:adminSkillService + added to main test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Skill template schema: id, name, description, category, max_level, base_experience
+  - Valid categories: combat, crafting, social, exploration, magic, trade, other
+  - listSkills() takes { search, category, limit, offset } — both search and category can filter simultaneously
+  - countSkills(search, category) follows same dual-parameter pattern
+  - Same EventEmitter + in-memory Map pattern as adminClassService and adminRaceService
+  - Pattern for content editor sections: sidebar link → section HTML → showSection entry → JS functions
+  - Next task: Add location editor (title, description, exits)
+---
+
+## Iteration N - Add location editor (title, description, exits)
+- What was implemented:
+  - Created server/services/adminLocationService.js (in-memory CRUD for locations)
+  - Location schema: id, title, description, is_safe_zone, map_id, x_coord, y_coord, exits
+  - exits is array of { direction, target_location_id, requires_key }
+  - VALID_DIRECTIONS: ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw', 'up', 'down']
+  - Full validation: title required, map_id positive int or null, coords integers or null, exits array with valid unique directions
+  - createLocation, updateLocation, deleteLocation, getLocation, listLocations, countLocations, reset, on/off
+  - listLocations supports search (title/description) + map_id filter
+  - Exit normalization: missing requires_key → false, missing target_location_id → null
+  - Added location routes to server/routes/admin.js (GET/GET:id/POST/PATCH/DELETE /api/admin/locations)
+  - Added "Locations" sidebar link (Content section) to public/admin/index.html
+  - Added location editor section HTML with search, table, and modal
+  - Modal fields: title, description, map_id, safe zone checkbox, x/y coords, exits JSON textarea
+  - Added JavaScript: loadLocations(), openLocationModal(), closeLocationModal(), submitLocation(), deleteLocationEntry()
+  - Added editingLocationId state variable
+  - Updated showSection titles map + load trigger for 'locations'
+  - 139 tests in tests/adminLocationService.test.js (all passing)
+
+- Files changed:
+  - server/services/adminLocationService.js (new)
+  - server/routes/admin.js (added locationMgmt import + 5 location routes)
+  - public/admin/index.html (sidebar link + section + JS)
+  - tests/adminLocationService.test.js (new)
+  - package.json (added test:adminLocationService + added to main test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Location schema: id, title, description, is_safe_zone, map_id, x_coord, y_coord, exits[]
+  - exits[] each: { direction, target_location_id, requires_key } — direction must be in VALID_DIRECTIONS
+  - Duplicate directions in exits array are rejected (DUPLICATE_DIRECTION error)
+  - target_location_id must be positive integer if provided (not 0, not float)
+  - deleteLocationEntry() used in frontend (not deleteLocation()) to avoid namespace conflicts
+  - Same EventEmitter + in-memory Map pattern as adminSkillService and adminRaceService
+  - listLocations({ search, map_id, limit, offset }) — map_id=null disables map filter
+  - Next task: Create settings configuration panel (character limit, exp rates)
+---
+
+## Iteration 223 - Create settings configuration panel (character limit, exp rates)
+- What was implemented:
+  - Created server/services/adminSettingsService.js - singleton settings store
+  - Settings: character_limit (int 1-20, default 5), exp_rate_combat/quest/crafting (float >0, default 1.0)
+  - Supports getSettings(), updateSettings(actorAdminId, changes), reset()
+  - Validates unknown keys (UNKNOWN_SETTING), invalid character_limit, invalid exp rates
+  - Emits SETTINGS_UPDATED event with changes and actorAdminId
+  - getSettings() returns a copy to prevent external mutation
+  - Created tests/adminSettingsService.test.js with 58 passing tests
+  - Added test:adminSettingsService script and added to main test suite in package.json
+
+- Files changed:
+  - server/services/adminSettingsService.js (new)
+  - tests/adminSettingsService.test.js (new)
+  - package.json (added test script, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Settings service is singleton (not a catalog) - no create/list/delete, just get/update
+  - Uses DEFAULTS object to track default values; reset() clones DEFAULTS back
+  - Validate unknown keys first so users get clear error for typos in setting names
+  - exp rates must be strictly > 0 (NaN, Infinity, zero all rejected via isFinite check)
+  - Integer validation for character_limit: Number.isInteger() rejects floats and strings
+---
