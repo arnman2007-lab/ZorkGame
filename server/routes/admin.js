@@ -28,6 +28,7 @@ const adminSession = require('../services/adminSessionService');
 const serverStats = require('../services/serverStatsService');
 const teleportMgmt = require('../services/adminTeleportService');
 const spawnMgmt = require('../services/adminSpawnService');
+const announceMgmt = require('../services/adminAnnounceService');
 
 const router = express.Router();
 
@@ -902,6 +903,97 @@ router.get('/spawn/log', authenticate, (req, res) => {
 
   const entries = spawnMgmt.getSpawnLog(filter);
   const total = spawnMgmt.countSpawns(filter);
+
+  return res.success({ entries, total, limit: filter.limit, offset: filter.offset });
+});
+
+// ─── Announce ──────────────────────────────────────────────────────────────────
+
+/**
+ * POST /api/admin/announce
+ * Broadcast a server-wide (or zone) announcement.
+ *
+ * Body: { message, channel?, priority?, zoneId?, zoneTitle?, reason? }
+ *   channel: 'global' | 'zone' | 'system' (default: 'global')
+ *   priority: 'normal' | 'urgent' (default: 'normal')
+ *   zoneId: required when channel === 'zone'
+ *
+ * Requires: canAnnounce permission
+ */
+router.post('/announce', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  if (!hasPermission(userId, 'canAnnounce')) {
+    return res.error('Access denied: insufficient permissions (canAnnounce required)', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+
+  const { message, channel, priority, zoneId, zoneTitle, reason } = req.body || {};
+
+  if (!message) {
+    return res.error('message is required', { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  }
+
+  const data = { message };
+  if (channel !== undefined) data.channel = channel;
+  if (priority !== undefined) data.priority = priority;
+  if (zoneId !== undefined) data.zoneId = Number(zoneId);
+  if (zoneTitle) data.zoneTitle = zoneTitle;
+  if (reason) data.reason = reason;
+
+  const result = announceMgmt.recordAnnouncement(userId, data);
+
+  if (!result.success) {
+    return res.error(`Announce failed: ${result.error}`, { code: ErrorCodes.VALIDATION_ERROR, detail: result.error }, 400);
+  }
+
+  actionLog.logAction({
+    adminUserId: userId,
+    category: actionLog.ACTION_CATEGORIES.ANNOUNCE,
+    action: 'announce',
+    details: {
+      channel: result.record.channel,
+      priority: result.record.priority,
+      zoneId: result.record.zoneId || null,
+      messageLength: result.record.message.length,
+      reason: reason || null
+    },
+    ip: req.ip
+  });
+
+  return res.success({
+    announcement: result.record,
+    message: 'Announcement recorded'
+  });
+});
+
+/**
+ * GET /api/admin/announce/log
+ * Retrieve announcement log with optional filters.
+ * Query: adminId, channel, priority, zoneId, limit, offset
+ * Requires: canAnnounce permission
+ */
+router.get('/announce/log', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  if (!hasPermission(userId, 'canAnnounce')) {
+    return res.error('Access denied: insufficient permissions (canAnnounce required)', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+
+  const { adminId, channel, priority, zoneId, limit = 50, offset = 0 } = req.query;
+  const filter = {};
+  if (adminId) filter.adminId = adminId;
+  if (channel) filter.channel = channel;
+  if (priority) filter.priority = priority;
+  if (zoneId) filter.zoneId = Number(zoneId);
+  filter.limit = Math.min(Number(limit) || 50, 200);
+  filter.offset = Number(offset) || 0;
+
+  const entries = announceMgmt.getAnnouncementLog(filter);
+  const total = announceMgmt.countAnnouncements(filter);
 
   return res.success({ entries, total, limit: filter.limit, offset: filter.offset });
 });
