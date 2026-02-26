@@ -33,6 +33,7 @@ const raceMgmt = require('../services/adminRaceService');
 const classMgmt = require('../services/adminClassService');
 const skillMgmt = require('../services/adminSkillService');
 const locationMgmt = require('../services/adminLocationService');
+const maintenanceMgmt = require('../services/adminMaintenanceService');
 
 const router = express.Router();
 
@@ -1305,6 +1306,65 @@ router.delete('/locations/:id', authenticate, (req, res) => {
   const result = locationMgmt.deleteLocation(userId, Number(req.params.id));
   if (!result.success) return res.notFound('Location not found');
   return res.success({ deleted: true });
+});
+
+// ─── Maintenance Mode ─────────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/maintenance
+ * Get current maintenance mode status.
+ */
+router.get('/maintenance', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  return res.success({ status: maintenanceMgmt.getStatus() });
+});
+
+/**
+ * POST /api/admin/maintenance/enable
+ * Enable maintenance mode.
+ * Body: { message?: string }
+ */
+router.post('/maintenance/enable', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = maintenanceMgmt.enableMaintenance(userId, req.body || {});
+  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  return res.success({ status: result.status });
+});
+
+/**
+ * POST /api/admin/maintenance/disable
+ * Disable maintenance mode.
+ * Body: { reason?: string }
+ */
+router.post('/maintenance/disable', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = maintenanceMgmt.disableMaintenance(userId, req.body || {});
+  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  return res.success({ status: result.status });
+});
+
+/**
+ * GET /api/admin/maintenance/log
+ * Get maintenance mode audit log.
+ */
+router.get('/maintenance/log', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const { action, limit = 50, offset = 0 } = req.query;
+  const entries = maintenanceMgmt.getLog({ action, limit: Number(limit), offset: Number(offset) });
+  const total = maintenanceMgmt.countLog({ action });
+  return res.success({ entries, total });
 });
 
 module.exports = router;
