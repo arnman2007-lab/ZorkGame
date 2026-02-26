@@ -7453,3 +7453,230 @@ Total tests: 3299 passing
   - ACTION_CATEGORIES has: AUTH, ROLE, PLAYER, ITEM, NPC, CONTENT, etc. — no QUEST category, use CONTENT
   - Both adminNpcService.test.js AND adminQuestService.test.js must be added to the main npm test command
 ---
+
+## Iteration N - Add map editor (visual grid interface)
+- What was implemented:
+  - Created server/services/adminMapService.js: in-memory CRUD for maps and locations
+    - Maps: id, name, description, width, height, is_instance + full CRUD
+    - Locations: id, map_id, x, y, title, description, is_safe_zone + full CRUD
+    - deleteMap cascades to remove all child locations
+    - getMap() returns map with embedded locations array
+    - getLocationAt(mapId, x, y) for coordinate lookup
+    - EventEmitter for MAP_CREATED/UPDATED/DELETED and LOCATION_CREATED/UPDATED/DELETED
+  - Added 9 API routes to server/routes/admin.js (GET/POST/PATCH/DELETE maps + location sub-routes)
+  - Replaced placeholder in public/admin/index.html with full visual map editor:
+    - Left panel: map list with active selection highlight
+    - Right panel: 20×20 pannable grid with X/Y offset controls
+    - Color-coded cells: slate=empty, green=location, blue=safe zone, dark=out-of-bounds
+    - Click any in-bounds cell to open location modal (add or edit)
+    - Map create/edit/delete modals
+    - Location add/edit/delete with safe zone toggle
+  - Created tests/adminMapService.test.js: 84 passing tests
+
+- Files changed:
+  - server/services/adminMapService.js (new)
+  - tests/adminMapService.test.js (new)
+  - server/routes/admin.js (added mapMgmt import + 9 routes)
+  - public/admin/index.html (replaced map section placeholder + added loadMaps call + JS)
+  - package.json (added adminMapService.test.js to main test command)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Map service follows same in-memory pattern as adminNpcService/adminQuestService
+  - Location coordinates: (x, y) are non-negative integers; duplicate coords per map rejected
+  - deleteMap auto-cascades to remove locations (loop over locationCatalog, delete where map_id matches)
+  - getMap() always returns locations array (use getLocationsForMap helper)
+  - Grid renderer uses offsetX/offsetY to support panning on large maps
+  - Location modal doubles as "add" (no locId) and "edit" (with locId)
+  - Admin section routing: add `if (name === 'map') loadMaps();` to showSection()
+---
+
+## Iteration 210 - Create server statistics dashboard
+- What was implemented:
+  - Created server/services/serverStatsService.js: collects aggregated runtime stats
+    - Provider registration system (registerProvider/removeProvider) for decoupled stat sources
+    - Core stats: server uptime (formatted "2d 3h 14m 5s"), memory usage (heap/RSS/external MB), Node version, platform, PID
+    - getStats() collects all registered providers into a single snapshot with collectedAt timestamp
+    - reset()/setStartTime() for test isolation
+  - Added GET /api/admin/stats endpoint in server/routes/admin.js (any admin access)
+    - Registers 4 live providers per-request: actionLog, adminSessions, content, players
+    - Returns full stats snapshot in { data: { stats } }
+  - Replaced placeholder stats section in public/admin/index.html with full dashboard UI:
+    - Stat cards: uptime, memory (with % of heap), admin sessions, action log total
+    - Content counts table: items, NPCs, quests, maps
+    - Player counts table: registered, active bans
+    - Server info grid: Node version, platform, PID, started at, last updated
+    - Refresh button
+  - Created tests/serverStatsService.test.js: 44 passing tests
+
+- Files changed:
+  - server/services/serverStatsService.js (new)
+  - tests/serverStatsService.test.js (new)
+  - server/routes/admin.js (added serverStats import + GET /api/admin/stats route)
+  - public/admin/index.html (replaced stats section placeholder with full UI + loadStats() function)
+  - package.json (added test:serverStatsService script + added to main test command)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - serverStatsService uses a provider pattern: register functions that return stat objects
+  - Providers are registered at request time in the route handler (or at startup for global ones)
+  - formatUptime must include zero-valued intermediate parts (e.g. "1h 0m 0s" not "1h 0s")
+  - Admin route pattern: require isAdmin(userId) check before any stats operation
+  - getActiveSessionCount() is the right export from adminSessionService (not listSessions)
+  - Stats section HTML IDs: stats-uptime, stats-memory, stats-memory-pct, stats-admin-sessions, etc.
+---
+
+## Iteration 211 - Add teleport command to move players
+- What was implemented:
+  - Created `server/services/adminTeleportService.js`
+    - Pure in-memory teleport log service (no DB dependency)
+    - recordTeleport(actorAdminId, {characterId, locationId, characterName, locationTitle, fromLocationId, fromLocationTitle, reason}) — validates, stores record
+    - getTeleportLog({characterId, adminId, limit, offset}) — newest-first filtered query
+    - countTeleports({characterId, adminId}) — count matching entries
+    - getLastTeleport(characterId) — most recent teleport for a character
+    - getTeleportById(id) — single record lookup
+    - reset() — clears log and resets counter (for tests)
+    - Events: TELEPORT_RECORDED via EventEmitter
+  - Added routes to server/routes/admin.js:
+    - POST /api/admin/teleport — record teleport (canTeleport required), logs to ACTION_CATEGORIES.TELEPORT
+    - GET /api/admin/teleport/log — filtered/paginated teleport history (canTeleport required)
+  - Created tests/adminTeleportService.test.js — 70 passing tests
+  - Updated package.json: added adminTeleportService.test.js to main test command + dedicated script
+
+- Files changed:
+  - server/services/adminTeleportService.js (new)
+  - tests/adminTeleportService.test.js (new)
+  - server/routes/admin.js (added import + 2 routes)
+  - package.json (added test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Admin command services follow same in-memory pattern as adminNpcService/adminQuestService
+  - ACTION_CATEGORIES.TELEPORT already exists in adminActionLog
+  - canTeleport permission is already defined in DEFAULT_PERMISSIONS for all admin levels
+  - Admin route permission guard pattern: isAdmin(userId) check then hasPermission(userId, 'canTeleport')
+---
+
+## Iteration N - Create "spawn" command for items/NPCs
+- What was implemented:
+  - Created adminSpawnService.js (server/services/adminSpawnService.js)
+    - recordSpawn(actorAdminId, data) — validates and logs spawn to in-memory log
+    - Supports spawnType 'item' (at location or given to character) and 'npc' (at location)
+    - Full validation: actor, spawnType, subjectId, locationId, characterId, quantity
+    - getSpawnLog(), countSpawns(), getSpawnById(), getLastSpawn() query methods
+    - EventEmitter with SPAWN_RECORDED event
+    - reset() for tests
+  - Added routes to server/routes/admin.js:
+    - POST /api/admin/spawn — record spawn (canSpawn required), logs to ACTION_CATEGORIES.SPAWN
+    - GET /api/admin/spawn/log — filtered/paginated spawn history (canSpawn required)
+  - Created tests/adminSpawnService.test.js — 103 passing tests
+  - Updated package.json: added adminSpawnService.test.js to main test command + dedicated script
+
+- Files changed:
+  - server/services/adminSpawnService.js (new)
+  - tests/adminSpawnService.test.js (new)
+  - server/routes/admin.js (added import + 2 routes)
+  - package.json (added test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - ACTION_CATEGORIES.SPAWN already exists in adminActionLog
+  - canSpawn permission expected to be defined in DEFAULT_PERMISSIONS for admin levels (like canTeleport)
+  - Item spawns can target a locationId (drop in world) or characterId (give to player)
+  - NPC spawns require locationId only (quantity not applicable)
+  - Follow same pattern: service records to in-memory log, route handler does actual DB work
+---
+
+## Iteration 212 - Add "kick" and "ban" player commands
+- What was implemented:
+  - Ban was already complete (adminPlayerService.banPlayer/unbanPlayer, routes POST /api/admin/players/:userId/ban and DELETE /api/admin/players/:userId/ban)
+  - Added kick functionality to adminPlayerService.js:
+    - PLAYER_KICKED event in EVENTS object
+    - kickPlayer({actorAdminId, targetUserId, reason, username}) — validates and logs kick to in-memory log
+    - getKickLog({targetUserId, adminId, limit, offset}) — newest-first filtered query
+    - countKicks({targetUserId, adminId}) — count matching entries
+    - getLastKick(targetUserId) — most recent kick for a player
+    - kickLog array + nextKickId counter (reset with reset())
+  - Added routes to server/routes/admin.js:
+    - requireKick middleware (isAdmin + canKick permission check)
+    - POST /api/admin/players/:userId/kick — record kick (canKick required), logs to ACTION_CATEGORIES.KICK
+    - GET /api/admin/players/:userId/kicks — kick history for one player (canViewPlayers required)
+    - GET /api/admin/kicks/log — global kick log with filtering (canKick required)
+  - Created tests/adminKickService.test.js — 57 passing tests
+  - Updated package.json: added adminKickService.test.js to main test command + dedicated script
+
+- Files changed:
+  - server/services/adminPlayerService.js (added kick system)
+  - server/routes/admin.js (added requireKick middleware + 3 kick routes)
+  - tests/adminKickService.test.js (new)
+  - package.json (added test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Ban is in adminPlayerService (not a separate service) — kick follows same pattern
+  - canKick is true for moderator/admin/super-admin; canBan is false for moderator
+  - ACTION_CATEGORIES.KICK already exists in adminActionLog
+  - Kick is purely a log record (no session disconnect in-service — caller handles actual disconnect)
+  - Kick does NOT affect ban status (independent systems)
+  - Pattern: add kick/ban log to adminPlayerService, not a separate service file
+---
+
+## Iteration 213 - Create "announce" command for server-wide messages
+- What was implemented:
+  - Created adminAnnounceService.js (server/services/adminAnnounceService.js)
+    - recordAnnouncement(actorAdminId, data) — validates and logs to in-memory announcement log
+    - Supports channels: 'global' (default), 'zone' (requires zoneId), 'system'
+    - Supports priority: 'normal' (default), 'urgent'
+    - Full validation: actor, message (string, non-empty, max 1000 chars), channel, priority, zoneId for zone channel
+    - Message is trimmed before storing
+    - getAnnouncementLog(), countAnnouncements(), getAnnouncementById(), getLastAnnouncement() query methods
+    - EventEmitter with ANNOUNCEMENT_RECORDED event
+    - reset() for tests
+  - Added routes to server/routes/admin.js:
+    - POST /api/admin/announce — record announcement (canAnnounce required), logs to ACTION_CATEGORIES.ANNOUNCE
+    - GET /api/admin/announce/log — filtered/paginated announcement history (canAnnounce required)
+  - Created tests/adminAnnounceService.test.js — 95 passing tests
+  - Updated package.json: added adminAnnounceService.test.js to main test command + dedicated script
+
+- Files changed:
+  - server/services/adminAnnounceService.js (new)
+  - tests/adminAnnounceService.test.js (new)
+  - server/routes/admin.js (added import + 2 routes)
+  - package.json (added test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - ACTION_CATEGORIES.ANNOUNCE already exists in adminActionLog
+  - canAnnounce is true for moderator/admin/super-admin (all admin levels)
+  - Zone channel announcements require zoneId; global and system do not
+  - 0 actorAdminId passes validation (falsy guard uses `!actorAdminId && actorAdminId !== 0`)
+  - Test should NOT assert that 0 is rejected — test undefined/null instead
+  - Message trimming happens inside recordAnnouncement before storing
+---
+
+## Iteration N - Add "godmode" toggle for testing
+- What was implemented:
+  - Created godmode toggle service: server/services/adminGodmodeService.js
+  - In-memory registry tracks which characters have godmode active
+  - Functions: enableGodmode, disableGodmode, toggleGodmode, isGodmode, getGodmodeInfo, listGodmodePlayers
+  - Audit functions: getToggleLog, countToggles (filter by characterId, adminId, action)
+  - EventEmitter emits GODMODE_ENABLED / GODMODE_DISABLED events on state change
+  - reset() for clean test isolation
+  - Created comprehensive tests: tests/adminGodmodeService.test.js (112 tests)
+  - Updated package.json with test:adminGodmodeService script and added to main test suite
+
+- Files changed:
+  - server/services/adminGodmodeService.js (new)
+  - tests/adminGodmodeService.test.js (new)
+  - package.json (added test:adminGodmodeService and added to main test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Godmode service follows same in-memory pattern as adminTeleportService and adminAnnounceService
+  - isGodmode(characterId) is the key function for other systems to check invulnerability
+  - toggleGodmode() delegates to enable/disable based on current state
+  - 0 actorAdminId passes validation (guard: `!actorAdminId && actorAdminId !== 0`)
+  - characterId must be positive integer (> 0); strings, floats, 0, negatives all rejected
+  - Toggle log stores 'enable' or 'disable' action for full audit trail
+  - Next task: Create "restart" command with warning broadcast
+---
