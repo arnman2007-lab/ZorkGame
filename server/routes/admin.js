@@ -32,6 +32,7 @@ const announceMgmt = require('../services/adminAnnounceService');
 const raceMgmt = require('../services/adminRaceService');
 const classMgmt = require('../services/adminClassService');
 const skillMgmt = require('../services/adminSkillService');
+const locationMgmt = require('../services/adminLocationService');
 
 const router = express.Router();
 
@@ -1226,6 +1227,83 @@ router.delete('/skills/:id', authenticate, (req, res) => {
   }
   const result = skillMgmt.deleteSkill(userId, Number(req.params.id));
   if (!result.success) return res.notFound('Skill not found');
+  return res.success({ deleted: true });
+});
+
+// ─── Location Editor ──────────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/locations
+ * List locations with optional search and map_id filter.
+ */
+router.get('/locations', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const { search = '', limit = 50, offset = 0 } = req.query;
+  const map_id = req.query.map_id ? Number(req.query.map_id) : null;
+  const locations = locationMgmt.listLocations({ search, map_id, limit: Number(limit), offset: Number(offset) });
+  const total = locationMgmt.countLocations(search, map_id);
+  return res.success({ locations, total });
+});
+
+/**
+ * GET /api/admin/locations/:id
+ * Get a single location by ID.
+ */
+router.get('/locations/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const location = locationMgmt.getLocation(Number(req.params.id));
+  if (!location) return res.notFound('Location not found');
+  return res.success({ location });
+});
+
+/**
+ * POST /api/admin/locations
+ * Create a new location.
+ */
+router.post('/locations', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = locationMgmt.createLocation(userId, req.body);
+  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+  return res.success({ location: result.location }, 201);
+});
+
+/**
+ * PATCH /api/admin/locations/:id
+ * Update a location.
+ */
+router.patch('/locations/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = locationMgmt.updateLocation(userId, Number(req.params.id), req.body);
+  if (!result.success) {
+    const status = result.error === locationMgmt.LOCATION_ERRORS.NOT_FOUND ? 404 : 400;
+    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, status);
+  }
+  return res.success({ location: result.location });
+});
+
+/**
+ * DELETE /api/admin/locations/:id
+ * Delete a location.
+ */
+router.delete('/locations/:id', authenticate, (req, res) => {
+  const userId = req.user && req.user.id;
+  if (!isAdmin(userId)) {
+    return res.error('Access denied: not an admin account', { code: ErrorCodes.FORBIDDEN }, 403);
+  }
+  const result = locationMgmt.deleteLocation(userId, Number(req.params.id));
+  if (!result.success) return res.notFound('Location not found');
   return res.success({ deleted: true });
 });
 

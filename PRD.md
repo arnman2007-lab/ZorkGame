@@ -331,8 +331,8 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Admin Content Management
 - [x] Create race editor interface
 - [x] Add class editor interface
-- [ ] Create skill editor interface
-- [ ] Add location editor (title, description, exits)
+- [x] Create skill editor interface
+- [x] Add location editor (title, description, exits)
 - [ ] Create settings configuration panel (character limit, exp rates)
 - [ ] Add server maintenance mode toggle
 - [ ] Create tutorial builder interface

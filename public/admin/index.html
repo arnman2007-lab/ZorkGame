@@ -79,6 +79,9 @@
       <a href="#" class="sidebar-link" data-section="skills" onclick="showSection('skills', this)">
         <span>✨</span> Skills
       </a>
+      <a href="#" class="sidebar-link" data-section="locations" onclick="showSection('locations', this)">
+        <span>📍</span> Locations
+      </a>
 
       <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-3 pt-3 pb-1">Server</p>
       <a href="#" class="sidebar-link" data-section="stats" onclick="showSection('stats', this)">
@@ -729,6 +732,70 @@
       </div>
     </section>
 
+    <!-- ── Locations ── -->
+    <section id="section-locations" class="p-6 hidden">
+      <div class="flex items-center gap-3 mb-4">
+        <input id="location-search" type="text" placeholder="Search locations…"
+          class="bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm w-48 focus:outline-none focus:border-amber-500" />
+        <button onclick="loadLocations()" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-600 rounded text-sm">Search</button>
+        <button onclick="openLocationModal(null)" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">+ New Location</button>
+      </div>
+      <div id="locations-content" class="bg-slate-800 rounded-lg border border-slate-700">
+        <p class="text-slate-400 text-sm p-4">Loading…</p>
+      </div>
+      <!-- Location edit modal -->
+      <div id="location-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 w-full max-w-lg shadow-xl overflow-y-auto max-h-screen">
+          <h3 id="location-modal-title" class="font-semibold mb-4 text-amber-400">New Location</h3>
+          <div class="space-y-3 mb-3">
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Title *</label>
+              <input id="location-title" type="text" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Description</label>
+              <textarea id="location-desc" rows="3" class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none resize-none"></textarea>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Map ID</label>
+                <input id="location-map-id" type="number" min="1" placeholder="(none)"
+                  class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+              </div>
+              <div class="flex items-center gap-2 mt-4">
+                <input id="location-safe-zone" type="checkbox" class="rounded" />
+                <label class="text-xs text-slate-400">Safe Zone</label>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">X Coord</label>
+                <input id="location-x" type="number" placeholder="(none)"
+                  class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-xs text-slate-400 mb-1">Y Coord</label>
+                <input id="location-y" type="number" placeholder="(none)"
+                  class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Exits (JSON array)</label>
+              <textarea id="location-exits" rows="4" placeholder='[{"direction":"n","target_location_id":2,"requires_key":false}]'
+                class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none resize-none font-mono"></textarea>
+              <p class="text-xs text-slate-500 mt-1">Valid directions: n, s, e, w, ne, nw, se, sw, up, down</p>
+            </div>
+          </div>
+          <div id="location-modal-error" class="hidden text-red-400 text-xs mb-3"></div>
+          <div class="flex gap-2">
+            <button onclick="submitLocation()" class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">Save</button>
+            <button id="location-delete-btn" onclick="deleteLocationEntry()" class="hidden px-4 py-2 bg-red-700 hover:bg-red-600 rounded text-sm">Delete</button>
+            <button onclick="closeLocationModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ── Admin Roles ── -->
     <section id="section-admins" class="p-6 hidden">
       <h3 class="font-semibold mb-4 text-slate-200">Admin Roles</h3>
@@ -856,7 +923,7 @@ function showSection(name, linkEl) {
 
   const titles = { dashboard: 'Dashboard', players: 'Players', items: 'Items',
     npcs: 'NPCs', quests: 'Quests', map: 'Map Editor', races: 'Race Editor', classes: 'Class Editor',
-    skills: 'Skill Editor', stats: 'Server Statistics', actionlog: 'Action Log', admins: 'Admin Roles' };
+    skills: 'Skill Editor', locations: 'Location Editor', stats: 'Server Statistics', actionlog: 'Action Log', admins: 'Admin Roles' };
   document.getElementById('section-title').textContent = titles[name] || name;
 
   if (name === 'dashboard') loadDashboard();
@@ -867,6 +934,7 @@ function showSection(name, linkEl) {
   if (name === 'races')     loadRaces();
   if (name === 'classes')   loadClasses();
   if (name === 'skills')    loadSkills();
+  if (name === 'locations') loadLocations();
   if (name === 'stats')     loadStats();
   if (name === 'actionlog') loadActionLog();
   if (name === 'admins')    loadAdmins();
@@ -1926,6 +1994,129 @@ async function deleteSkill() {
 }
 
 // ─── End Skill Editor ─────────────────────────────────────────────────────────
+
+// ─── Location Editor ──────────────────────────────────────────────────────────
+let editingLocationId = null;
+
+async function loadLocations() {
+  const search = document.getElementById('location-search').value.trim();
+  const el = document.getElementById('locations-content');
+  const data = await apiFetch(`/api/admin/locations?search=${encodeURIComponent(search)}&limit=100`);
+  if (!data.success) { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load locations.</p>'; return; }
+  const locations = data.data && data.data.locations || [];
+  if (!locations.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No locations found.</p>'; return; }
+  el.innerHTML = `<table class="w-full text-sm">
+    <thead><tr class="border-b border-slate-700 text-slate-400 text-xs">
+      <th class="px-4 py-2 text-left">Title</th>
+      <th class="px-4 py-2 text-left">Map</th>
+      <th class="px-4 py-2 text-left">Coords</th>
+      <th class="px-4 py-2 text-left">Safe</th>
+      <th class="px-4 py-2 text-left">Exits</th>
+      <th class="px-4 py-2"></th>
+    </tr></thead>
+    <tbody>
+      ${locations.map(l => `
+      <tr class="border-b border-slate-700/50 hover:bg-slate-700/30">
+        <td class="px-4 py-2 font-medium">${l.title}</td>
+        <td class="px-4 py-2 text-slate-400 text-xs">${l.map_id !== null ? l.map_id : '—'}</td>
+        <td class="px-4 py-2 text-slate-400 text-xs">${l.x_coord !== null ? l.x_coord + ',' + l.y_coord : '—'}</td>
+        <td class="px-4 py-2 text-slate-400 text-xs">${l.is_safe_zone ? 'Yes' : 'No'}</td>
+        <td class="px-4 py-2 text-slate-500 text-xs">${l.exits && l.exits.length ? l.exits.map(e => e.direction).join(', ') : '—'}</td>
+        <td class="px-4 py-2"><button onclick="openLocationModal(${l.id})" class="text-amber-400 hover:text-amber-300 text-xs">Edit</button></td>
+      </tr>`).join('')}
+    </tbody>
+  </table>`;
+}
+
+function openLocationModal(locationId) {
+  editingLocationId = locationId;
+  const errEl = document.getElementById('location-modal-error');
+  errEl.classList.add('hidden');
+  errEl.textContent = '';
+  if (locationId) {
+    document.getElementById('location-modal-title').textContent = 'Edit Location';
+    document.getElementById('location-delete-btn').classList.remove('hidden');
+    apiFetch(`/api/admin/locations/${locationId}`).then(data => {
+      if (!data.success) return;
+      const l = data.data && data.data.location;
+      document.getElementById('location-title').value = l.title || '';
+      document.getElementById('location-desc').value = l.description || '';
+      document.getElementById('location-map-id').value = l.map_id !== null && l.map_id !== undefined ? l.map_id : '';
+      document.getElementById('location-safe-zone').checked = !!l.is_safe_zone;
+      document.getElementById('location-x').value = l.x_coord !== null && l.x_coord !== undefined ? l.x_coord : '';
+      document.getElementById('location-y').value = l.y_coord !== null && l.y_coord !== undefined ? l.y_coord : '';
+      document.getElementById('location-exits').value = l.exits && l.exits.length ? JSON.stringify(l.exits, null, 2) : '[]';
+    });
+  } else {
+    document.getElementById('location-modal-title').textContent = 'New Location';
+    document.getElementById('location-delete-btn').classList.add('hidden');
+    document.getElementById('location-title').value = '';
+    document.getElementById('location-desc').value = '';
+    document.getElementById('location-map-id').value = '';
+    document.getElementById('location-safe-zone').checked = false;
+    document.getElementById('location-x').value = '';
+    document.getElementById('location-y').value = '';
+    document.getElementById('location-exits').value = '[]';
+  }
+  document.getElementById('location-modal').classList.remove('hidden');
+}
+
+function closeLocationModal() {
+  document.getElementById('location-modal').classList.add('hidden');
+}
+
+async function submitLocation() {
+  const errEl = document.getElementById('location-modal-error');
+  errEl.classList.add('hidden');
+  const title = document.getElementById('location-title').value.trim();
+  const description = document.getElementById('location-desc').value.trim();
+  const mapIdRaw = document.getElementById('location-map-id').value.trim();
+  const is_safe_zone = document.getElementById('location-safe-zone').checked;
+  const xRaw = document.getElementById('location-x').value.trim();
+  const yRaw = document.getElementById('location-y').value.trim();
+  const exitsRaw = document.getElementById('location-exits').value.trim();
+
+  if (!title) { errEl.textContent = 'Title is required.'; errEl.classList.remove('hidden'); return; }
+
+  const map_id = mapIdRaw !== '' ? parseInt(mapIdRaw, 10) : null;
+  if (mapIdRaw !== '' && (isNaN(map_id) || map_id < 1)) { errEl.textContent = 'Map ID must be a positive integer.'; errEl.classList.remove('hidden'); return; }
+
+  const x_coord = xRaw !== '' ? parseInt(xRaw, 10) : null;
+  const y_coord = yRaw !== '' ? parseInt(yRaw, 10) : null;
+  if (xRaw !== '' && isNaN(x_coord)) { errEl.textContent = 'X Coord must be an integer.'; errEl.classList.remove('hidden'); return; }
+  if (yRaw !== '' && isNaN(y_coord)) { errEl.textContent = 'Y Coord must be an integer.'; errEl.classList.remove('hidden'); return; }
+
+  let exits = [];
+  try {
+    exits = JSON.parse(exitsRaw || '[]');
+    if (!Array.isArray(exits)) throw new Error();
+  } catch (e) {
+    errEl.textContent = 'Exits must be a valid JSON array.';
+    errEl.classList.remove('hidden');
+    return;
+  }
+
+  const body = { title, description, is_safe_zone, map_id, x_coord, y_coord, exits };
+  let res;
+  if (editingLocationId) {
+    res = await apiFetch(`/api/admin/locations/${editingLocationId}`, { method: 'PATCH', body: JSON.stringify(body) });
+  } else {
+    res = await apiFetch('/api/admin/locations', { method: 'POST', body: JSON.stringify(body) });
+  }
+  if (!res.success) { errEl.textContent = res.error || 'Save failed.'; errEl.classList.remove('hidden'); return; }
+  closeLocationModal();
+  loadLocations();
+}
+
+async function deleteLocationEntry() {
+  if (!editingLocationId) return;
+  if (!confirm('Delete this location? This cannot be undone.')) return;
+  await apiFetch(`/api/admin/locations/${editingLocationId}`, { method: 'DELETE' });
+  closeLocationModal();
+  loadLocations();
+}
+
+// ─── End Location Editor ───────────────────────────────────────────────────────
 
 // Enter key on login
 document.getElementById('login-password').addEventListener('keydown', e => {
