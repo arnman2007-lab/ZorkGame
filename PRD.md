@@ -369,7 +369,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add race selection dropdown with descriptions
 - [x] Create class selection (filtered by race)
 - [x] Add stat display with reroll button (max 5)
-- [ ] Create name input with validation feedback
+- [x] Create name input with validation feedback
 - [ ] Add character preview display
 - [ ] Create submit handler with API call
 

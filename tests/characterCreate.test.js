@@ -118,6 +118,45 @@ test('loads tokenStorage.js module', () => {
   assert(html.includes('/js/tokenStorage.js'), 'Missing tokenStorage.js script tag');
 });
 
+test('has onNameInput function defined', () => {
+  assert(html.includes('function onNameInput()'), 'Missing onNameInput function definition');
+});
+
+test('has validateNameClient function for client-side name validation', () => {
+  assert(html.includes('function validateNameClient('), 'Missing validateNameClient function');
+});
+
+test('name validation enforces minimum length of 2', () => {
+  assert(html.includes('length < 2'), 'Missing minimum length check (< 2)');
+  assert(html.includes('at least 2 characters'), 'Missing minimum length error message');
+});
+
+test('name validation enforces maximum length of 50', () => {
+  assert(html.includes('length > 50'), 'Missing maximum length check (> 50)');
+  assert(html.includes('at most 50 characters'), 'Missing maximum length error message');
+});
+
+test('name validation enforces character format via regex', () => {
+  assert(html.includes('/^[a-zA-Z][a-zA-Z0-9'), 'Missing name format regex validation');
+});
+
+test('onNameInput shows error for invalid name', () => {
+  assert(html.includes("classList.remove('hidden')"), 'Missing classList.remove hidden for error display');
+  assert(html.includes("classList.add('hidden')"), 'Missing classList.add hidden for error clear');
+});
+
+test('onNameInput adds border-red-500 on invalid name', () => {
+  assert(html.includes("classList.add('border-red-500')"), 'Missing red border class for invalid name');
+});
+
+test('onNameInput adds border-green-500 on valid name', () => {
+  assert(html.includes("classList.add('border-green-500')"), 'Missing green border class for valid name');
+});
+
+test('onNameInput clears error for empty input', () => {
+  assert(html.includes('name.length === 0'), 'Missing empty input check in onNameInput');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 

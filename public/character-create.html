@@ -135,8 +135,45 @@
       });
     }
 
+    function validateNameClient(name) {
+      if (name.length < 2) {
+        return 'Character name must be at least 2 characters';
+      }
+      if (name.length > 50) {
+        return 'Character name must be at most 50 characters';
+      }
+      var nameRegex = /^[a-zA-Z][a-zA-Z0-9 '\-]*$/;
+      if (!nameRegex.test(name)) {
+        return 'Name must start with a letter and can only contain letters, numbers, spaces, apostrophes, and hyphens';
+      }
+      return null;
+    }
+
     function onNameInput() {
-      // Validation feedback added in future task
+      var input = document.getElementById('character-name');
+      var errorEl = document.getElementById('name-error');
+      var name = input.value;
+      var trimmed = name.trim();
+
+      if (name.length === 0) {
+        errorEl.textContent = '';
+        errorEl.classList.add('hidden');
+        input.classList.remove('border-red-500', 'border-green-500');
+        return;
+      }
+
+      var error = validateNameClient(trimmed);
+      if (error) {
+        errorEl.textContent = error;
+        errorEl.classList.remove('hidden');
+        input.classList.add('border-red-500');
+        input.classList.remove('border-green-500');
+      } else {
+        errorEl.textContent = '';
+        errorEl.classList.add('hidden');
+        input.classList.remove('border-red-500');
+        input.classList.add('border-green-500');
+      }
     }
 
     async function onRaceChange() {
