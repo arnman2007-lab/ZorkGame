@@ -6,6 +6,7 @@
   <title>Zork MMORPG — Create Character</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/js/tokenStorage.js"></script>
+  <script src="/js/charactersApi.js"></script>
   <script src="/js/racesApi.js"></script>
   <script src="/js/classesApi.js"></script>
   <script src="/js/statRoller.js"></script>
@@ -404,7 +405,104 @@
 
     async function handleCreateCharacter(event) {
       event.preventDefault();
-      // Submit handler with API call added in future task
+
+      const errorEl = document.getElementById('create-error');
+      const successEl = document.getElementById('create-success');
+      const createBtn = document.getElementById('create-btn');
+      const nameErrorEl = document.getElementById('name-error');
+      const raceErrorEl = document.getElementById('race-error');
+      const classErrorEl = document.getElementById('class-error');
+
+      // Clear previous messages
+      errorEl.classList.add('hidden');
+      successEl.classList.add('hidden');
+      nameErrorEl.textContent = '';
+      nameErrorEl.classList.add('hidden');
+      raceErrorEl.textContent = '';
+      raceErrorEl.classList.add('hidden');
+      classErrorEl.textContent = '';
+      classErrorEl.classList.add('hidden');
+
+      // Collect form values
+      var name = document.getElementById('character-name').value.trim();
+      var race = document.getElementById('race-select').value;
+      var characterClass = document.getElementById('class-select').value;
+
+      // Client-side validation
+      var hasErrors = false;
+
+      var nameValidationError = validateNameClient(name);
+      if (nameValidationError) {
+        nameErrorEl.textContent = nameValidationError;
+        nameErrorEl.classList.remove('hidden');
+        hasErrors = true;
+      }
+
+      if (!race) {
+        raceErrorEl.textContent = 'Please select a race';
+        raceErrorEl.classList.remove('hidden');
+        hasErrors = true;
+      }
+
+      if (!characterClass) {
+        classErrorEl.textContent = 'Please select a class';
+        classErrorEl.classList.remove('hidden');
+        hasErrors = true;
+      }
+
+      if (hasErrors) return;
+
+      // Disable button while submitting
+      createBtn.disabled = true;
+      createBtn.textContent = 'Creating...';
+
+      // Get auth token
+      var token = TokenStorage.getToken();
+      if (!token) {
+        window.location.href = '/login.html';
+        return;
+      }
+
+      var result = await CharactersApi.createCharacter(token, { name: name, race: race, characterClass: characterClass });
+
+      if (result.success) {
+        successEl.textContent = 'Character created! Redirecting...';
+        successEl.classList.remove('hidden');
+        setTimeout(function () {
+          window.location.href = '/characters.html';
+        }, 1500);
+        return;
+      }
+
+      // Re-enable button on error
+      createBtn.disabled = false;
+      createBtn.textContent = 'Create Character';
+
+      if (result.status === 401) {
+        window.location.href = '/login.html';
+        return;
+      }
+
+      // Show field-level errors from API validation response
+      if (result.data && result.data.error && result.data.error.details) {
+        var details = result.data.error.details;
+        if (details.name) {
+          nameErrorEl.textContent = details.name;
+          nameErrorEl.classList.remove('hidden');
+        }
+        if (details.race) {
+          raceErrorEl.textContent = details.race;
+          raceErrorEl.classList.remove('hidden');
+        }
+        if (details.class) {
+          classErrorEl.textContent = details.class;
+          classErrorEl.classList.remove('hidden');
+        }
+      }
+
+      // Show general error message
+      errorEl.textContent = result.message || 'Failed to create character. Please try again.';
+      errorEl.classList.remove('hidden');
     }
 
     loadRaces();

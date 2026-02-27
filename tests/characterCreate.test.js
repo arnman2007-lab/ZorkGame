@@ -179,6 +179,55 @@ test('updateCharacterPreview is called from onNameInput, onRaceChange, and onCla
   assert(callCount >= 3, `updateCharacterPreview() should be called at least 3 times, found ${callCount}`);
 });
 
+test('handleCreateCharacter is an async function', () => {
+  assert(html.includes('async function handleCreateCharacter('), 'handleCreateCharacter must be an async function');
+});
+
+test('handleCreateCharacter calls TokenStorage.getToken()', () => {
+  assert(html.includes('TokenStorage.getToken()'), 'Missing TokenStorage.getToken() call in submit handler');
+});
+
+test('handleCreateCharacter calls CharactersApi.createCharacter', () => {
+  assert(html.includes('CharactersApi.createCharacter('), 'Missing CharactersApi.createCharacter() call in submit handler');
+});
+
+test('handleCreateCharacter shows loading state on button', () => {
+  assert(html.includes("'Creating...'"), 'Missing loading state text "Creating..." on submit button');
+});
+
+test('handleCreateCharacter re-enables button on error', () => {
+  assert(html.includes("'Create Character'"), 'Missing button text reset to "Create Character" on error');
+});
+
+test('handleCreateCharacter validates missing race before submitting', () => {
+  assert(html.includes("'Please select a race'"), 'Missing client-side race validation message');
+});
+
+test('handleCreateCharacter validates missing class before submitting', () => {
+  assert(html.includes("'Please select a class'"), 'Missing client-side class validation message');
+});
+
+test('handleCreateCharacter shows success message on creation', () => {
+  assert(html.includes('Character created!'), 'Missing success message text after character creation');
+});
+
+test('handleCreateCharacter redirects to characters.html on success', () => {
+  const charHtmlCount = (html.match(/\/characters\.html/g) || []).length;
+  assert(charHtmlCount >= 2, 'handleCreateCharacter should redirect to /characters.html on success (in addition to back button link)');
+});
+
+test('handleCreateCharacter handles field-level errors from API response', () => {
+  assert(html.includes('error.details'), 'Missing error.details parsing for field-level API validation errors');
+});
+
+test('handleCreateCharacter handles 401 unauthorized by redirecting to login', () => {
+  assert(html.includes('result.status === 401'), 'Missing 401 check for redirect to login');
+});
+
+test('loads charactersApi.js module', () => {
+  assert(html.includes('/js/charactersApi.js'), 'Missing charactersApi.js script tag');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
