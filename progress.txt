@@ -8199,3 +8199,344 @@ Total tests: 3299 passing
   - The login.html template pattern: include module scripts in <head>, call them in inline <script>
   - When fixing HTML tests, check if the tested content might be in an external JS module
 ---
+
+## Iteration 235 - Create character selection screen HTML
+- What was implemented:
+  - Created public/characters.html - character selection screen
+  - Dark Tailwind theme matching login.html/register.html
+  - Header with logout button (handleLogout clears tokens, redirects to /login.html)
+  - Main content area with "Select Character" heading
+  - create-character-btn link to /character-create.html
+  - character-list grid container (for API-populated character cards)
+  - character-loading element for loading state
+  - character-empty element for empty state
+  - character-error element for error display
+  - Authentication guard IIFE: TokenStorage.hasToken() → redirect to /login.html if false
+  - handleCharacterSelect(characterId): stores character ID in sessionStorage, redirects to /game.html
+  - Created tests/characterSelect.test.js with 12 tests (all passing)
+  - Added test:characterSelect script and appended to main test chain in package.json
+
+- Files changed:
+  - public/characters.html (new)
+  - tests/characterSelect.test.js (new)
+  - package.json (added test:characterSelect, appended to main test command)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - characters.html is the post-login landing page (login.html redirects here after success)
+  - Character list container: id="character-list" (grid, cards inserted by next task)
+  - Auth guard pattern: IIFE at start of inline script calls TokenStorage.hasToken() → redirect
+  - handleCharacterSelect(characterId): saves to sessionStorage key 'selected_character_id', goes to /game.html
+  - character-create.html is the link target for creating new characters
+  - HTML page elements: character-list, character-loading, character-empty, character-error, create-character-btn, logout-btn
+  - Next task: "Add character list retrieval from API"
+---
+---
+
+## Iteration N - Add character list retrieval from API
+- What was implemented:
+  - Created public/js/charactersApi.js - isomorphic CharactersApi module (GET /api/characters)
+  - Updated public/characters.html to load charactersApi.js, call loadCharacters() on page load
+  - Created tests/charactersApi.test.js - 10 tests covering success, empty list, 401, 500, network error, no fetch, missing/null token, auth header, custom URL
+  - characters.html now renders character cards inline and shows loading/empty/error states
+
+- Files changed:
+  - public/js/charactersApi.js (new)
+  - tests/charactersApi.test.js (new)
+  - public/characters.html (updated: added script tag + loadCharacters/renderCharacterCard/escapeHtml/loadCharacters call)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - CharactersApi.getCharacters(token, options) - token is JWT, options support fetchFn/apiUrl injection
+  - Server response format: res.success({ characters, count }) → { status: 'success', data: { characters, count } }
+  - In client: result.data = full JSON body, so characters are at result.data.data.characters
+  - Auth header pattern: Authorization: Bearer <token>
+  - 401 response triggers token clear + redirect to /login.html
+  - renderCharacterCard() uses escapeHtml() to prevent XSS in character names/race/class
+  - escapeHtml() escapes &, <, >, ", ' characters
+---
+
+## Iteration 236 - Create character card display (name, level, class, race)
+- What was implemented:
+  - Created public/js/characterCard.js - isomorphic CharacterCard module
+  - Exports render(character) and escapeHtml(str) functions
+  - render() produces a card div with: character-name (amber), character-level, character-race-class, character-play-btn
+  - Card wrapper has class "character-card" for testability/CSS targeting
+  - Extracted inline renderCharacterCard() and escapeHtml() from characters.html into this module
+  - Updated public/characters.html to load /js/characterCard.js and call CharacterCard.render()
+  - Created tests/characterCard.test.js with 14 tests covering output structure, XSS escaping, all fields
+  - Added test:characterCard to package.json and appended to main test chain
+
+- Files changed:
+  - public/js/characterCard.js (new)
+  - tests/characterCard.test.js (new)
+  - public/characters.html (load characterCard.js, use CharacterCard.render instead of inline functions)
+  - package.json (added test:characterCard script, appended to main test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - CharacterCard.render(character) takes { id, name, level, race, class } - returns HTML string
+  - Card elements use semantic CSS classes: character-card, character-name, character-level, character-race-class, character-play-btn
+  - CharacterCard.escapeHtml() is exported for reuse in other card-like modules
+  - handleCharacterSelect() is still defined inline in characters.html (called from rendered card onclick)
+  - Pattern: extract inline render logic into isomorphic module → test the module separately
+  - Next tasks: "Add create new character button", "Create character deletion confirmation", "Add character selection handler"
+---
+
+## Iteration 237 - Add "create new character" button
+- What was implemented:
+  - Verified that the create new character button was already present in characters.html from Iteration 235
+  - Button exists as <a href="/character-create.html" id="create-character-btn"> in the header area
+  - Empty state also includes a second link to /character-create.html
+  - All existing tests (characterSelect.test.js) already cover and pass this requirement
+  - Test "has create new character button or link" verifies id="create-character-btn" and /character-create.html link
+
+- Files changed:
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - The create-character-btn was already implemented during character selection screen HTML creation (Iteration 235)
+  - No additional code changes needed - PRD task was behind the actual implementation
+  - characters.html has two paths to /character-create.html: header button (id=create-character-btn) and empty state link
+---
+---
+
+## Iteration 238 - Create character deletion confirmation
+- What was implemented:
+  - Added Delete button to CharacterCard.render() in public/js/characterCard.js
+    - Uses data-character-id and data-character-name attributes (safe from XSS)
+    - Calls handleDeleteCharacter(this.dataset.characterId, this.dataset.characterName) onclick
+    - Styled with red theme (bg-red-900/hover:bg-red-800, text-red-300)
+  - Added confirmation modal to public/characters.html (id="delete-confirm-modal", hidden by default)
+    - Shows character name in amber, "cannot be undone" warning in red
+    - Cancel button (id="delete-cancel-btn") and Delete button (id="delete-confirm-btn")
+  - Added three handler functions in characters.html inline script:
+    - handleDeleteCharacter(characterId, characterName): sets _pendingDeleteCharacterId, shows modal
+    - cancelDeleteCharacter(): clears pending id, hides modal
+    - confirmDeleteCharacter(): calls DELETE /api/characters/:id, reloads character list on success, handles 401
+  - Created tests/characterDeletion.test.js with 17 tests (all passing)
+  - Added test:characterDeletion script and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/characterCard.js (updated: added Delete button to render())
+  - public/characters.html (updated: added modal + 3 handler functions)
+  - tests/characterDeletion.test.js (new)
+  - package.json (added test:characterDeletion, appended to main test command)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Use data attributes (data-character-id, data-character-name) for passing values to onclick handlers - safer than injecting into JS string literals
+  - Confirmation modal pattern: hidden fixed inset-0 overlay with centered dialog, toggle 'hidden' class
+  - _pendingDeleteCharacterId: module-level variable pattern for "confirm before act" flows
+  - confirmDeleteCharacter() calls cancelDeleteCharacter() first to reset state before the async fetch
+  - DELETE endpoint: fetch(`/api/characters/${characterId}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
+  - After successful delete, call loadCharacters() to refresh the list (existing function)
+  - escapeHtml() in data attributes prevents XSS: data-character-name="${escapeHtml(name)}" is safe because HTML parser decodes entities for dataset access
+  - Next tasks: "Add character selection handler (load into game)", "Create character creation form HTML"
+
+## Iteration 239 - Add password reset link (future feature)
+- What was implemented:
+  - Added "Forgot password?" link to public/login.html between the password label and input field
+  - Link points to /reset-password.html with id="forgot-password-link" for testability
+  - Styled with amber theme (text-amber-400 hover:text-amber-300), right-aligned using flex row with label
+  - Added test to tests/loginForm.test.js: "has forgot password link" (checks id, href, and text)
+  - All 12 loginForm tests pass; full test suite passes (all tests green)
+
+- Files changed:
+  - public/login.html (updated: password label row wrapped in flex div, forgot password link added)
+  - tests/loginForm.test.js (updated: added "has forgot password link" test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Forgot password link pattern: wrap label in flex row with justify-between to align link to the right
+  - Use id="forgot-password-link" and href="/reset-password.html" for testability
+  - This is a UI-only placeholder (no backend reset flow yet) - the /reset-password.html page doesn't exist yet
+  - Next tasks: "Add character selection handler (load into game)", "Create character creation form HTML"
+---
+
+## Iteration 240 - Add character selection handler (load into game)
+- What was implemented:
+  - Created public/js/characterSelectionHandler.js - isomorphic CharacterSelectionHandler module
+  - Exports select(characterId, options), getSelectedCharacterId(options), clearSelection(options)
+  - select() stores character ID in sessionStorage under key "selected_character_id" then navigates to /game.html
+  - Accepts options.storage and options.navigate for dependency injection in tests
+  - Updated public/characters.html to load /js/characterSelectionHandler.js and delegate handleCharacterSelect() to CharacterSelectionHandler.select()
+  - Created tests/characterSelectionHandler.test.js with 20 tests covering all functions, edge cases, and HTML integration
+  - Added test:characterSelectionHandler script and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/characterSelectionHandler.js (new)
+  - tests/characterSelectionHandler.test.js (new)
+  - public/characters.html (added script tag, updated handleCharacterSelect to delegate)
+  - package.json (added test:characterSelectionHandler, appended to main test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - CharacterSelectionHandler.select(id, options) - stores to sessionStorage["selected_character_id"] and navigates to /game.html
+  - Isomorphic pattern: options.storage replaces sessionStorage; options.navigate replaces window.location.href for testing
+  - getSelectedCharacterId(options) retrieves stored ID; clearSelection(options) removes it
+  - SESSION_KEY = "selected_character_id"; GAME_URL = "/game.html"
+  - game.html doesn't exist yet - it's the next major frontend phase (Phase 14)
+  - Next tasks: "Create character creation form HTML" (Phase 13), then all of Phase 14 (game interface)
+---
+
+## Iteration 241 - Create character creation form HTML
+- What was implemented:
+  - Created public/character-create.html - character creation form skeleton
+  - Dark Tailwind theme consistent with login.html/register.html/characters.html
+  - Header with back link to /characters.html (id="back-btn")
+  - Form (id="create-character-form") with handleCreateCharacter onsubmit
+  - Name input (id="character-name") with error element (id="name-error") and onNameInput handler
+  - Race select (id="race-select") with description panel (id="race-description"), error (id="race-error"), onRaceChange handler
+  - Class select (id="class-select") with description panel (id="class-description"), error (id="class-error"), onClassChange handler
+  - Stats display (id="stats-display") with reroll button (id="reroll-btn") and reroll counter (id="reroll-count")
+  - Character preview panel (id="character-preview", hidden by default) with (id="preview-content")
+  - Submit button (id="create-btn")
+  - Error banner (id="create-error") and success banner (id="create-success")
+  - Auth guard IIFE: TokenStorage.hasToken() → redirect to /login.html if false
+  - Stub handler functions for future tasks: onNameInput, onRaceChange, onClassChange, handleReroll, handleCreateCharacter
+  - Created tests/characterCreate.test.js with 20 tests (all passing)
+  - Added test:characterCreate script and appended to main test chain in package.json
+
+- Files changed:
+  - public/character-create.html (new)
+  - tests/characterCreate.test.js (new)
+  - package.json (added test:characterCreate, appended to main test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - character-create.html links back to /characters.html via id="back-btn"
+  - Form element IDs: character-name, name-error, race-select, race-description, race-error, class-select, class-description, class-error, stats-display, reroll-btn, reroll-count, character-preview, preview-content, create-btn, create-error, create-success
+  - Auth guard pattern: same IIFE as characters.html using TokenStorage.hasToken()
+  - Stub handlers left empty for subsequent tasks to fill in (onRaceChange, handleReroll, etc.)
+  - Next tasks: "Add race selection dropdown with descriptions", "Create class selection (filtered by race)", "Add stat display with reroll button (max 5)"
+---
+
+## Iteration N - Add race selection dropdown with descriptions
+- What was implemented:
+  - Created public/js/racesApi.js: isomorphic client-side module (browser + Node.js) for GET /api/races
+  - Updated public/character-create.html: added racesApi.js script tag, implemented loadRaces() and onRaceChange()
+  - loadRaces() fetches from /api/races, populates #race-select dropdown with race names, stores data in _races array
+  - onRaceChange() finds selected race in _races, renders name + description + stat bonuses into #race-description div
+  - Stat bonuses formatted as "+2 Agility, +1 Intelligence" with amber color highlight
+  - Created tests/racesApi.test.js: 8 tests covering success, empty list, server errors, network errors, method, URL
+  - All 8 racesApi tests and all 20 characterCreate tests pass
+
+- Files changed:
+  - public/js/racesApi.js (new)
+  - public/character-create.html (updated with loadRaces/onRaceChange logic)
+  - tests/racesApi.test.js (new)
+  - package.json (added test:racesApi, appended racesApi.test.js to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - racesApi.js follows same isomorphic pattern as charactersApi.js (no auth token required, races are public)
+  - Race data from /api/races: { races: [{ id, name, description, statBonuses: {}, availableClasses: [] }], count }
+  - _races array stored at module level so onRaceChange can access data without re-fetching
+  - Stat bonuses use Object.entries() to build readable format
+  - No fetch() for races (unlike characters) — races are public, no Authorization header needed
+  - Next tasks: "Create class selection (filtered by race)", "Add stat display with reroll button (max 5)"
+---
+
+## Iteration N - Create class selection (filtered by race)
+- What was implemented:
+  - Created public/js/classesApi.js: isomorphic client module with getClasses() and getClassesForRace(raceName)
+  - getClassesForRace calls /api/classes/for-race/:raceName (backend already existed)
+  - Updated character-create.html: onRaceChange() now fetches and populates class dropdown
+  - onClassChange() shows class description and starting skills in description panel
+  - Class dropdown resets on race change
+  - Created tests/classesApi.test.js with 11 tests covering all code paths
+
+- Files changed:
+  - public/js/classesApi.js (new)
+  - public/character-create.html (updated: script tag + onRaceChange + onClassChange)
+  - tests/classesApi.test.js (new)
+
+- Learnings for future iterations:
+  - classesApi.js mirrors racesApi.js pattern exactly (IIFE, isomorphic, dependency injection)
+  - API endpoint for race-filtered classes: GET /api/classes/for-race/:raceName
+  - Response shape: { data: { race, classes: [...], count, noRestrictions } }
+  - _classes stored at module level so onClassChange can look up without re-fetching
+  - encodeURIComponent needed for race names with spaces in URL construction
+  - No Authorization header needed for class/race data (public endpoints)
+  - Next tasks: "Add stat display with reroll button (max 5)"
+---
+
+## Iteration N - Add stat display with reroll button (max 5)
+- What was implemented:
+  - Created public/js/statRoller.js: isomorphic client-side module mirroring server statRerollService.js logic
+  - StatRoller.generateStats(classStartingStats, raceBonuses, options) - generates 6 primary stats with ±4 variance
+  - PRIMARY_STATS = ['strength','agility','intelligence','wisdom','constitution','charisma'], MAX_REROLLS = 5, STAT_VARIANCE = 4
+  - Updated public/character-create.html:
+    - Added <script src="/js/statRoller.js">
+    - Added _currentStats and _rerollsRemaining state variables
+    - renderStats() renders 2-column grid of stat name/value pairs, shows placeholder when no class selected
+    - updateRerollButton() updates reroll-count text and disables reroll-btn at 0 remaining
+    - handleReroll() generates new stats, decrements _rerollsRemaining, updates display
+    - onClassChange() now generates initial stats and resets _rerollsRemaining=5 on every class selection
+    - onRaceChange() now resets _currentStats=null and _rerollsRemaining=5 when race changes
+  - Created tests/statRoller.test.js: 14 tests (all pass)
+  - Added test:statRoller script and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/statRoller.js (new)
+  - tests/statRoller.test.js (new)
+  - public/character-create.html (updated: script tag + state vars + renderStats + updateRerollButton + handleReroll + onClassChange + onRaceChange)
+  - package.json (added test:statRoller, appended to main test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - statRoller.js uses same isomorphic IIFE + module.exports pattern as racesApi.js/classesApi.js
+  - Rerolls reset to 5 on every race OR class change (fresh start for each combination)
+  - Stats are generated client-side during creation; server generates its own final stats on character creation
+  - onRaceChange resets class dropdown AND stats; onClassChange generates initial stats immediately
+  - Next tasks: "Create name input with validation feedback", "Add character preview display", "Create submit handler with API call"
+---
+
+## Iteration N - Create name input with validation feedback
+- What was implemented:
+  - Added validateNameClient(name) helper in character-create.html
+    - Min 2 chars: "Character name must be at least 2 characters"
+    - Max 50 chars: "Character name must be at most 50 characters"
+    - Regex /^[a-zA-Z][a-zA-Z0-9 '\-]*$/: "Name must start with a letter and can only contain letters, numbers, spaces, apostrophes, and hyphens"
+    - Returns null if valid
+  - Implemented onNameInput() in character-create.html:
+    - Empty input → clears error, removes border color
+    - Invalid input → shows error text in #name-error, adds border-red-500
+    - Valid input → hides error, adds border-green-500
+  - Added 9 new tests to tests/characterCreate.test.js (29 total, all pass)
+
+- Files changed:
+  - public/character-create.html (updated onNameInput + added validateNameClient)
+  - tests/characterCreate.test.js (added 9 validation tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - validateNameClient mirrors server-side validateCharacterName() rules (minus profanity check)
+  - Server regex: /^[a-zA-Z][a-zA-Z0-9 '\-]*$/ — starts with letter, allows letters/numbers/spaces/apostrophes/hyphens
+  - Empty input clears validation state (don't show error when field is blank)
+  - Border color feedback: border-red-500 for invalid, border-green-500 for valid
+  - Next tasks: "Add character preview display", "Create submit handler with API call"
+---
+---
+
+## Iteration N - Add character preview display
+- What was implemented:
+  - Added updateCharacterPreview() function in public/character-create.html
+  - Preview panel (#character-preview) shows when name, race, and class are all filled in
+  - Displays: character name, race (with stat bonuses), class (with starting skills), level 1
+  - Hides preview when any required field is missing
+  - Wired updateCharacterPreview() into onNameInput(), onRaceChange(), and onClassChange()
+  - Added 4 new tests to tests/characterCreate.test.js (33 total, all pass)
+
+- Files changed:
+  - public/character-create.html (added updateCharacterPreview + wired to change handlers)
+  - tests/characterCreate.test.js (added 4 preview tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Preview div was already present in HTML with id="character-preview" and id="preview-content"
+  - Test assertions for HTML string content must match actual quote style (double vs single quotes)
+  - updateCharacterPreview() reads from _races and _classes arrays already populated by onRaceChange()
+  - Call preview update from all three change points: name input, race change, class change
+  - Next task: "Create submit handler with API call"

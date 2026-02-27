@@ -174,6 +174,7 @@
         input.classList.remove('border-red-500');
         input.classList.add('border-green-500');
       }
+      updateCharacterPreview();
     }
 
     async function onRaceChange() {
@@ -191,6 +192,7 @@
       _rerollsRemaining = StatRoller.MAX_REROLLS;
       renderStats();
       updateRerollButton();
+      updateCharacterPreview();
 
       if (!raceName) {
         descEl.classList.add('hidden');
@@ -286,6 +288,7 @@
       _rerollsRemaining = StatRoller.MAX_REROLLS;
       renderStats();
       updateRerollButton();
+      updateCharacterPreview();
     }
 
     function renderStats() {
@@ -355,6 +358,48 @@
       _rerollsRemaining--;
       renderStats();
       updateRerollButton();
+    }
+
+    function updateCharacterPreview() {
+      const previewEl = document.getElementById('character-preview');
+      const previewContent = document.getElementById('preview-content');
+
+      const name = document.getElementById('character-name').value.trim();
+      const raceName = document.getElementById('race-select').value;
+      const className = document.getElementById('class-select').value;
+
+      if (!name || !raceName || !className) {
+        previewEl.classList.add('hidden');
+        return;
+      }
+
+      const race = _races.find(function (r) { return r.name === raceName; });
+      const cls = _classes.find(function (c) { return c.name === className; });
+
+      let html = '<div class="space-y-1">';
+      html += '<p><span class="text-slate-400 text-xs">Name:</span> <span class="font-semibold">' + name + '</span></p>';
+      html += '<p><span class="text-slate-400 text-xs">Race:</span> <span>' + raceName + '</span>';
+      if (race && race.statBonuses && Object.keys(race.statBonuses).length > 0) {
+        const bonusText = Object.entries(race.statBonuses)
+          .map(function (entry) {
+            const stat = entry[0];
+            const val = entry[1];
+            return (val > 0 ? '+' : '') + val + ' ' + stat.charAt(0).toUpperCase() + stat.slice(1);
+          })
+          .join(', ');
+        html += ' <span class="text-xs text-amber-400">(' + bonusText + ')</span>';
+      }
+      html += '</p>';
+      html += '<p><span class="text-slate-400 text-xs">Class:</span> <span>' + className + '</span>';
+      if (cls && cls.startingSkills && cls.startingSkills.length > 0) {
+        html += ' <span class="text-xs text-slate-500">· ' + cls.startingSkills.join(', ') + '</span>';
+      }
+      html += '</p>';
+      html += '<p><span class="text-slate-400 text-xs">Level:</span> <span>1</span></p>';
+      html += '</div>';
+
+      previewContent.innerHTML = html;
+      previewEl.classList.remove('hidden');
     }
 
     async function handleCreateCharacter(event) {

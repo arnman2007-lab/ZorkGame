@@ -157,6 +157,28 @@ test('onNameInput clears error for empty input', () => {
   assert(html.includes('name.length === 0'), 'Missing empty input check in onNameInput');
 });
 
+test('has updateCharacterPreview function defined', () => {
+  assert(html.includes('function updateCharacterPreview()'), 'Missing updateCharacterPreview function definition');
+});
+
+test('updateCharacterPreview shows preview when name, race, and class are set', () => {
+  assert(html.includes("previewEl.classList.remove('hidden')"), 'Missing classList.remove hidden to show preview');
+  assert(html.includes("previewEl.classList.add('hidden')"), 'Missing classList.add hidden to hide preview when fields missing');
+});
+
+test('updateCharacterPreview displays character name, race, class, and level', () => {
+  assert(html.includes('>Name:</span>'), 'Missing Name field in preview');
+  assert(html.includes('>Race:</span>'), 'Missing Race field in preview');
+  assert(html.includes('>Class:</span>'), 'Missing Class field in preview');
+  assert(html.includes('>Level:</span>'), 'Missing Level field in preview');
+});
+
+test('updateCharacterPreview is called from onNameInput, onRaceChange, and onClassChange', () => {
+  // Count occurrences to verify it's called from multiple places
+  const callCount = (html.match(/updateCharacterPreview\(\)/g) || []).length;
+  assert(callCount >= 3, `updateCharacterPreview() should be called at least 3 times, found ${callCount}`);
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
