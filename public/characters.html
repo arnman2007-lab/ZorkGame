@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/js/tokenStorage.js"></script>
   <script src="/js/charactersApi.js"></script>
+  <script src="/js/characterCard.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen">
 
@@ -99,35 +100,7 @@
         return;
       }
 
-      listEl.innerHTML = characters.map(renderCharacterCard).join('');
-    }
-
-    function renderCharacterCard(character) {
-      return `
-        <div class="bg-slate-800 border border-slate-700 rounded-lg p-4 flex flex-col gap-2">
-          <div class="flex items-start justify-between">
-            <span class="font-semibold text-amber-400">${escapeHtml(character.name)}</span>
-            <span class="text-xs text-slate-400">Lv ${character.level}</span>
-          </div>
-          <div class="text-sm text-slate-300">
-            ${escapeHtml(character.race)} ${escapeHtml(character.class)}
-          </div>
-          <button
-            onclick="handleCharacterSelect(${Number(character.id)})"
-            class="mt-2 bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-3 py-1 text-sm transition-colors">
-            Play
-          </button>
-        </div>
-      `.trim();
-    }
-
-    function escapeHtml(str) {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+      listEl.innerHTML = characters.map(CharacterCard.render).join('');
     }
 
     loadCharacters();
