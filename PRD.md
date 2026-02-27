@@ -349,7 +349,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create success redirect to login
 
 ### Login Page
-- [ ] Create login HTML form (username/email, password)
+- [x] Create login HTML form (username/email, password)
 - [ ] Add client-side validation
 - [ ] Create login API call handler
 - [ ] Add JWT token storage (localStorage)

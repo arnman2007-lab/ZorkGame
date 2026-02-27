@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zork MMORPG — Login</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center">
+
+  <div class="bg-slate-800 rounded-lg p-8 w-full max-w-sm shadow-xl border border-slate-700">
+    <h1 class="text-2xl font-bold text-amber-400 mb-1">Zork MMORPG</h1>
+    <p class="text-slate-400 text-sm mb-6">Sign in to your account</p>
+
+    <div id="login-error" class="hidden bg-red-900/50 border border-red-700 text-red-300 text-sm rounded p-3 mb-4"></div>
+    <div id="login-success" class="hidden bg-green-900/50 border border-green-700 text-green-300 text-sm rounded p-3 mb-4"></div>
+
+    <form id="login-form" onsubmit="handleLogin(event)" novalidate>
+      <label for="login-identifier" class="block text-sm font-medium text-slate-300 mb-1">Username or Email</label>
+      <input id="login-identifier" name="identifier" type="text" placeholder="Username or email"
+        autocomplete="username"
+        class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+        oninput="onIdentifierInput()" />
+      <p id="identifier-error" class="hidden text-red-400 text-xs mt-1 mb-2"></p>
+      <div class="mb-3"></div>
+
+      <label for="login-password" class="block text-sm font-medium text-slate-300 mb-1">Password</label>
+      <input id="login-password" name="password" type="password" placeholder="Your password"
+        autocomplete="current-password"
+        class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+        oninput="onPasswordInput()" />
+      <p id="password-error" class="hidden text-red-400 text-xs mt-1"></p>
+
+      <div class="mb-6"></div>
+
+      <button type="submit" id="login-btn"
+        class="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-4 py-2 text-sm transition-colors">
+        Sign In
+      </button>
+    </form>
+
+    <p class="text-center text-sm text-slate-400 mt-4">
+      Don't have an account?
+      <a href="/register.html" class="text-amber-400 hover:text-amber-300">Register</a>
+    </p>
+  </div>
+
+  <script>
+    function showFieldError(errorElId, inputEl, message) {
+      const el = document.getElementById(errorElId);
+      el.textContent = message;
+      el.classList.remove('hidden');
+      inputEl.classList.add('border-red-500');
+      inputEl.classList.remove('border-slate-600');
+    }
+
+    function clearFieldError(errorElId, inputEl) {
+      const el = document.getElementById(errorElId);
+      el.textContent = '';
+      el.classList.add('hidden');
+      inputEl.classList.remove('border-red-500');
+      inputEl.classList.add('border-slate-600');
+    }
+
+    function onIdentifierInput() {
+      const input = document.getElementById('login-identifier');
+      if (input.value.trim().length === 0) {
+        showFieldError('identifier-error', input, 'Username or email is required.');
+      } else {
+        clearFieldError('identifier-error', input);
+      }
+    }
+
+    function onPasswordInput() {
+      const input = document.getElementById('login-password');
+      if (input.value.length === 0) {
+        showFieldError('password-error', input, 'Password is required.');
+      } else {
+        clearFieldError('password-error', input);
+      }
+    }
+
+    async function handleLogin(event) {
+      event.preventDefault();
+
+      const errorEl = document.getElementById('login-error');
+      const successEl = document.getElementById('login-success');
+      const btn = document.getElementById('login-btn');
+      const identifierInput = document.getElementById('login-identifier');
+      const passwordInput = document.getElementById('login-password');
+
+      errorEl.classList.add('hidden');
+      successEl.classList.add('hidden');
+
+      const identifier = identifierInput.value.trim();
+      const password = passwordInput.value;
+
+      let hasError = false;
+
+      if (!identifier) {
+        showFieldError('identifier-error', identifierInput, 'Username or email is required.');
+        hasError = true;
+      }
+
+      if (!password) {
+        showFieldError('password-error', passwordInput, 'Password is required.');
+        hasError = true;
+      }
+
+      if (hasError) {
+        errorEl.textContent = 'Please fix the errors above before submitting.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+
+      try {
+        // API call handler to be implemented in next task
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier, password }),
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          const message = (data && data.message) ? data.message : 'Login failed. Please try again.';
+          errorEl.textContent = message;
+          errorEl.classList.remove('hidden');
+        } else {
+          successEl.textContent = 'Login successful! Redirecting...';
+          successEl.classList.remove('hidden');
+          setTimeout(() => {
+            window.location.href = '/characters.html';
+          }, 1000);
+        }
+      } catch (err) {
+        errorEl.textContent = 'Network error. Please check your connection and try again.';
+        errorEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
+    }
+  </script>
+
+</body>
+</html>
