@@ -366,7 +366,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Character Creation UI
 - [x] Create character creation form HTML
-- [ ] Add race selection dropdown with descriptions
+- [x] Add race selection dropdown with descriptions
 - [ ] Create class selection (filtered by race)
 - [ ] Add stat display with reroll button (max 5)
 - [ ] Create name input with validation feedback

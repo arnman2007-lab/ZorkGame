@@ -6,6 +6,7 @@
   <title>Zork MMORPG — Create Character</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/js/tokenStorage.js"></script>
+  <script src="/js/racesApi.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen">
 
@@ -103,12 +104,72 @@
       }
     })();
 
+    // Store loaded race data for description display
+    let _races = [];
+
+    async function loadRaces() {
+      const result = await RacesApi.getRaces();
+      if (!result.success) {
+        const errorEl = document.getElementById('create-error');
+        errorEl.textContent = 'Failed to load races. Please refresh the page.';
+        errorEl.classList.remove('hidden');
+        return;
+      }
+
+      const races = (result.data && result.data.data && result.data.data.races)
+        ? result.data.data.races
+        : [];
+      _races = races;
+
+      const select = document.getElementById('race-select');
+      races.forEach(function (race) {
+        const option = document.createElement('option');
+        option.value = race.name;
+        option.textContent = race.name;
+        select.appendChild(option);
+      });
+    }
+
     function onNameInput() {
       // Validation feedback added in future task
     }
 
     function onRaceChange() {
-      // Race description and class filtering added in future tasks
+      const raceName = document.getElementById('race-select').value;
+      const descEl = document.getElementById('race-description');
+
+      if (!raceName) {
+        descEl.classList.add('hidden');
+        descEl.innerHTML = '';
+        return;
+      }
+
+      const race = _races.find(function (r) { return r.name === raceName; });
+      if (!race) {
+        descEl.classList.add('hidden');
+        return;
+      }
+
+      let html = '<p class="font-medium text-slate-300 mb-1">' + race.name + '</p>';
+      if (race.description) {
+        html += '<p class="mb-2">' + race.description + '</p>';
+      }
+
+      const bonuses = race.statBonuses;
+      if (bonuses && Object.keys(bonuses).length > 0) {
+        const bonusText = Object.entries(bonuses)
+          .map(function (entry) {
+            const stat = entry[0];
+            const val = entry[1];
+            const sign = val > 0 ? '+' : '';
+            return sign + val + ' ' + stat.charAt(0).toUpperCase() + stat.slice(1);
+          })
+          .join(', ');
+        html += '<p class="text-slate-500">Stat bonuses: <span class="text-amber-400">' + bonusText + '</span></p>';
+      }
+
+      descEl.innerHTML = html;
+      descEl.classList.remove('hidden');
     }
 
     function onClassChange() {
@@ -123,6 +184,8 @@
       event.preventDefault();
       // Submit handler with API call added in future task
     }
+
+    loadRaces();
   </script>
 
 </body>
