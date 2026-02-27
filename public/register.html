@@ -19,17 +19,40 @@
       <label for="register-username" class="block text-sm font-medium text-slate-300 mb-1">Username</label>
       <input id="register-username" name="username" type="text" placeholder="Choose a username"
         autocomplete="username"
-        class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm mb-3 focus:outline-none focus:border-amber-500" />
+        class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+        oninput="onUsernameInput()" />
+      <p id="username-error" class="hidden text-red-400 text-xs mt-1 mb-2"></p>
+      <div class="mb-3"></div>
 
       <label for="register-email" class="block text-sm font-medium text-slate-300 mb-1">Email</label>
       <input id="register-email" name="email" type="email" placeholder="your@email.com"
         autocomplete="email"
-        class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm mb-3 focus:outline-none focus:border-amber-500" />
+        class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+        oninput="onEmailInput()" />
+      <p id="email-error" class="hidden text-red-400 text-xs mt-1 mb-2"></p>
+      <div class="mb-3"></div>
 
       <label for="register-password" class="block text-sm font-medium text-slate-300 mb-1">Password</label>
       <input id="register-password" name="password" type="password" placeholder="Choose a password"
         autocomplete="new-password"
-        class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm mb-6 focus:outline-none focus:border-amber-500" />
+        class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+        oninput="onPasswordInput()" />
+      <p id="password-error" class="hidden text-red-400 text-xs mt-1"></p>
+
+      <!-- Password strength indicator -->
+      <div id="password-strength-wrap" class="hidden mt-2 mb-4">
+        <div class="flex items-center gap-2">
+          <div class="flex gap-1 flex-1">
+            <div id="strength-bar-1" class="h-1 flex-1 rounded bg-slate-600"></div>
+            <div id="strength-bar-2" class="h-1 flex-1 rounded bg-slate-600"></div>
+            <div id="strength-bar-3" class="h-1 flex-1 rounded bg-slate-600"></div>
+          </div>
+          <span id="strength-label" class="text-xs text-slate-400"></span>
+        </div>
+        <p class="text-xs text-slate-500 mt-1">Use 8+ characters with uppercase, lowercase, and a number.</p>
+      </div>
+
+      <div class="mb-6"></div>
 
       <button type="submit" id="register-btn"
         class="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-4 py-2 text-sm transition-colors">
@@ -43,7 +66,93 @@
     </p>
   </div>
 
+  <script src="/js/registerValidation.js"></script>
   <script>
+    // --- Real-time field feedback ---
+
+    function showFieldError(errorElId, inputEl, message) {
+      const el = document.getElementById(errorElId);
+      el.textContent = message;
+      el.classList.remove('hidden');
+      inputEl.classList.add('border-red-500');
+      inputEl.classList.remove('border-slate-600');
+    }
+
+    function clearFieldError(errorElId, inputEl) {
+      const el = document.getElementById(errorElId);
+      el.textContent = '';
+      el.classList.add('hidden');
+      inputEl.classList.remove('border-red-500');
+      inputEl.classList.add('border-slate-600');
+    }
+
+    function onUsernameInput() {
+      const input = document.getElementById('register-username');
+      const result = RegisterValidation.validateUsername(input.value.trim());
+      if (!result.valid) {
+        showFieldError('username-error', input, result.error);
+      } else {
+        clearFieldError('username-error', input);
+      }
+    }
+
+    function onEmailInput() {
+      const input = document.getElementById('register-email');
+      const result = RegisterValidation.validateEmail(input.value.trim());
+      if (!result.valid) {
+        showFieldError('email-error', input, result.error);
+      } else {
+        clearFieldError('email-error', input);
+      }
+    }
+
+    function onPasswordInput() {
+      const input = document.getElementById('register-password');
+      const password = input.value;
+      const strengthWrap = document.getElementById('password-strength-wrap');
+
+      if (password.length > 0) {
+        strengthWrap.classList.remove('hidden');
+        updateStrengthIndicator(password);
+      } else {
+        strengthWrap.classList.add('hidden');
+      }
+
+      const result = RegisterValidation.validatePassword(password);
+      if (!result.valid && password.length > 0) {
+        showFieldError('password-error', input, result.error);
+      } else {
+        clearFieldError('password-error', input);
+      }
+    }
+
+    function updateStrengthIndicator(password) {
+      const { strength } = RegisterValidation.assessPasswordStrength(password);
+      const bars = [
+        document.getElementById('strength-bar-1'),
+        document.getElementById('strength-bar-2'),
+        document.getElementById('strength-bar-3'),
+      ];
+      const label = document.getElementById('strength-label');
+
+      const colorMap = {
+        weak:   { bars: 1, color: 'bg-red-500',    text: 'Weak',   textColor: 'text-red-400' },
+        medium: { bars: 2, color: 'bg-yellow-400',  text: 'Medium', textColor: 'text-yellow-400' },
+        strong: { bars: 3, color: 'bg-green-500',   text: 'Strong', textColor: 'text-green-400' },
+      };
+
+      const cfg = colorMap[strength];
+
+      bars.forEach((bar, i) => {
+        bar.className = 'h-1 flex-1 rounded ' + (i < cfg.bars ? cfg.color : 'bg-slate-600');
+      });
+
+      label.textContent = cfg.text;
+      label.className = 'text-xs ' + cfg.textColor;
+    }
+
+    // --- Form submission ---
+
     async function handleRegister(event) {
       event.preventDefault();
 
@@ -58,8 +167,18 @@
       const email = document.getElementById('register-email').value.trim();
       const password = document.getElementById('register-password').value;
 
-      if (!username || !email || !password) {
-        errorEl.textContent = 'All fields are required.';
+      const { valid, errors } = RegisterValidation.validateRegistrationForm({ username, email, password });
+
+      if (!valid) {
+        const usernameInput = document.getElementById('register-username');
+        const emailInput = document.getElementById('register-email');
+        const passwordInput = document.getElementById('register-password');
+
+        if (errors.username) showFieldError('username-error', usernameInput, errors.username);
+        if (errors.email)    showFieldError('email-error', emailInput, errors.email);
+        if (errors.password) showFieldError('password-error', passwordInput, errors.password);
+
+        errorEl.textContent = 'Please fix the errors above before submitting.';
         errorEl.classList.remove('hidden');
         return;
       }

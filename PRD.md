@@ -343,7 +343,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Registration Page
 - [x] Create registration HTML form (username, email, password)
-- [ ] Add client-side validation (password strength, email format)
+- [x] Add client-side validation (password strength, email format)
 - [ ] Create registration API call handler
 - [ ] Add error display for registration failures
 - [ ] Create success redirect to login

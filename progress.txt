@@ -7972,3 +7972,35 @@ Total tests: 3299 passing
   - Error/success feedback via hidden div elements toggled with classList.add/remove('hidden')
   - No external test runner needed - Node.js test files work with process.exit(1) on failure
 ---
+
+## Iteration 227 - Add client-side validation (password strength, email format)
+- What was implemented:
+  - Created public/js/registerValidation.js - isomorphic validation module (works in browser + Node.js)
+  - validateUsername: 3-20 chars, alphanumeric+underscore only
+  - validateEmail: RFC-style regex requiring local@domain.tld format
+  - validatePassword: min 8 chars, requires uppercase, lowercase, and number
+  - assessPasswordStrength: scoring system (weak/medium/strong) based on length and character variety
+  - validateRegistrationForm: validates all 3 fields at once, returns errors object
+  - Updated public/register.html to use the validation module:
+    - Real-time oninput validation with inline field error messages
+    - Password strength indicator (3-bar visual + label: Weak/Medium/Strong)
+    - Red border highlight on invalid fields
+    - On submit: full validation before API call, shows per-field errors + summary
+  - Created tests/registerValidation.test.js with assertions for all 5 validation functions
+  - Added test:registerValidation script and included in main test chain
+
+- Files changed:
+  - public/js/registerValidation.js (new)
+  - public/register.html (updated)
+  - tests/registerValidation.test.js (new)
+  - package.json (added test script + added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Isomorphic JS pattern: wrap in IIFE, export via `if (typeof module !== 'undefined' && module.exports)`
+  - assessPasswordStrength score: +1 for >=8 chars, +1 for >=12 chars, +1 each for upper/lower/number/special
+  - 'password' (all lowercase, 8 chars) = score 2 → weak; 'Password1' = score 4 → medium; 'P@ssw0rd123!' → strong
+  - Real-time validation: bind to oninput, show/hide error paragraph below each field
+  - Password strength bar: 3 divs colored red/yellow/green based on strength level
+  - Tests for client-side validation live in tests/ alongside server tests, run the same way with node
+---
