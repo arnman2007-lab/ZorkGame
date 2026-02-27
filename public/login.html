@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Zork MMORPG — Login</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/js/loginValidation.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center">
 
@@ -64,8 +65,9 @@
 
     function onIdentifierInput() {
       const input = document.getElementById('login-identifier');
-      if (input.value.trim().length === 0) {
-        showFieldError('identifier-error', input, 'Username or email is required.');
+      const result = LoginValidation.validateIdentifier(input.value.trim());
+      if (!result.valid) {
+        showFieldError('identifier-error', input, result.error);
       } else {
         clearFieldError('identifier-error', input);
       }
@@ -73,8 +75,9 @@
 
     function onPasswordInput() {
       const input = document.getElementById('login-password');
-      if (input.value.length === 0) {
-        showFieldError('password-error', input, 'Password is required.');
+      const result = LoginValidation.validatePassword(input.value);
+      if (!result.valid) {
+        showFieldError('password-error', input, result.error);
       } else {
         clearFieldError('password-error', input);
       }
@@ -95,19 +98,11 @@
       const identifier = identifierInput.value.trim();
       const password = passwordInput.value;
 
-      let hasError = false;
+      const { valid, errors } = LoginValidation.validateLoginForm({ identifier, password });
 
-      if (!identifier) {
-        showFieldError('identifier-error', identifierInput, 'Username or email is required.');
-        hasError = true;
-      }
-
-      if (!password) {
-        showFieldError('password-error', passwordInput, 'Password is required.');
-        hasError = true;
-      }
-
-      if (hasError) {
+      if (!valid) {
+        if (errors.identifier) showFieldError('identifier-error', identifierInput, errors.identifier);
+        if (errors.password) showFieldError('password-error', passwordInput, errors.password);
         errorEl.textContent = 'Please fix the errors above before submitting.';
         errorEl.classList.remove('hidden');
         return;
