@@ -360,7 +360,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create character selection screen HTML
 - [x] Add character list retrieval from API
 - [x] Create character card display (name, level, class, race)
-- [ ] Add "create new character" button
+- [x] Add "create new character" button
 - [ ] Create character deletion confirmation
 - [ ] Add character selection handler (load into game)
 
