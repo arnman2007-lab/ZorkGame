@@ -8,6 +8,7 @@
   <script src="/js/tokenStorage.js"></script>
   <script src="/js/racesApi.js"></script>
   <script src="/js/classesApi.js"></script>
+  <script src="/js/statRoller.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen">
 
@@ -108,6 +109,8 @@
     // Store loaded race and class data for description display
     let _races = [];
     let _classes = [];
+    let _currentStats = null;
+    let _rerollsRemaining = StatRoller.MAX_REROLLS;
 
     async function loadRaces() {
       const result = await RacesApi.getRaces();
@@ -147,6 +150,10 @@
       classDescEl.classList.add('hidden');
       classDescEl.innerHTML = '';
       _classes = [];
+      _currentStats = null;
+      _rerollsRemaining = StatRoller.MAX_REROLLS;
+      renderStats();
+      updateRerollButton();
 
       if (!raceName) {
         descEl.classList.add('hidden');
@@ -231,10 +238,86 @@
 
       descEl.innerHTML = html;
       descEl.classList.remove('hidden');
+
+      // Generate initial stats when class is selected (reset rerolls for new combination)
+      const raceName2 = document.getElementById('race-select').value;
+      const race2 = _races.find(function (r) { return r.name === raceName2; });
+      _currentStats = StatRoller.generateStats(
+        cls.startingStats,
+        race2 ? race2.statBonuses : {}
+      );
+      _rerollsRemaining = StatRoller.MAX_REROLLS;
+      renderStats();
+      updateRerollButton();
+    }
+
+    function renderStats() {
+      const statsDisplay = document.getElementById('stats-display');
+      if (!_currentStats) {
+        statsDisplay.innerHTML = '<p class="text-xs text-slate-500 text-center">Select a race and class to see starting stats</p>';
+        return;
+      }
+
+      const statLabels = {
+        strength: 'Strength',
+        agility: 'Agility',
+        intelligence: 'Intelligence',
+        wisdom: 'Wisdom',
+        constitution: 'Constitution',
+        charisma: 'Charisma'
+      };
+
+      let html = '<div class="grid grid-cols-2 gap-2">';
+      StatRoller.PRIMARY_STATS.forEach(function (stat) {
+        const label = statLabels[stat];
+        const value = _currentStats[stat];
+        html += '<div class="flex justify-between items-center bg-slate-700/50 rounded px-3 py-1">';
+        html += '<span class="text-xs text-slate-400">' + label + '</span>';
+        html += '<span class="text-sm font-semibold text-amber-400">' + value + '</span>';
+        html += '</div>';
+      });
+      html += '</div>';
+
+      statsDisplay.innerHTML = html;
+    }
+
+    function updateRerollButton() {
+      const rerollCountEl = document.getElementById('reroll-count');
+      const rerollBtn = document.getElementById('reroll-btn');
+
+      if (_rerollsRemaining <= 0) {
+        rerollCountEl.textContent = 'No rerolls remaining';
+        rerollBtn.disabled = true;
+        rerollBtn.classList.add('opacity-50', 'cursor-not-allowed');
+        rerollBtn.classList.remove('hover:bg-slate-600');
+      } else if (_rerollsRemaining === 1) {
+        rerollCountEl.textContent = '1 reroll remaining';
+        rerollBtn.disabled = false;
+        rerollBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        rerollBtn.classList.add('hover:bg-slate-600');
+      } else {
+        rerollCountEl.textContent = _rerollsRemaining + ' rerolls remaining';
+        rerollBtn.disabled = false;
+        rerollBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+        rerollBtn.classList.add('hover:bg-slate-600');
+      }
     }
 
     function handleReroll() {
-      // Stat reroll logic added in future task
+      if (_rerollsRemaining <= 0) return;
+
+      const raceName = document.getElementById('race-select').value;
+      const className = document.getElementById('class-select').value;
+      if (!raceName || !className) return;
+
+      const race = _races.find(function (r) { return r.name === raceName; });
+      const cls = _classes.find(function (c) { return c.name === className; });
+      if (!race || !cls) return;
+
+      _currentStats = StatRoller.generateStats(cls.startingStats, race.statBonuses);
+      _rerollsRemaining--;
+      renderStats();
+      updateRerollButton();
     }
 
     async function handleCreateCharacter(event) {
