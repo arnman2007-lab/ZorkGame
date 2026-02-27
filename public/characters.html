@@ -6,6 +6,7 @@
   <title>Zork MMORPG — Select Character</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/js/tokenStorage.js"></script>
+  <script src="/js/charactersApi.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen">
 
@@ -66,6 +67,70 @@
       sessionStorage.setItem('selected_character_id', String(characterId));
       window.location.href = '/game.html';
     }
+
+    async function loadCharacters() {
+      const loadingEl = document.getElementById('character-loading');
+      const errorEl = document.getElementById('character-error');
+      const listEl = document.getElementById('character-list');
+      const emptyEl = document.getElementById('character-empty');
+
+      loadingEl.classList.remove('hidden');
+
+      const token = TokenStorage.getToken();
+      const result = await CharactersApi.getCharacters(token);
+
+      loadingEl.classList.add('hidden');
+
+      if (!result.success) {
+        if (result.status === 401) {
+          TokenStorage.clearTokens();
+          window.location.href = '/login.html';
+          return;
+        }
+        errorEl.textContent = result.message;
+        errorEl.classList.remove('hidden');
+        return;
+      }
+
+      const characters = (result.data && result.data.data && result.data.data.characters) ? result.data.data.characters : [];
+
+      if (characters.length === 0) {
+        emptyEl.classList.remove('hidden');
+        return;
+      }
+
+      listEl.innerHTML = characters.map(renderCharacterCard).join('');
+    }
+
+    function renderCharacterCard(character) {
+      return `
+        <div class="bg-slate-800 border border-slate-700 rounded-lg p-4 flex flex-col gap-2">
+          <div class="flex items-start justify-between">
+            <span class="font-semibold text-amber-400">${escapeHtml(character.name)}</span>
+            <span class="text-xs text-slate-400">Lv ${character.level}</span>
+          </div>
+          <div class="text-sm text-slate-300">
+            ${escapeHtml(character.race)} ${escapeHtml(character.class)}
+          </div>
+          <button
+            onclick="handleCharacterSelect(${Number(character.id)})"
+            class="mt-2 bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-3 py-1 text-sm transition-colors">
+            Play
+          </button>
+        </div>
+      `.trim();
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    loadCharacters();
   </script>
 
 </body>
