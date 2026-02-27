@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zork MMORPG — Select Character</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/js/tokenStorage.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+  <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex items-center justify-between">
+    <h1 class="text-xl font-bold text-amber-400">Zork MMORPG</h1>
+    <button id="logout-btn" onclick="handleLogout()"
+      class="text-slate-400 hover:text-slate-200 text-sm transition-colors">
+      Logout
+    </button>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-6 py-10">
+    <div class="flex items-center justify-between mb-8">
+      <div>
+        <h2 class="text-2xl font-bold text-slate-100">Select Character</h2>
+        <p class="text-slate-400 text-sm mt-1">Choose a character to enter the world</p>
+      </div>
+      <a href="/character-create.html" id="create-character-btn"
+        class="bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-4 py-2 text-sm transition-colors">
+        + Create New Character
+      </a>
+    </div>
+
+    <div id="character-error" class="hidden bg-red-900/50 border border-red-700 text-red-300 text-sm rounded p-3 mb-6"></div>
+
+    <div id="character-loading" class="hidden text-slate-400 text-sm py-4 text-center">
+      Loading characters...
+    </div>
+
+    <div id="character-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <!-- Character cards inserted here by character list retrieval -->
+    </div>
+
+    <div id="character-empty" class="hidden text-center py-16">
+      <p class="text-slate-400 text-lg mb-4">No characters yet</p>
+      <p class="text-slate-500 text-sm mb-6">Create your first character to begin your adventure</p>
+      <a href="/character-create.html"
+        class="bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-6 py-2 text-sm transition-colors">
+        Create Character
+      </a>
+    </div>
+  </main>
+
+  <script>
+    // Authentication guard - redirect to login if no token
+    (function () {
+      if (!TokenStorage.hasToken()) {
+        window.location.href = '/login.html';
+      }
+    })();
+
+    function handleLogout() {
+      TokenStorage.clearTokens();
+      window.location.href = '/login.html';
+    }
+
+    function handleCharacterSelect(characterId) {
+      sessionStorage.setItem('selected_character_id', String(characterId));
+      window.location.href = '/game.html';
+    }
+  </script>
+
+</body>
+</html>

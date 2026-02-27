@@ -357,7 +357,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [ ] Add password reset link (future feature)
 
 ### Character Selection
-- [ ] Create character selection screen HTML
+- [x] Create character selection screen HTML
 - [ ] Add character list retrieval from API
 - [ ] Create character card display (name, level, class, race)
 - [ ] Add "create new character" button
