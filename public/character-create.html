@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zork MMORPG — Create Character</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/js/tokenStorage.js"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+  <header class="bg-slate-800 border-b border-slate-700 px-6 py-4 flex items-center justify-between">
+    <h1 class="text-xl font-bold text-amber-400">Zork MMORPG</h1>
+    <a href="/characters.html" id="back-btn"
+      class="text-slate-400 hover:text-slate-200 text-sm transition-colors">
+      &larr; Back to Characters
+    </a>
+  </header>
+
+  <main class="max-w-2xl mx-auto px-6 py-10">
+    <div class="mb-8">
+      <h2 class="text-2xl font-bold text-slate-100">Create Character</h2>
+      <p class="text-slate-400 text-sm mt-1">Forge your legend in the world of Zork</p>
+    </div>
+
+    <div id="create-error" class="hidden bg-red-900/50 border border-red-700 text-red-300 text-sm rounded p-3 mb-6"></div>
+    <div id="create-success" class="hidden bg-green-900/50 border border-green-700 text-green-300 text-sm rounded p-3 mb-6"></div>
+
+    <form id="create-character-form" onsubmit="handleCreateCharacter(event)" novalidate>
+
+      <!-- Character Name -->
+      <div class="mb-6">
+        <label for="character-name" class="block text-sm font-medium text-slate-300 mb-1">Character Name</label>
+        <input id="character-name" name="name" type="text" placeholder="Enter a name for your character"
+          autocomplete="off"
+          class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+          oninput="onNameInput()" />
+        <p id="name-error" class="hidden text-red-400 text-xs mt-1"></p>
+      </div>
+
+      <!-- Race Selection -->
+      <div class="mb-6">
+        <label for="race-select" class="block text-sm font-medium text-slate-300 mb-1">Race</label>
+        <select id="race-select" name="race"
+          class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+          onchange="onRaceChange()">
+          <option value="">— Select a race —</option>
+        </select>
+        <p id="race-error" class="hidden text-red-400 text-xs mt-1"></p>
+        <div id="race-description" class="hidden mt-2 bg-slate-800 border border-slate-700 rounded p-3 text-xs text-slate-400"></div>
+      </div>
+
+      <!-- Class Selection -->
+      <div class="mb-6">
+        <label for="class-select" class="block text-sm font-medium text-slate-300 mb-1">Class</label>
+        <select id="class-select" name="class"
+          class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-amber-500"
+          onchange="onClassChange()">
+          <option value="">— Select a class —</option>
+        </select>
+        <p id="class-error" class="hidden text-red-400 text-xs mt-1"></p>
+        <div id="class-description" class="hidden mt-2 bg-slate-800 border border-slate-700 rounded p-3 text-xs text-slate-400"></div>
+      </div>
+
+      <!-- Character Stats -->
+      <div class="mb-6">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-medium text-slate-300">Starting Stats</span>
+          <div class="flex items-center gap-3">
+            <span id="reroll-count" class="text-xs text-slate-400">5 rerolls remaining</span>
+            <button type="button" id="reroll-btn"
+              onclick="handleReroll()"
+              class="bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs rounded px-3 py-1 transition-colors">
+              Reroll Stats
+            </button>
+          </div>
+        </div>
+        <div id="stats-display" class="bg-slate-800 border border-slate-700 rounded p-4">
+          <p class="text-xs text-slate-500 text-center">Select a race and class to see starting stats</p>
+        </div>
+      </div>
+
+      <!-- Character Preview -->
+      <div id="character-preview" class="hidden mb-6 bg-slate-800 border border-slate-700 rounded p-4">
+        <h3 class="text-sm font-semibold text-amber-400 mb-2">Character Preview</h3>
+        <div id="preview-content" class="text-sm text-slate-300"></div>
+      </div>
+
+      <!-- Submit -->
+      <button type="submit" id="create-btn"
+        class="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-4 py-2 text-sm transition-colors">
+        Create Character
+      </button>
+
+    </form>
+  </main>
+
+  <script>
+    // Authentication guard - redirect to login if no token
+    (function () {
+      if (!TokenStorage.hasToken()) {
+        window.location.href = '/login.html';
+      }
+    })();
+
+    function onNameInput() {
+      // Validation feedback added in future task
+    }
+
+    function onRaceChange() {
+      // Race description and class filtering added in future tasks
+    }
+
+    function onClassChange() {
+      // Class description added in future task
+    }
+
+    function handleReroll() {
+      // Stat reroll logic added in future task
+    }
+
+    async function handleCreateCharacter(event) {
+      event.preventDefault();
+      // Submit handler with API call added in future task
+    }
+  </script>
+
+</body>
+</html>
