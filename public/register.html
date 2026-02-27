@@ -69,6 +69,7 @@
   <script src="/js/registerValidation.js"></script>
   <script src="/js/registerApi.js"></script>
   <script src="/js/registerErrorDisplay.js"></script>
+  <script src="/js/registerRedirect.js"></script>
   <script>
     // --- Real-time field feedback ---
 
@@ -207,9 +208,7 @@
             errorEl.classList.remove('hidden');
           }
         } else {
-          successEl.textContent = 'Account created! Redirecting to login...';
-          successEl.classList.remove('hidden');
-          setTimeout(() => { window.location.href = '/login.html'; }, 1500);
+          RegisterRedirect.handleRegistrationSuccess(successEl);
         }
       } finally {
         btn.disabled = false;

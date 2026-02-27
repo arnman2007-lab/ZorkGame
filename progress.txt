@@ -8004,3 +8004,86 @@ Total tests: 3299 passing
   - Password strength bar: 3 divs colored red/yellow/green based on strength level
   - Tests for client-side validation live in tests/ alongside server tests, run the same way with node
 ---
+
+## Iteration 167 - Create registration API call handler
+- What was implemented:
+  - Created public/js/registerApi.js - isomorphic API call handler module
+  - Exports RegisterApi.registerUser({ username, email, password }, { fetchFn, apiUrl })
+  - Returns { success, networkError, message, data, status }
+  - Handles: success (2xx), server errors (non-2xx), network errors (fetch throws), no fetch available
+  - Uses dependency injection (fetchFn option) for full testability in Node.js without a real server
+  - Updated public/register.html to load registerApi.js and use RegisterApi.registerUser() instead of inline fetch
+  - Updated tests/registrationForm.test.js to check that HTML loads registerApi.js and that registerApi.js contains the API endpoint
+  - Created tests/registerApi.test.js with 9 tests covering all success/failure/edge cases
+
+- Files changed:
+  - public/js/registerApi.js (new - API call handler module)
+  - public/register.html (updated - loads registerApi.js, uses RegisterApi.registerUser)
+  - tests/registerApi.test.js (new - 9 tests)
+  - tests/registrationForm.test.js (updated - checks registerApi.js for API call)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - RegisterApi module: public/js/registerApi.js
+  - Import: const RegisterApi = require('../public/js/registerApi')
+  - Usage: const result = await RegisterApi.registerUser({ username, email, password }, { fetchFn, apiUrl })
+  - Result shape: { success: bool, networkError: bool, message: string, data: object|null, status: number }
+  - Inject mockFetch for testing: makeFetch({ status, body, throws }) pattern
+  - When extracting inline HTML code to a JS module, update the existing form test to check the new file
+  - Next task: "Add error display for registration failures"
+---
+
+## Iteration 228 - Add error display for registration failures
+- What was implemented:
+  - Created public/js/registerErrorDisplay.js - isomorphic error-display logic module
+  - processRegistrationError(result) maps API result to { banner, fields }
+  - Handles: network errors, 409 field-specific conflicts (username/email), 400 validation errors with field map, generic server errors
+  - Updated public/register.html to load registerErrorDisplay.js and use processRegistrationError in handleRegister
+  - On failure: highlights specific fields (showFieldError) + shows banner for all error types
+  - Created tests/registrationErrorDisplay.test.js with 12 tests (all passing)
+  - Added test:registrationErrorDisplay script and added to main test chain
+
+- Files changed:
+  - public/js/registerErrorDisplay.js (new)
+  - public/register.html (updated - loads registerErrorDisplay.js, uses processRegistrationError)
+  - tests/registrationErrorDisplay.test.js (new)
+  - package.json (added test script + added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - registerErrorDisplay.js: public/js/registerErrorDisplay.js
+  - Import: const RegisterErrorDisplay = require('../public/js/registerErrorDisplay')
+  - Usage: const { banner, fields } = RegisterErrorDisplay.processRegistrationError(result)
+  - API 409 errors include result.data.details.field = 'username' or 'email' for field highlighting
+  - API 400 validation errors include result.data.errors = { username?, email?, password? }
+  - Network errors: result.networkError === true, result.status === 0
+  - Pattern: extract frontend logic to isomorphic JS module, test with node, use in HTML via script tag
+  - Next task: "Create success redirect to login"
+---
+
+## Iteration 229 - Create success redirect to login
+- What was implemented:
+  - Extracted success redirect logic into isomorphic module: public/js/registerRedirect.js
+  - Module exposes: handleRegistrationSuccess(successEl, options)
+  - Options: loginUrl (default: /login.html), delayMs (default: 1500), timerFn, redirectFn, message
+  - timerFn/redirectFn allow dependency injection for testing without browser globals
+  - Updated public/register.html to load registerRedirect.js and call handleRegistrationSuccess on success
+  - Created tests/registerRedirect.test.js with 11 tests (all passing)
+
+- Files changed:
+  - public/js/registerRedirect.js (new)
+  - public/register.html (updated - loads registerRedirect.js, replaced inline redirect with module call)
+  - tests/registerRedirect.test.js (new)
+  - package.json (added test:registerRedirect script + added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - registerRedirect.js: public/js/registerRedirect.js
+  - Import: const RegisterRedirect = require('../public/js/registerRedirect')
+  - Usage: RegisterRedirect.handleRegistrationSuccess(successEl, { timerFn, redirectFn })
+  - Use makeSuccessEl() stub pattern in tests: object with textContent + classList.{remove,add,contains}
+  - To test redirect: inject timerFn to capture callback, inject redirectFn to capture URL
+  - Redirect does not fire until timer callback runs (test: do not call timerFn immediately)
+  - Default message: 'Account created! Redirecting to login...'
+  - Next task: "Create login HTML form (username/email, password)"
+---
