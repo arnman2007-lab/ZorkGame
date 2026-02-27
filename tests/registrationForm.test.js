@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const HTML_PATH = path.join(__dirname, '..', 'public', 'register.html');
+const API_JS_PATH = path.join(__dirname, '..', 'public', 'js', 'registerApi.js');
 
 let passed = 0;
 let failed = 0;
@@ -72,8 +73,11 @@ test('has success display element', () => {
 });
 
 test('calls /api/auth/register endpoint', () => {
-  assert(html.includes('/api/auth/register'), 'Missing API call to /api/auth/register');
-  assert(html.includes("method: 'POST'"), 'Registration should use POST method');
+  // API call logic lives in registerApi.js; HTML must load that script
+  assert(html.includes('registerApi.js'), 'register.html must load registerApi.js');
+  const apiJs = fs.readFileSync(API_JS_PATH, 'utf8');
+  assert(apiJs.includes('/api/auth/register'), 'registerApi.js must reference /api/auth/register');
+  assert(apiJs.includes("method: 'POST'"), 'registerApi.js must use POST method');
 });
 
 test('has link to login page', () => {

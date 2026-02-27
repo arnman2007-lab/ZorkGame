@@ -67,6 +67,7 @@
   </div>
 
   <script src="/js/registerValidation.js"></script>
+  <script src="/js/registerApi.js"></script>
   <script>
     // --- Real-time field feedback ---
 
@@ -187,25 +188,16 @@
       btn.textContent = 'Creating account...';
 
       try {
-        const res = await fetch('/api/auth/register', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, email, password })
-        });
+        const result = await RegisterApi.registerUser({ username, email, password });
 
-        const data = await res.json();
-
-        if (!res.ok) {
-          errorEl.textContent = data.message || 'Registration failed. Please try again.';
+        if (!result.success) {
+          errorEl.textContent = result.message;
           errorEl.classList.remove('hidden');
         } else {
           successEl.textContent = 'Account created! Redirecting to login...';
           successEl.classList.remove('hidden');
           setTimeout(() => { window.location.href = '/login.html'; }, 1500);
         }
-      } catch (err) {
-        errorEl.textContent = 'Network error. Please try again.';
-        errorEl.classList.remove('hidden');
       } finally {
         btn.disabled = false;
         btn.textContent = 'Create Account';
