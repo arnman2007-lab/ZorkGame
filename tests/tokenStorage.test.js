@@ -202,6 +202,131 @@ function testClearTokensEmpty() {
   console.log('  clearTokens: succeeds when no tokens exist: PASS');
 }
 
+// --- saveTokens: uses session storage when rememberMe is false ---
+
+function testSaveTokensSessionStorage() {
+  const sessionStore = makeStorage();
+  // When rememberMe=false, getStorage uses sessionStorage. We simulate by providing storage directly.
+  // We verify the option propagates without error (session vs local storage is browser-only behaviour).
+  const result = TokenStorage.saveTokens('access.token', null, { storage: sessionStore, rememberMe: false });
+
+  assert.strictEqual(result.success, true);
+  assert.strictEqual(sessionStore.getItem('zork_access_token'), 'access.token');
+
+  console.log('  saveTokens: succeeds with rememberMe=false option: PASS');
+}
+
+// --- saveTokens: uses persistent storage when rememberMe is true ---
+
+function testSaveTokensPersistentStorage() {
+  const storage = makeStorage();
+  const result = TokenStorage.saveTokens('access.token', null, { storage, rememberMe: true });
+
+  assert.strictEqual(result.success, true);
+  assert.strictEqual(storage.getItem('zork_access_token'), 'access.token');
+
+  console.log('  saveTokens: succeeds with rememberMe=true option: PASS');
+}
+
+// --- saveRememberMe: stores preference and identifier when true ---
+
+function testSaveRememberMeTrue() {
+  const storage = makeStorage();
+  const result = TokenStorage.saveRememberMe(true, 'player1', { storage });
+
+  assert.strictEqual(result.success, true);
+  assert.strictEqual(storage.getItem('zork_remember_me'), '1');
+  assert.strictEqual(storage.getItem('zork_saved_identifier'), 'player1');
+
+  console.log('  saveRememberMe: stores preference and identifier when true: PASS');
+}
+
+// --- saveRememberMe: clears identifier when false ---
+
+function testSaveRememberMeFalse() {
+  const storage = makeStorage();
+  // First set it to true
+  TokenStorage.saveRememberMe(true, 'player1', { storage });
+  // Then set it to false
+  const result = TokenStorage.saveRememberMe(false, 'player1', { storage });
+
+  assert.strictEqual(result.success, true);
+  assert.strictEqual(storage.getItem('zork_remember_me'), '0');
+  assert.strictEqual(storage.getItem('zork_saved_identifier'), null);
+
+  console.log('  saveRememberMe: clears identifier when false: PASS');
+}
+
+// --- saveRememberMe: fails when storage unavailable ---
+
+function testSaveRememberMeNoStorage() {
+  const result = TokenStorage.saveRememberMe(true, 'player1', { storage: null });
+
+  assert.strictEqual(result.success, false);
+  assert(result.error && result.error.length > 0);
+
+  console.log('  saveRememberMe: fails when storage unavailable: PASS');
+}
+
+// --- getRememberMe: returns true when preference is set ---
+
+function testGetRememberMeTrue() {
+  const storage = makeStorage();
+  TokenStorage.saveRememberMe(true, 'player1', { storage });
+
+  assert.strictEqual(TokenStorage.getRememberMe({ storage }), true);
+
+  console.log('  getRememberMe: returns true when preference is set: PASS');
+}
+
+// --- getRememberMe: returns false when preference is unset ---
+
+function testGetRememberMeFalse() {
+  const storage = makeStorage();
+  TokenStorage.saveRememberMe(false, '', { storage });
+
+  assert.strictEqual(TokenStorage.getRememberMe({ storage }), false);
+
+  console.log('  getRememberMe: returns false when preference is unset: PASS');
+}
+
+// --- getRememberMe: returns false when storage unavailable ---
+
+function testGetRememberMeNoStorage() {
+  assert.strictEqual(TokenStorage.getRememberMe({ storage: null }), false);
+
+  console.log('  getRememberMe: returns false when storage unavailable: PASS');
+}
+
+// --- getSavedIdentifier: returns saved identifier ---
+
+function testGetSavedIdentifier() {
+  const storage = makeStorage();
+  TokenStorage.saveRememberMe(true, 'user@example.com', { storage });
+
+  assert.strictEqual(TokenStorage.getSavedIdentifier({ storage }), 'user@example.com');
+
+  console.log('  getSavedIdentifier: returns saved identifier: PASS');
+}
+
+// --- getSavedIdentifier: returns null when not set ---
+
+function testGetSavedIdentifierEmpty() {
+  const storage = makeStorage();
+
+  assert.strictEqual(TokenStorage.getSavedIdentifier({ storage }), null);
+
+  console.log('  getSavedIdentifier: returns null when not set: PASS');
+}
+
+// --- getSavedIdentifier: returns null when storage unavailable ---
+
+function testGetSavedIdentifierNoStorage() {
+  assert.strictEqual(TokenStorage.getSavedIdentifier({ storage: null }), null);
+
+  console.log('  getSavedIdentifier: returns null when storage unavailable: PASS');
+}
+
 // --- Run all tests ---
 
 async function runAllTests() {
@@ -223,6 +348,17 @@ async function runAllTests() {
     testClearTokens();
     testClearTokensNoStorage();
     testClearTokensEmpty();
+    testSaveTokensSessionStorage();
+    testSaveTokensPersistentStorage();
+    testSaveRememberMeTrue();
+    testSaveRememberMeFalse();
+    testSaveRememberMeNoStorage();
+    testGetRememberMeTrue();
+    testGetRememberMeFalse();
+    testGetRememberMeNoStorage();
+    testGetSavedIdentifier();
+    testGetSavedIdentifierEmpty();
+    testGetSavedIdentifierNoStorage();
     console.log('\nAll tokenStorage tests passed.');
   } catch (err) {
     console.error('\nTest FAILED:', err.message);

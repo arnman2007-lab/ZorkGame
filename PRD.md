@@ -353,7 +353,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add client-side validation
 - [x] Create login API call handler
 - [x] Add JWT token storage (localStorage)
-- [ ] Create "remember me" functionality
+- [x] Create "remember me" functionality
 - [ ] Add password reset link (future feature)
 
 ### Character Selection

@@ -34,7 +34,11 @@
         oninput="onPasswordInput()" />
       <p id="password-error" class="hidden text-red-400 text-xs mt-1"></p>
 
-      <div class="mb-6"></div>
+      <div class="flex items-center mt-4 mb-4">
+        <input id="remember-me" name="rememberMe" type="checkbox"
+          class="w-4 h-4 rounded border-slate-600 bg-slate-700 text-amber-500 focus:ring-amber-500 focus:ring-offset-slate-800 cursor-pointer" />
+        <label for="remember-me" class="ml-2 text-sm text-slate-300 cursor-pointer select-none">Remember me</label>
+      </div>
 
       <button type="submit" id="login-btn"
         class="w-full bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-4 py-2 text-sm transition-colors">
@@ -49,6 +53,17 @@
   </div>
 
   <script>
+    // Pre-fill form with saved "remember me" state on page load
+    document.addEventListener('DOMContentLoaded', function () {
+      if (TokenStorage.getRememberMe()) {
+        document.getElementById('remember-me').checked = true;
+        const saved = TokenStorage.getSavedIdentifier();
+        if (saved) {
+          document.getElementById('login-identifier').value = saved;
+        }
+      }
+    });
+
     function showFieldError(errorElId, inputEl, message) {
       const el = document.getElementById(errorElId);
       el.textContent = message;
@@ -93,6 +108,7 @@
       const btn = document.getElementById('login-btn');
       const identifierInput = document.getElementById('login-identifier');
       const passwordInput = document.getElementById('login-password');
+      const rememberMe = document.getElementById('remember-me').checked;
 
       errorEl.classList.add('hidden');
       successEl.classList.add('hidden');
@@ -121,8 +137,9 @@
           errorEl.classList.remove('hidden');
         } else {
           if (result.data && result.data.token) {
-            TokenStorage.saveTokens(result.data.token, result.data.refreshToken || null);
+            TokenStorage.saveTokens(result.data.token, result.data.refreshToken || null, { rememberMe });
           }
+          TokenStorage.saveRememberMe(rememberMe, identifier);
           successEl.textContent = 'Login successful! Redirecting...';
           successEl.classList.remove('hidden');
           setTimeout(() => {
