@@ -6,6 +6,7 @@
   <title>Zork MMORPG — Login</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="/js/loginValidation.js"></script>
+  <script src="/js/loginApi.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex items-center justify-center">
 
@@ -112,18 +113,10 @@
       btn.textContent = 'Signing in...';
 
       try {
-        // API call handler to be implemented in next task
-        const response = await fetch('/api/auth/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ identifier, password }),
-        });
+        const result = await LoginApi.loginUser({ login: identifier, password });
 
-        const data = await response.json();
-
-        if (!response.ok) {
-          const message = (data && data.message) ? data.message : 'Login failed. Please try again.';
-          errorEl.textContent = message;
+        if (!result.success) {
+          errorEl.textContent = result.message;
           errorEl.classList.remove('hidden');
         } else {
           successEl.textContent = 'Login successful! Redirecting...';
@@ -132,9 +125,6 @@
             window.location.href = '/characters.html';
           }, 1000);
         }
-      } catch (err) {
-        errorEl.textContent = 'Network error. Please check your connection and try again.';
-        errorEl.classList.remove('hidden');
       } finally {
         btn.disabled = false;
         btn.textContent = 'Sign In';
