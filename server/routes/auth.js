@@ -234,12 +234,22 @@ router.post('/login', async (req, res, next) => {
       }, 401);
     }
 
+    // Generate JWT tokens if JWT is configured
+    let token = null;
+    let refreshToken = null;
+    if (isConfigured()) {
+      token = generateUserToken({ id: user.id, username: user.username, email: user.email });
+      refreshToken = generateRefreshToken({ id: user.id, username: user.username });
+    }
+
     // Return success response (don't include password_hash)
     return res.success({
       id: user.id,
       username: user.username,
       email: user.email,
-      created_at: user.created_at
+      created_at: user.created_at,
+      token,
+      refreshToken
     }, { message: 'Login successful' });
 
   } catch (err) {

@@ -8087,3 +8087,115 @@ Total tests: 3299 passing
   - Default message: 'Account created! Redirecting to login...'
   - Next task: "Create login HTML form (username/email, password)"
 ---
+
+## Iteration 230 - Create login HTML form (username/email, password)
+- What was implemented:
+  - Created public/login.html with Tailwind dark theme matching register.html style
+  - Single "Username or Email" identifier field (id="login-identifier", name="identifier", type="text")
+  - Password field (id="login-password", name="password", type="password")
+  - Error and success display divs (id="login-error", id="login-success")
+  - Submit handler with basic inline validation (required field checks)
+  - Inline fetch call to POST /api/auth/login (to be extracted to module in next tasks)
+  - Success redirects to /characters.html after 1s delay
+  - Link to /register.html for new users
+  - Created tests/loginForm.test.js with 11 tests (all passing)
+  - Added test:loginForm script and appended to main test chain in package.json
+
+- Files changed:
+  - public/login.html (new)
+  - tests/loginForm.test.js (new)
+  - package.json (added test script + added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Login form uses id="login-identifier" (not "login-username") since field accepts username OR email
+  - name="identifier" matches what the login API endpoint likely expects
+  - autocomplete="username" is correct for the identifier field per browser standards
+  - autocomplete="current-password" for password field (not "new-password")
+  - Login form has no password strength indicator (that's only for registration)
+  - Basic inline fetch kept in HTML for now; next tasks will extract to modules (loginApi.js, etc.)
+  - Test checks: identifier field, password field, submit button, form, error/success elements, /api/auth/login endpoint, POST method, link to register.html
+  - Next task: "Add client-side validation" for login page
+---
+---
+
+## Iteration [N] - Add client-side validation for login page
+- What was implemented:
+  - Created isomorphic LoginValidation module at public/js/loginValidation.js
+  - Module exposes: validateIdentifier(), validatePassword(), validateLoginForm()
+  - validateIdentifier: requires non-empty, minimum 3 characters (accepts username or email)
+  - validatePassword: requires non-empty (no strength requirement at login)
+  - validateLoginForm: validates both fields, returns { valid, errors }
+  - Updated public/login.html to load /js/loginValidation.js via script tag
+  - Replaced inline validation logic with LoginValidation module calls in oninput handlers
+  - Replaced manual hasError checks in handleLogin with validateLoginForm()
+  - Created tests/loginValidation.test.js with full coverage (all passing)
+
+- Files changed:
+  - public/js/loginValidation.js (new)
+  - public/login.html (updated to use LoginValidation module)
+  - tests/loginValidation.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Follow RegisterValidation pattern: isomorphic IIFE module with module.exports at bottom
+  - Login identifier validation only checks non-empty + min length (not email format) - server handles auth
+  - Login password validation only checks non-empty - no strength requirements (that's only for registration)
+  - Test file uses require('../public/js/loginValidation') directly (isomorphic exports)
+  - The login.html uses /js/loginValidation.js (absolute path for browser) - same pattern as registerValidation
+  - loginForm.test.js tests HTML structure; loginValidation.test.js tests module logic
+---
+## Iteration N - Create login API call handler
+- What was implemented:
+  - Created public/js/loginApi.js - isomorphic LoginApi module
+  - loginUser({ login, password }, options) sends POST to /api/auth/login with body { login, password }
+  - Supports fetchFn and apiUrl dependency injection for testing
+  - Returns { success, networkError, message, data, status } normalized result
+  - Updated login.html: added loginApi.js script tag, replaced inline fetch with LoginApi.loginUser()
+  - identifier variable in login.html maps to login field: LoginApi.loginUser({ login: identifier, password })
+  - Created tests/loginApi.test.js with 9 tests covering all branches
+  - Added test:loginApi to package.json and appended to main test suite
+
+- Files changed:
+  - public/js/loginApi.js (new)
+  - tests/loginApi.test.js (new)
+  - public/login.html (added script tag, replaced inline fetch)
+  - package.json (added test:loginApi, appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Follow RegisterApi pattern: isomorphic IIFE module, fetchFn + apiUrl injection, same return shape
+  - Server login endpoint expects body field named "login" (not "identifier") per Iteration 26
+  - login.html uses identifier as variable name internally, maps to login when calling LoginApi
+  - LoginApi module is at public/js/loginApi.js; require('../public/js/loginApi') for tests
+  - login.html now loads: /js/loginValidation.js then /js/loginApi.js (order matters)
+  - Tests use makeFetch helper with { status, body, throws } for mock fetch
+---
+
+## Iteration 234 - Add JWT token storage (localStorage)
+- What was implemented:
+  - Created public/js/tokenStorage.js - isomorphic module for JWT localStorage storage
+  - Functions: saveTokens(accessToken, refreshToken?, options?), getToken(), getRefreshToken(), hasToken(), clearTokens()
+  - Uses dependency-injected storage backend for testing (mock localStorage)
+  - Updated server/routes/auth.js login route to generate and return JWT tokens in response
+  - Updated public/login.html to include tokenStorage.js and save tokens after successful login
+  - Fixed pre-existing test failure in tests/loginForm.test.js (was checking HTML for endpoint URL that lives in external loginApi.js)
+  - Created tests/tokenStorage.test.js with 16 test cases covering all module functions
+  - Added test:tokenStorage script to package.json and included in main test suite
+
+- Files changed:
+  - public/js/tokenStorage.js (new)
+  - tests/tokenStorage.test.js (new)
+  - server/routes/auth.js (updated login route to return token and refreshToken)
+  - public/login.html (added tokenStorage.js script tag, call saveTokens on success)
+  - tests/loginForm.test.js (fixed test to check loginApi.js for endpoint reference)
+  - package.json (added test:tokenStorage script and added to main test command)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - tokenStorage.js is at public/js/tokenStorage.js with keys 'zork_access_token', 'zork_refresh_token'
+  - Always inject storage backend via options.storage in tests (mock with {setItem, getItem, removeItem})
+  - Login route now returns { token, refreshToken } in data payload (null if JWT not configured)
+  - The login.html template pattern: include module scripts in <head>, call them in inline <script>
+  - When fixing HTML tests, check if the tested content might be in an external JS module
+---

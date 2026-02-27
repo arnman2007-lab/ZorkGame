@@ -27,11 +27,17 @@ function assert(condition, message) {
 console.log('Login Form Tests');
 console.log('================');
 
+const LOGIN_API_PATH = path.join(__dirname, '..', 'public', 'js', 'loginApi.js');
+
 let html;
+let loginApiJs = '';
 test('login.html file exists', () => {
   assert(fs.existsSync(HTML_PATH), `File not found: ${HTML_PATH}`);
   html = fs.readFileSync(HTML_PATH, 'utf8');
   assert(html.length > 0, 'File is empty');
+  if (fs.existsSync(LOGIN_API_PATH)) {
+    loginApiJs = fs.readFileSync(LOGIN_API_PATH, 'utf8');
+  }
 });
 
 test('has identifier input field (username or email)', () => {
@@ -65,8 +71,10 @@ test('has success display element', () => {
 });
 
 test('calls /api/auth/login endpoint', () => {
-  assert(html.includes('/api/auth/login'), 'Missing /api/auth/login endpoint reference');
-  assert(html.includes("method: 'POST'"), 'Login must use POST method');
+  // The endpoint reference may be in the inline HTML or in the external loginApi.js module
+  const combined = html + loginApiJs;
+  assert(combined.includes('/api/auth/login'), 'Missing /api/auth/login endpoint reference in login.html or loginApi.js');
+  assert(combined.includes("method: 'POST'") || combined.includes('method:"POST"') || combined.includes("method: \"POST\""), 'Login must use POST method');
 });
 
 test('has link to register page', () => {
