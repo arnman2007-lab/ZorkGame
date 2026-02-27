@@ -68,6 +68,7 @@
 
   <script src="/js/registerValidation.js"></script>
   <script src="/js/registerApi.js"></script>
+  <script src="/js/registerErrorDisplay.js"></script>
   <script>
     // --- Real-time field feedback ---
 
@@ -191,8 +192,20 @@
         const result = await RegisterApi.registerUser({ username, email, password });
 
         if (!result.success) {
-          errorEl.textContent = result.message;
-          errorEl.classList.remove('hidden');
+          const usernameInput = document.getElementById('register-username');
+          const emailInput    = document.getElementById('register-email');
+          const passwordInput = document.getElementById('register-password');
+
+          const { banner, fields } = RegisterErrorDisplay.processRegistrationError(result);
+
+          if (fields.username) showFieldError('username-error', usernameInput, fields.username);
+          if (fields.email)    showFieldError('email-error',    emailInput,    fields.email);
+          if (fields.password) showFieldError('password-error', passwordInput, fields.password);
+
+          if (banner) {
+            errorEl.textContent = banner;
+            errorEl.classList.remove('hidden');
+          }
         } else {
           successEl.textContent = 'Account created! Redirecting to login...';
           successEl.classList.remove('hidden');
