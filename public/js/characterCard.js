@@ -33,11 +33,20 @@ const CharacterCard = (() => {
         <div class="character-race-class text-sm text-slate-300">
           ${escapeHtml(character.race)} ${escapeHtml(character.class)}
         </div>
-        <button
-          class="character-play-btn mt-2 bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-3 py-1 text-sm transition-colors"
-          onclick="handleCharacterSelect(${Number(character.id)})">
-          Play
-        </button>
+        <div class="flex gap-2 mt-2">
+          <button
+            class="character-play-btn flex-1 bg-amber-500 hover:bg-amber-400 text-slate-900 font-semibold rounded px-3 py-1 text-sm transition-colors"
+            onclick="handleCharacterSelect(${Number(character.id)})">
+            Play
+          </button>
+          <button
+            class="character-delete-btn bg-red-900 hover:bg-red-800 text-red-300 hover:text-red-200 rounded px-3 py-1 text-sm transition-colors"
+            data-character-id="${Number(character.id)}"
+            data-character-name="${escapeHtml(character.name)}"
+            onclick="handleDeleteCharacter(this.dataset.characterId, this.dataset.characterName)">
+            Delete
+          </button>
+        </div>
       </div>
     `.trim();
   }

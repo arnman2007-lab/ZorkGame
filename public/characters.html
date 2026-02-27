@@ -19,6 +19,26 @@
     </button>
   </header>
 
+  <!-- Delete Confirmation Modal -->
+  <div id="delete-confirm-modal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center z-50">
+    <div class="bg-slate-800 border border-slate-700 rounded-lg p-6 max-w-sm w-full mx-4">
+      <h3 class="text-lg font-bold text-slate-100 mb-2">Delete Character</h3>
+      <p class="text-slate-400 text-sm mb-1">Are you sure you want to delete</p>
+      <p id="delete-character-name" class="text-amber-400 font-semibold mb-4"></p>
+      <p class="text-red-400 text-xs mb-6">This action cannot be undone.</p>
+      <div class="flex gap-3 justify-end">
+        <button id="delete-cancel-btn" onclick="cancelDeleteCharacter()"
+          class="text-slate-400 hover:text-slate-200 text-sm transition-colors px-4 py-2">
+          Cancel
+        </button>
+        <button id="delete-confirm-btn" onclick="confirmDeleteCharacter()"
+          class="bg-red-700 hover:bg-red-600 text-white font-semibold rounded px-4 py-2 text-sm transition-colors">
+          Delete
+        </button>
+      </div>
+    </div>
+  </div>
+
   <main class="max-w-4xl mx-auto px-6 py-10">
     <div class="flex items-center justify-between mb-8">
       <div>
@@ -67,6 +87,42 @@
     function handleCharacterSelect(characterId) {
       sessionStorage.setItem('selected_character_id', String(characterId));
       window.location.href = '/game.html';
+    }
+
+    let _pendingDeleteCharacterId = null;
+
+    function handleDeleteCharacter(characterId, characterName) {
+      _pendingDeleteCharacterId = characterId;
+      document.getElementById('delete-character-name').textContent = characterName;
+      document.getElementById('delete-confirm-modal').classList.remove('hidden');
+    }
+
+    function cancelDeleteCharacter() {
+      _pendingDeleteCharacterId = null;
+      document.getElementById('delete-confirm-modal').classList.add('hidden');
+    }
+
+    async function confirmDeleteCharacter() {
+      if (!_pendingDeleteCharacterId) return;
+      const characterId = _pendingDeleteCharacterId;
+      cancelDeleteCharacter();
+      const token = TokenStorage.getToken();
+      try {
+        const response = await fetch(`/api/characters/${characterId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (response.status === 401) {
+          TokenStorage.clearTokens();
+          window.location.href = '/login.html';
+          return;
+        }
+        await loadCharacters();
+      } catch (err) {
+        const errorEl = document.getElementById('character-error');
+        errorEl.textContent = 'Failed to delete character. Please try again.';
+        errorEl.classList.remove('hidden');
+      }
     }
 
     async function loadCharacters() {
