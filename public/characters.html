@@ -8,6 +8,7 @@
   <script src="/js/tokenStorage.js"></script>
   <script src="/js/charactersApi.js"></script>
   <script src="/js/characterCard.js"></script>
+  <script src="/js/characterSelectionHandler.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen">
 
@@ -85,8 +86,7 @@
     }
 
     function handleCharacterSelect(characterId) {
-      sessionStorage.setItem('selected_character_id', String(characterId));
-      window.location.href = '/game.html';
+      CharacterSelectionHandler.select(characterId);
     }
 
     let _pendingDeleteCharacterId = null;
