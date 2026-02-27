@@ -27,7 +27,10 @@
       <p id="identifier-error" class="hidden text-red-400 text-xs mt-1 mb-2"></p>
       <div class="mb-3"></div>
 
-      <label for="login-password" class="block text-sm font-medium text-slate-300 mb-1">Password</label>
+      <div class="flex items-center justify-between mb-1">
+        <label for="login-password" class="block text-sm font-medium text-slate-300">Password</label>
+        <a id="forgot-password-link" href="/reset-password.html" class="text-xs text-amber-400 hover:text-amber-300">Forgot password?</a>
+      </div>
       <input id="login-password" name="password" type="password" placeholder="Your password"
         autocomplete="current-password"
         class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-amber-500"

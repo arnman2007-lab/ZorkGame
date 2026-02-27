@@ -81,6 +81,12 @@ test('has link to register page', () => {
   assert(html.includes('register.html'), 'Missing link to register page');
 });
 
+test('has forgot password link', () => {
+  assert(html.includes('id="forgot-password-link"'), 'Missing element with id="forgot-password-link"');
+  assert(html.includes('reset-password.html'), 'Forgot password link should point to reset-password.html');
+  assert(html.includes('Forgot password?') || html.includes('Forgot Password?'), 'Forgot password link text missing');
+});
+
 test('has proper HTML structure', () => {
   assert(html.includes('<!DOCTYPE html>'), 'Missing DOCTYPE declaration');
   assert(html.includes('<html'), 'Missing <html> tag');
