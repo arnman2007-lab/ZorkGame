@@ -535,6 +535,46 @@ test('updateLocationExits handles empty exits array gracefully', () => {
   assert(fnSnippet.includes('length === 0') || fnSnippet.includes('!exits') || fnSnippet.includes('exits.length'), 'updateLocationExits must handle empty or null exits array without errors');
 });
 
+// --- Room Action Buttons Tests ---
+test('has location-actions container div', () => {
+  assert(html.includes('id="location-actions"'), 'Missing location-actions container div');
+});
+
+test('has Look action button with id action-look', () => {
+  assert(html.includes('id="action-look"'), 'Missing action-look button');
+  assert(html.includes('>Look<'), 'Look button must have "Look" label text');
+});
+
+test('has Search action button with id action-search', () => {
+  assert(html.includes('id="action-search"'), 'Missing action-search button');
+  assert(html.includes('>Search<'), 'Search button must have "Search" label text');
+});
+
+test('has Rest action button with id action-rest', () => {
+  assert(html.includes('id="action-rest"'), 'Missing action-rest button');
+  assert(html.includes('>Rest<'), 'Rest button must have "Rest" label text');
+});
+
+test('room action buttons are wired up with gameCommand event dispatch', () => {
+  assert(html.includes("'look'") || html.includes('"look"'), 'Missing look command string in script');
+  assert(html.includes("'search'") || html.includes('"search"'), 'Missing search command string in script');
+  assert(html.includes("'rest'") || html.includes('"rest"'), 'Missing rest command string in script');
+  assert(html.includes('gameCommand'), 'Room action buttons must dispatch gameCommand event');
+  assert(html.includes('CustomEvent'), 'Room action buttons must use CustomEvent');
+});
+
+test('location-actions buttons are styled with bg-slate-700 class', () => {
+  const actionsStart = html.indexOf('id="location-actions"');
+  assert(actionsStart >= 0, 'Missing location-actions div');
+  const actionsSnippet = html.slice(actionsStart, actionsStart + 500);
+  assert(actionsSnippet.includes('bg-slate-700'), 'Room action buttons must use bg-slate-700 styling');
+});
+
+test('room action handler iterates over all three actions', () => {
+  assert(html.includes('roomActions'), 'Missing roomActions array in script');
+  assert(html.includes("'look', 'search', 'rest'") || html.includes('"look", "search", "rest"') || html.includes("'look','search','rest'"), 'roomActions must include look, search, rest');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 

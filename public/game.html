@@ -93,6 +93,12 @@
         <div id="location-npcs" class="text-xs text-slate-500"></div>
         <!-- Players placeholder (populated by Location Display tasks) -->
         <div id="location-players" class="text-xs text-slate-500"></div>
+        <!-- Room Action Buttons -->
+        <div id="location-actions" class="flex gap-2 mt-1">
+          <button id="action-look" class="text-xs px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors">Look</button>
+          <button id="action-search" class="text-xs px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors">Search</button>
+          <button id="action-rest" class="text-xs px-2 py-1 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors">Rest</button>
+        </div>
       </div>
     </main>
 
@@ -328,6 +334,17 @@
     function updateMinimap(x, y) {
       document.getElementById('minimap-coords').textContent = x + ', ' + y;
     }
+
+    // Wire up room action buttons (look, search, rest)
+    (function () {
+      var roomActions = ['look', 'search', 'rest'];
+      roomActions.forEach(function(action) {
+        var btn = document.getElementById('action-' + action);
+        btn.addEventListener('click', function() {
+          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: action } }));
+        });
+      });
+    })();
 
     // Inventory sidebar collapse/expand toggle
     (function () {
