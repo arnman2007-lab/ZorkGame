@@ -73,7 +73,22 @@
 
     <!-- Location Display (main content) -->
     <main id="game-main" class="bg-slate-900 overflow-y-auto p-4 border-r border-slate-700">
-      <!-- Location title, description, items, NPCs, exits inserted by subsequent tasks -->
+      <div id="location-display" class="flex flex-col gap-3">
+        <!-- Location Title -->
+        <h2 id="location-title" class="text-amber-300 font-bold text-lg">Loading location...</h2>
+        <!-- Location Description -->
+        <p id="location-description" class="text-slate-300 text-sm leading-relaxed">
+          Exploring the world...
+        </p>
+        <!-- Exits placeholder (populated by Location Display tasks) -->
+        <div id="location-exits" class="text-xs text-slate-500"></div>
+        <!-- Items placeholder (populated by Location Display tasks) -->
+        <div id="location-items" class="text-xs text-slate-500"></div>
+        <!-- NPCs placeholder (populated by Location Display tasks) -->
+        <div id="location-npcs" class="text-xs text-slate-500"></div>
+        <!-- Players placeholder (populated by Location Display tasks) -->
+        <div id="location-players" class="text-xs text-slate-500"></div>
+      </div>
     </main>
 
     <!-- Inventory Sidebar -->
@@ -149,6 +164,17 @@
         var expPct = stats.expToNext > 0 ? Math.max(0, Math.min(100, (stats.exp / stats.expToNext) * 100)) : 0;
         document.getElementById('exp-bar').style.width = expPct + '%';
         document.getElementById('exp-text').textContent = Math.floor(expPct) + '%';
+      }
+    }
+
+    // Update location display from location data object
+    // { title, description }
+    function updateLocationDisplay(data) {
+      if (data.title !== undefined) {
+        document.getElementById('location-title').textContent = data.title;
+      }
+      if (data.description !== undefined) {
+        document.getElementById('location-description').textContent = data.description;
       }
     }
   </script>

@@ -161,6 +161,42 @@ test('header bars have dark background container', () => {
   assert(html.includes('bg-slate-700'), 'Missing bg-slate-700 on bar background containers');
 });
 
+test('has location-display container inside game-main', () => {
+  assert(html.includes('id="location-display"'), 'Missing id="location-display" wrapper in game-main');
+});
+
+test('has location-title element with default text', () => {
+  assert(html.includes('id="location-title"'), 'Missing id="location-title" element');
+  assert(html.includes('Loading location...'), 'Missing default "Loading location..." text in location-title');
+});
+
+test('has location-description element with default text', () => {
+  assert(html.includes('id="location-description"'), 'Missing id="location-description" element');
+  assert(html.includes('Exploring the world...'), 'Missing default "Exploring the world..." text in location-description');
+});
+
+test('has location-exits placeholder div', () => {
+  assert(html.includes('id="location-exits"'), 'Missing id="location-exits" placeholder element');
+});
+
+test('has location-items placeholder div', () => {
+  assert(html.includes('id="location-items"'), 'Missing id="location-items" placeholder element');
+});
+
+test('has location-npcs placeholder div', () => {
+  assert(html.includes('id="location-npcs"'), 'Missing id="location-npcs" placeholder element');
+});
+
+test('has location-players placeholder div', () => {
+  assert(html.includes('id="location-players"'), 'Missing id="location-players" placeholder element');
+});
+
+test('has updateLocationDisplay function', () => {
+  assert(html.includes('function updateLocationDisplay'), 'Missing updateLocationDisplay function in script');
+  assert(html.includes('location-title'), 'updateLocationDisplay should reference location-title');
+  assert(html.includes('location-description'), 'updateLocationDisplay should reference location-description');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
