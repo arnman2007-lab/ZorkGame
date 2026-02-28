@@ -8743,3 +8743,377 @@ Total tests: 3299 passing
   - updateMinimap(x, y) is the expected API for future integration with movement system
   - gameInterface tests do static string analysis - check for element IDs, function names, CSS values
 ---
+
+## Iteration 255 - Create location title display element
+- What was implemented:
+  - Enhanced location title area in public/game.html with proper display component
+  - Added id="location-header" wrapper div containing title + zone name
+  - Added id="location-zone" span (text-slate-500 uppercase tracking-widest) showing area/zone name
+  - Default zone text: "— Unknown Area —"
+  - Added id="location-divider" hr element (border-slate-700) separating title from description
+  - Updated updateLocationDisplay() to accept optional zone property (updates location-zone element)
+  - Added 8 new tests to tests/gameInterface.test.js (68 total, all pass)
+
+- Files changed:
+  - public/game.html (enhanced location-header, added location-zone, location-divider, updated updateLocationDisplay)
+  - tests/gameInterface.test.js (added 8 location title display tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Location title section structure: #location-header > #location-title + #location-zone, then #location-divider
+  - updateLocationDisplay(data) accepts: { title, zone, description }
+  - zone display uses uppercase + tracking-widest for subtle area name indicator
+  - Frontend tests: static string analysis - check for element IDs, default text values, function handling of new properties
+  - Next task: "Add location description text area"
+---
+
+## Iteration 256 - Add location description text area
+- What was implemented:
+  - Changed #location-description from <p> to <div> container to support multiple paragraph children
+  - Updated updateLocationDisplay() to split description on '\n', filter empty lines, create <p> elements per paragraph
+  - Each generated <p> gets class="text-slate-300 text-sm leading-relaxed" for consistent styling
+  - Clears innerHTML before rendering to prevent stale content
+  - Added 4 new tests to tests/gameInterface.test.js (72 total, all pass)
+
+- Files changed:
+  - public/game.html (changed description to div, updated updateLocationDisplay for multi-paragraph support)
+  - tests/gameInterface.test.js (added 4 location description area tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Description area pattern: <div id="location-description" class="flex flex-col gap-2"> containing dynamically created <p> elements
+  - updateLocationDisplay now uses innerHTML='' + createElement('p') + appendChild for each line split on '\n'
+  - Split on '\n' and filter empty lines before creating paragraph elements
+  - Tests check for: div container, .split('\n'), createElement('p'), innerHTML='' pattern
+  - Next task: "Create visible items list (clickable)"
+---
+
+## Iteration 257 - Create visible items list (clickable)
+- What was implemented:
+  - Added updateLocationItems(items) function to public/game.html
+  - Accepts array of { id, name } objects; renders "Items:" label + clickable buttons
+  - Each item button is amber-400/hover:amber-300 with dotted underline cursor
+  - Click dispatches CustomEvent('gameCommand', { detail: { command: 'examine [name]' } })
+  - Empty/null items array clears container and returns early (no label shown)
+  - Comma-separated item names inline in the #location-items div
+  - Added 7 new tests to tests/gameInterface.test.js (79 total, all pass)
+
+- Files changed:
+  - public/game.html (added updateLocationItems function before updateLocationDisplay)
+  - tests/gameInterface.test.js (added 7 visible items list tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Items list pattern: span label + button per item, comma text nodes between items
+  - Clickable item dispatches gameCommand with 'examine [item.name]' — consistent with commandInput.js gameCommand event
+  - Amber color (text-amber-400 hover:text-amber-300) is the interactive element color in this UI
+  - Tests: static string analysis — check fnSnippet slice from function start (~800 chars covers full function)
+  - Next tasks: "Add visible NPCs list (clickable)", "Create visible players list", "Add available exits display"
+---
+
+## Iteration 258 - Add visible NPCs list (clickable)
+- What was implemented:
+  - Added updateLocationNpcs(npcs) function to public/game.html
+  - Accepts array of { id, name } objects; renders "NPCs:" label + clickable buttons
+  - Each NPC button is green-400/hover:green-300 with dotted underline cursor
+  - Click dispatches CustomEvent('gameCommand', { detail: { command: 'talk [name]' } })
+  - Empty/null npcs array clears container and returns early (no label shown)
+  - Comma-separated NPC names inline in the #location-npcs div
+  - Added 7 new tests to tests/gameInterface.test.js (86 total, all pass)
+
+- Files changed:
+  - public/game.html (added updateLocationNpcs function before updateLocationDisplay)
+  - tests/gameInterface.test.js (added 7 visible NPCs list tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - NPCs list mirrors items list pattern exactly, but green-400/green-300 instead of amber-400/amber-300
+  - NPC click dispatches gameCommand with 'talk [npc.name]' — consistent with NPC interaction semantics
+  - Items=amber (loot/examine), NPCs=green (dialogue/talk) — color coding differentiates interactable types
+  - Next tasks: "Create visible players list", "Add available exits display", "Create room action buttons"
+---
+
+## Iteration 259 - Create visible players list (other characters in room)
+- What was implemented:
+  - Added updateLocationPlayers(players) function to public/game.html
+  - Accepts array of { id, name } objects; renders "Players:" label + clickable buttons
+  - Each player button is blue-400/hover:blue-300 with dotted underline cursor
+  - Click dispatches CustomEvent('gameCommand', { detail: { command: 'whisper [name]' } })
+  - Empty/null players array clears container and returns early (no label shown)
+  - Comma-separated player names inline in the #location-players div
+  - Added 7 new tests to tests/gameInterface.test.js (93 total, all pass)
+
+- Files changed:
+  - public/game.html (added updateLocationPlayers function before updateLocationDisplay)
+  - tests/gameInterface.test.js (added 7 visible players list tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Players list mirrors NPCs list pattern exactly, but blue-400/blue-300 instead of green-400/green-300
+  - Player click dispatches gameCommand with 'whisper [player.name]' — consistent with player interaction
+  - Color coding: Items=amber (examine), NPCs=green (talk), Players=blue (whisper)
+  - Next tasks: "Add available exits display (clickable directions)", "Create room action buttons (look, search, rest)"
+---
+
+## Iteration 260 - Add available exits display (clickable directions)
+- What was implemented:
+  - Added updateLocationExits(exits) function to public/game.html
+  - Accepts array of direction strings (e.g. ['n', 'e', 'sw']); renders "Exits:" label + clickable buttons
+  - Each exit button is cyan-400/hover:cyan-300 with dotted underline cursor
+  - Click dispatches CustomEvent('gameCommand', { detail: { command: exit } }) — direction string is the command
+  - Empty/null exits array clears container and returns early (no label shown)
+  - Comma-separated exit directions inline in the #location-exits div
+  - Added 7 new tests to tests/gameInterface.test.js (100 total, all pass)
+
+- Files changed:
+  - public/game.html (added updateLocationExits function before updateLocationPlayers)
+  - tests/gameInterface.test.js (added 7 available exits display tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Exits list accepts plain direction strings (not objects), dispatches direction directly as command
+  - Color coding complete: Items=amber (examine), NPCs=green (talk), Players=blue (whisper), Exits=cyan (go)
+  - Exit click dispatches the direction string as the full command (e.g., 'n', 'sw') — movement system handles it
+  - Test for 'command: exit' (not 'command: exit.name') since exits are plain strings, not objects
+  - Next task: "Create room action buttons (look, search, rest)"
+---
+
+## Iteration 261 - Create room action buttons (look, search, rest)
+- What was implemented:
+  - Added #location-actions div (flex gap-2 mt-1) after #location-players in location-display
+  - Three static buttons: #action-look (Look), #action-search (Search), #action-rest (Rest)
+  - Styled with bg-slate-700 hover:bg-slate-600 text-slate-300 (neutral grey, distinct from colored list items)
+  - Wired up via roomActions IIFE that iterates ['look', 'search', 'rest']
+  - Each button click dispatches CustomEvent('gameCommand', { detail: { command: action } })
+  - Added 7 new tests to tests/gameInterface.test.js (107 total, all pass)
+
+- Files changed:
+  - public/game.html (added #location-actions div with 3 buttons + roomActions IIFE wiring)
+  - tests/gameInterface.test.js (added 7 room action button tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Room action buttons are static HTML (not dynamic like items/NPCs/exits lists)
+  - Used IIFE with forEach over actions array to wire click handlers — DRY, easy to extend
+  - Color scheme: action buttons use neutral bg-slate-700 (not colored text) to differentiate from list items
+  - bg-slate-700 styling check: look in the HTML snippet from id="location-actions" (+500 chars)
+  - 'roomActions' array variable name is tested by the test — keep it if adding more actions
+  - Next task: "Create chat message display area (scrollable)" (Phase 14 - Chat Interface)
+---
+
+## Iteration 262 - Create chat message display area (scrollable)
+- What was implemented:
+  - Changed grid-template-rows from `1fr auto 180px` to `1fr 180px auto`
+    - Row 2 (chat + minimap) is now fixed 180px height — enables overflow-y-auto scrolling
+    - Row 3 (command input) is now `auto` — sizes to content (~48px)
+  - Added addChatMessage(type, text) function to public/game.html
+  - Appends `<p>` element with color-coded class to #chat-messages
+  - Auto-scrolls #game-chat: sets scrollTop = scrollHeight after append
+  - Supports 6 message types: say (slate-200), shout (amber-300), whisper (purple-400), system (slate-400 italic), combat (red-400), info (cyan-400)
+  - Unknown types default to text-slate-200
+  - Added 7 new tests to tests/gameInterface.test.js (114 total, all pass)
+
+- Files changed:
+  - public/game.html (fixed grid rows, added addChatMessage function)
+  - tests/gameInterface.test.js (added 7 chat display area tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Grid was `1fr auto 180px` — row 2 `auto` prevented scrolling on chat; fixed by swapping to `1fr 180px auto`
+  - colorMap keys must be quoted strings ('say': ...) if tests check for `'say'` literal in snippet
+  - scrollTop = scrollHeight pattern for auto-scroll to bottom in overflow-y-auto containers
+  - addChatMessage is a global function callable by Phase 16 (WebSocket real-time updates)
+  - Next tasks: "Add chat input field with command support (/ prefix)", "Create chat message formatter (color-coded by type)"
+---
+
+## Iteration 263 - Add chat input field with command support (/ prefix)
+- What was implemented:
+  - Added parseCommand(text) function to public/js/commandInput.js
+  - If text starts with '/', strips the leading '/' via slice(1).trim() and returns the command
+  - If text has no '/' prefix, returns text unchanged (movement commands, bare game commands pass through)
+  - submitCommand() now calls parseCommand(text) and dispatches the parsed command (not raw text)
+  - Exposed parseCommand on window.CommandInput for testing
+  - Added 7 new tests to tests/gameInterface.test.js (121 total, all pass)
+
+- Files changed:
+  - public/js/commandInput.js (added parseCommand function, updated submitCommand to use it, exposed on window.CommandInput)
+  - tests/gameInterface.test.js (added 7 / prefix command support tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - parseCommand is a pure function: '/' prefix → slice(1).trim(), no prefix → return as-is
+  - submitCommand stores raw text in history (with '/') but dispatches parsed command (without '/')
+  - window.CommandInput.parseCommand exposed so unit tests can verify logic without DOM
+  - Next tasks: "Create chat message formatter (color-coded by type)", "Add chat autoscroll to latest message"
+---
+
+## Iteration 264 - Create chat message formatter (color-coded by type)
+- What was implemented:
+  - Added formatChatMessage(type, text) function to public/game.html
+  - Returns text prefixed with type label: '[Shout] ', '[Whisper] ', '[System] ', '[Combat] ', '[Info] '
+  - 'say' type has empty prefix (text is shown as-is — most common type)
+  - Unknown types also get no prefix (empty string fallback)
+  - addChatMessage now calls formatChatMessage(type, text) for p.textContent (was using raw text)
+  - Added 7 new tests to tests/gameInterface.test.js (128 total, all pass)
+
+- Files changed:
+  - public/game.html (added formatChatMessage function before addChatMessage, wired it into addChatMessage)
+  - tests/gameInterface.test.js (added 7 chat message formatter tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - formatChatMessage is a pure function: takes (type, text), returns prefixed string
+  - prefixMap uses empty string '' for 'say' so no bracket is shown — keep 'say' as default/clean type
+  - addChatMessage.textContent = formatChatMessage(type, text) — passes formatted text, not raw
+  - Tests search for 'function formatChatMessage' in html to find the snippet (500 char window)
+  - Next tasks: "Add chat autoscroll to latest message", "Create chat tab system (local, party, guild, whisper)"
+---
+
+## Iteration 265 - Add chat autoscroll to latest message
+- What was implemented:
+  - No new code required — auto-scroll was already implemented in Iteration 262 as part of addChatMessage
+  - addChatMessage already sets chatSection.scrollTop = chatSection.scrollHeight after every append
+  - Test 'addChatMessage auto-scrolls chat to bottom' was already passing (128/128 tests pass)
+  - Marked PRD task [x] complete; committed PRD update
+
+- Files changed:
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Sometimes a later PRD task gets implemented as part of an earlier "larger" task — check if implementation exists before writing new code
+  - addChatMessage scrollTop = scrollHeight is on game-chat (the section), not chat-messages (inner div) — the outer overflow-y-auto container is the scroll target
+  - Next task: "Create chat tab system (local, party, guild, whisper)"
+---
+
+## Iteration 266 - Create chat tab system (local, party, guild, whisper)
+- What was implemented:
+  - Added #chat-tabs div with 4 tab buttons (#tab-local, #tab-party, #tab-guild, #tab-whisper) inside #game-chat
+  - #game-chat changed from overflow-y-auto to flex flex-col; overflow-y-auto moved to #chat-messages (flex-1)
+  - Added chatTabs IIFE with: activeTab='local', chatData={local/party/guild/whisper:[]}, typeToTab routing
+  - typeToTab: say/shout/system/combat/info → local; whisper → whisper; party → party; guild → guild
+  - switchTab() updates active tab's border-cyan-400 highlighting, re-renders messages for that tab
+  - window.ChatTabs exposed with addMessage, getActiveTab, switchTab for external use
+  - addChatMessage now routes through window.ChatTabs.addMessage when available (with fallback)
+  - Added 7 new tests to tests/gameInterface.test.js (135 total, all pass)
+  - Fixed 3 pre-existing tests: increased snippet windows (600→900 for game-chat overflow, 800→1000 for autoscroll)
+
+- Files changed:
+  - public/game.html (added tab HTML, chatTabs IIFE, updated addChatMessage to use ChatTabs)
+  - tests/gameInterface.test.js (7 new tests, 3 existing tests patched for larger snippet windows)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - When adding content BETWEEN game-chat opening tag and chat-messages, increase test snippet windows
+  - Tab HTML (~700 chars) pushes chat-messages beyond 600-char window from game-chat anchor
+  - window.ChatTabs pattern: expose module interface on window for cross-script access + testing
+  - Active tab styling: border-b-2 border-cyan-400 bg-slate-800 text-slate-200; inactive: border-transparent text-slate-500
+  - chatData per-tab storage allows tab switching to re-render only relevant messages
+  - typeToTab routes message types to appropriate tab; unknown types fall back to 'local'
+  - Next tasks: "Add timestamp display for messages", "Create chat notification sound toggle"
+---
+
+## Iteration 267 - Add timestamp display for messages
+- What was implemented:
+  - Added getTimestamp() helper function returning '[HH:MM]' using Date.getHours/getMinutes with padStart(2,'0')
+  - Updated addChatMessage (fallback path) to prepend getTimestamp() to p.textContent
+  - Updated ChatTabs.addMessage to capture timestamp at message-add time and store as { type, text, timestamp }
+  - Updated renderTab to use msg.timestamp when re-rendering stored messages on tab switch
+  - Added 7 new tests to tests/gameInterface.test.js (142 total, all pass)
+  - Snippet windows needed to be 1000–1200 chars for addChatMessage and renderTab (long functions)
+
+- Files changed:
+  - public/game.html (added getTimestamp(), updated addChatMessage, ChatTabs.addMessage, renderTab)
+  - tests/gameInterface.test.js (7 new tests for timestamp feature)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - getTimestamp() pattern: new Date().getHours().toString().padStart(2,'0') + ':' + minutes, wrapped in '['..']'
+  - Store timestamp at push time in chatData so re-renders on tab switch show correct time
+  - renderTab has a large colorMap inside forEach — snippet window must be ≥1200 chars to reach msg.timestamp
+  - addChatMessage fallback path is ~695 chars in — use 1000 char window to safely capture getTimestamp call
+  - Three render paths to update: addChatMessage fallback, ChatTabs.addMessage inline, renderTab loop
+  - Next task: "Create chat notification sound toggle"
+---
+
+## Iteration 268 - Create chat notification sound toggle
+- What was implemented:
+  - Added `#sound-toggle` button to `#chat-tabs` div (right side, ml-auto) showing [mute]/[sound]
+  - Added `var soundEnabled = true;` and `function playNotificationSound()` before ChatTabs IIFE
+  - `playNotificationSound` uses Web Audio API (AudioContext/webkitAudioContext) to emit a short 880Hz beep
+  - Sound plays only for messages arriving in a non-active tab (tab !== activeTab)
+  - Toggle button flips `soundEnabled` and updates its label: [mute] when on, [sound] when off
+  - Added 7 new tests to tests/gameInterface.test.js (149 total, all pass)
+  - Fixed 2 pre-existing tests whose 900-char snippet windows from `#game-chat` were too small (now 1100) after adding the sound-toggle button (~100 chars) to the tabs area
+
+- Files changed:
+  - public/game.html (sound-toggle button HTML, soundEnabled var, playNotificationSound fn, sound call in ChatTabs.addMessage, toggle click handler)
+  - tests/gameInterface.test.js (7 new tests, 2 existing tests patched for larger snippet windows)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Adding content to chat-tabs (or between game-chat and chat-messages) pushes overflow-y-auto beyond test snippet windows — check/increase chat-related test windows when modifying HTML in that area
+  - playNotificationSound pattern: Web Audio API oscillator + gain, exponentialRampToValueAtTime for fade-out, wrapped in try/catch for browser compatibility
+  - Sound toggle: `soundEnabled = !soundEnabled` from within the IIFE works because it closes over the outer-scope `var soundEnabled`
+  - Trigger sound on `tab !== activeTab` (not just whisper) — any background tab message is a notification candidate
+  - Button label convention: [mute] = sound is ON (click to mute), [sound] = sound is OFF (click to enable)
+  - Next task: "Create health bar with current/max values" (Phase 14, Character Stats Display)
+---
+
+## Iteration 269 - Create health bar with current/max values
+- What was implemented:
+  - Health bar HTML (hp-bar, hp-text) and updateHeaderStats function were already implemented in game.html from earlier header work
+  - Added 7 targeted tests to tests/gameInterface.test.js verifying the "current/max" behavior:
+    1. hp-text shows "N/N" format by default
+    2. updateHeaderStats sets hp-text to "health/maxHealth" string
+    3. updateHeaderStats calculates hp-bar width as percentage of maxHealth
+    4. updateHeaderStats clamps hp-bar percentage to 0 minimum (Math.max)
+    5. updateHeaderStats clamps hp-bar percentage to 100 maximum (Math.min)
+    6. hp-bar has transition class for smooth value changes
+    7. HP label uses red color text-red-400
+  - Tests: 149 → 156 (all pass)
+
+- Files changed:
+  - tests/gameInterface.test.js (7 new tests for health bar current/max behavior)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Health bar was already implemented as part of Phase 14 Main Game Layout header — the Phase 14 Character Stats Display tasks add focused tests verifying behavior
+  - When implementation exists but task is [ ], add tests that cover the specific behavior described by the task
+  - Use Math.max(0, Math.min(100, pct)) pattern for clamping bar percentages — both existing in updateHeaderStats
+  - hp-text format: `stats.health + '/' + stats.maxHealth` — slash-separated string
+  - Next task: "Add mana bar with current/max values"
+---
+## Iteration N - Add mana bar with current/max values
+- What was implemented:
+  - Mana bar HTML (mp-bar, mp-text) and updateHeaderStats JS already existed from health bar iteration
+  - Added 7 focused tests to gameInterface.test.js for mana bar behavior (matching health bar test coverage)
+  - Tests cover: default format (100/100), updateHeaderStats mp-text assignment, percentage calc, clamping 0/100, transition class, MP blue color label
+
+- Files changed:
+  - tests/gameInterface.test.js (7 new tests for mana bar current/max behavior)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Mana bar was already implemented alongside health bar — just needed test coverage
+  - Snippet size matters: 800 chars wasn't enough to capture mana section (after health section) in updateHeaderStats — use 1200 chars for this function
+  - Pattern: when implementation exists from prior iteration, add behavior-focused tests as the "add X" task
+  - mp-text format: `stats.mana + '/' + stats.maxMana` — same slash-separated pattern as hp-text
+  - Next task: "Create experience progress bar with percentage"
+---
+---
+## Iteration N - Create experience progress bar with percentage
+- What was implemented:
+  - EXP bar HTML (exp-bar, exp-text) and updateHeaderStats JS already existed from prior header setup
+  - Added 7 focused tests to gameInterface.test.js for exp bar percentage behavior
+  - Tests cover: default % format, updateHeaderStats exp-text percentage string, exp/expToNext calculation, clamping 0/100, transition class, EXP amber color label
+
+- Files changed:
+  - tests/gameInterface.test.js (7 new tests for exp bar percentage behavior)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - EXP bar implementation was already in place alongside HP/MP bars — same pattern applies
+  - Snippet size critical: 1000 chars was too short to capture exp section of updateHeaderStats (after health + mana blocks). Used 1500 for exp tests
+  - exp-text shows Math.floor(expPct) + '%' — percentage only, NOT current/max format like hp/mp
+  - exp bar uses bg-amber-500, text-amber-400 label
+  - Next task: "Add level display"

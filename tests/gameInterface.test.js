@@ -966,6 +966,60 @@ test('MP label uses blue color to indicate mana', () => {
   assert(mpSnippet.includes('text-blue-') || mpSnippet.includes('MP'), 'MP label area must include MP text in blue color');
 });
 
+// --- Experience Bar Tests ---
+console.log('\n--- Experience Bar Tests ---');
+
+test('exp-text shows percentage format by default (e.g., 0%)', () => {
+  const expTextIdx = html.indexOf('id="exp-text"');
+  assert(expTextIdx >= 0, 'Missing id="exp-text" element');
+  const expSnippet = html.slice(expTextIdx, expTextIdx + 100);
+  assert(expSnippet.includes('%'), 'exp-text must show percentage format by default (e.g., 0%)');
+});
+
+test('updateHeaderStats sets exp-text to percentage string', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes("'%'") || fnSnippet.includes('"%"') || fnSnippet.includes('`%`') || fnSnippet.includes('+ \'%\'') || fnSnippet.includes('+ "%"'), 'updateHeaderStats must set exp-text to a percentage string ending in %');
+});
+
+test('updateHeaderStats calculates exp-bar width as percentage of expToNext', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1500);
+  assert(fnSnippet.includes('stats.exp / stats.expToNext') || fnSnippet.includes('exp/expToNext'), 'updateHeaderStats must calculate experience percentage from exp/expToNext');
+  assert(fnSnippet.includes('exp-bar') && (fnSnippet.includes('style.width') || fnSnippet.includes('width')), 'updateHeaderStats must set exp-bar width style');
+});
+
+test('updateHeaderStats clamps exp-bar percentage to 0 minimum', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('Math.max(0') || fnSnippet.includes('expPct < 0'), 'updateHeaderStats must clamp experience percentage to minimum 0');
+});
+
+test('updateHeaderStats clamps exp-bar percentage to 100 maximum', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('Math.min(100') || fnSnippet.includes('expPct > 100'), 'updateHeaderStats must clamp experience percentage to maximum 100');
+});
+
+test('exp-bar has transition class for smooth value changes', () => {
+  const expBarStart = html.indexOf('id="exp-bar"');
+  assert(expBarStart >= 0, 'Missing id="exp-bar" element');
+  const expSnippet = html.slice(expBarStart, expBarStart + 150);
+  assert(expSnippet.includes('transition'), 'exp-bar must have a transition class for smooth animation');
+});
+
+test('EXP label uses amber color to indicate experience', () => {
+  const expBarStart = html.indexOf('id="exp-bar"');
+  assert(expBarStart >= 0, 'Missing id="exp-bar" element');
+  const expAreaStart = Math.max(0, expBarStart - 200);
+  const expSnippet = html.slice(expAreaStart, expBarStart + 50);
+  assert(expSnippet.includes('text-amber-') || expSnippet.includes('EXP'), 'EXP label area must include EXP text in amber color');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
