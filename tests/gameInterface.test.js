@@ -127,6 +127,40 @@ test('game sidebar uses tailwind class bg-slate-850 instead of inline background
   assert(!html.includes('background-color: rgb(18 24 38)'), 'game-sidebar still uses inline background-color style instead of Tailwind class');
 });
 
+test('has character name element in header', () => {
+  assert(html.includes('id="char-name"'), 'Missing id="char-name" element in header');
+  assert(html.includes('Loading...'), 'Missing default "Loading..." text in char-name');
+});
+
+test('has health bar elements in header', () => {
+  assert(html.includes('id="hp-bar"'), 'Missing id="hp-bar" health bar fill element');
+  assert(html.includes('id="hp-text"'), 'Missing id="hp-text" health bar label element');
+  assert(html.includes('bg-red-500'), 'Missing bg-red-500 class on health bar fill');
+});
+
+test('has mana bar elements in header', () => {
+  assert(html.includes('id="mp-bar"'), 'Missing id="mp-bar" mana bar fill element');
+  assert(html.includes('id="mp-text"'), 'Missing id="mp-text" mana bar label element');
+  assert(html.includes('bg-blue-500'), 'Missing bg-blue-500 class on mana bar fill');
+});
+
+test('has exp bar elements in header', () => {
+  assert(html.includes('id="exp-bar"'), 'Missing id="exp-bar" exp bar fill element');
+  assert(html.includes('id="exp-text"'), 'Missing id="exp-text" exp bar label element');
+  assert(html.includes('bg-amber-500'), 'Missing bg-amber-500 class on exp bar fill');
+});
+
+test('has updateHeaderStats function', () => {
+  assert(html.includes('function updateHeaderStats'), 'Missing updateHeaderStats function in script');
+  assert(html.includes('hp-bar'), 'updateHeaderStats should reference hp-bar');
+  assert(html.includes('mp-bar'), 'updateHeaderStats should reference mp-bar');
+  assert(html.includes('exp-bar'), 'updateHeaderStats should reference exp-bar');
+});
+
+test('header bars have dark background container', () => {
+  assert(html.includes('bg-slate-700'), 'Missing bg-slate-700 on bar background containers');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
