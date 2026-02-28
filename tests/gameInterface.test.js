@@ -105,6 +105,28 @@ test('has command input placeholder text', () => {
   assert(html.includes('Type a command'), 'Missing command input placeholder text');
 });
 
+test('html element has dark class for Tailwind dark mode', () => {
+  assert(html.includes('class="dark"'), 'Missing class="dark" on <html> element for Tailwind dark mode');
+});
+
+test('has tailwind.config block with darkMode class strategy', () => {
+  assert(html.includes('tailwind.config'), 'Missing tailwind.config configuration block');
+  assert(html.includes("darkMode: 'class'"), "Missing darkMode: 'class' in tailwind.config");
+});
+
+test('tailwind config defines custom slate-850 color', () => {
+  assert(html.includes('slate-850'), 'Missing custom slate-850 color in tailwind.config');
+});
+
+test('has dark scrollbar CSS styles', () => {
+  assert(html.includes('::-webkit-scrollbar'), 'Missing ::-webkit-scrollbar dark theme CSS');
+});
+
+test('game sidebar uses tailwind class bg-slate-850 instead of inline background-color', () => {
+  assert(html.includes('bg-slate-850'), 'Missing bg-slate-850 Tailwind class on game-sidebar');
+  assert(!html.includes('background-color: rgb(18 24 38)'), 'game-sidebar still uses inline background-color style instead of Tailwind class');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
