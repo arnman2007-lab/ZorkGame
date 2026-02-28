@@ -1121,6 +1121,96 @@ test('updateQuickStats only updates stats that are defined (guard check)', () =>
   assert(fnSnippet.includes('!== undefined') || fnSnippet.includes('!= null') || fnSnippet.includes('in stats'), 'updateQuickStats must guard updates with a defined check');
 });
 
+// --- Status Effects Display Tests ---
+console.log('\n--- Status Effects Display Tests ---');
+
+test('status-effects-panel element exists in DOM', () => {
+  assert(html.includes('id="status-effects-panel"'), 'Missing id="status-effects-panel" element in sidebar');
+});
+
+test('status-effects-panel has a Status label heading', () => {
+  const panelIdx = html.indexOf('id="status-effects-panel"');
+  assert(panelIdx >= 0, 'Missing id="status-effects-panel" element');
+  const snippet = html.slice(panelIdx, panelIdx + 300);
+  assert(snippet.includes('Status'), 'status-effects-panel must have a "Status" label heading');
+});
+
+test('status-effects container element exists inside status-effects-panel', () => {
+  assert(html.includes('id="status-effects"'), 'Missing id="status-effects" container element');
+  const panelIdx = html.indexOf('id="status-effects-panel"');
+  const containerIdx = html.indexOf('id="status-effects"');
+  assert(panelIdx >= 0 && containerIdx > panelIdx, 'status-effects must appear after status-effects-panel in DOM');
+});
+
+test('status-effects shows "No active effects" placeholder by default', () => {
+  const containerIdx = html.indexOf('id="status-effects"');
+  assert(containerIdx >= 0, 'Missing id="status-effects" element');
+  const snippet = html.slice(containerIdx, containerIdx + 200);
+  assert(snippet.includes('No active effects'), 'status-effects must show "No active effects" text by default');
+});
+
+test('updateStatusEffects function exists', () => {
+  assert(html.includes('function updateStatusEffects'), 'Missing updateStatusEffects function in game script');
+  assert(html.includes('status-effects'), 'updateStatusEffects must reference status-effects element');
+});
+
+test('updateStatusEffects clears status-effects innerHTML before rendering', () => {
+  const fnStart = html.indexOf('function updateStatusEffects');
+  assert(fnStart >= 0, 'Missing updateStatusEffects function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes("innerHTML = ''") || fnSnippet.includes('innerHTML=""'), 'updateStatusEffects must clear status-effects innerHTML before rendering');
+});
+
+test('updateStatusEffects uses green color class for buff effects', () => {
+  const fnStart = html.indexOf('function updateStatusEffects');
+  assert(fnStart >= 0, 'Missing updateStatusEffects function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('green'), 'updateStatusEffects must use a green color class for buff type effects');
+});
+
+test('updateStatusEffects uses red color class for debuff effects', () => {
+  const fnStart = html.indexOf('function updateStatusEffects');
+  assert(fnStart >= 0, 'Missing updateStatusEffects function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('red'), 'updateStatusEffects must use a red color class for debuff type effects');
+});
+
+test('updateStatusEffects renders effect name in DOM element', () => {
+  const fnStart = html.indexOf('function updateStatusEffects');
+  assert(fnStart >= 0, 'Missing updateStatusEffects function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('effect.name'), 'updateStatusEffects must render effect.name as the display text');
+});
+
+test('updateStatusEffects renders duration when provided', () => {
+  const fnStart = html.indexOf('function updateStatusEffects');
+  assert(fnStart >= 0, 'Missing updateStatusEffects function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('effect.duration'), 'updateStatusEffects must render effect.duration when it is defined');
+});
+
+test('updateStatusEffects shows "No active effects" for empty array', () => {
+  const fnStart = html.indexOf('function updateStatusEffects');
+  assert(fnStart >= 0, 'Missing updateStatusEffects function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('No active effects'), 'updateStatusEffects must show "No active effects" when effects array is empty');
+});
+
+test('updateStatusEffects handles null/undefined input gracefully', () => {
+  const fnStart = html.indexOf('function updateStatusEffects');
+  assert(fnStart >= 0, 'Missing updateStatusEffects function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('!effects') || fnSnippet.includes('effects.length'), 'updateStatusEffects must guard against null/empty effects input');
+});
+
+test('status-effects-panel is positioned inside the sidebar (after quick-stats-panel)', () => {
+  const statsIdx = html.indexOf('id="quick-stats-panel"');
+  const statusIdx = html.indexOf('id="status-effects-panel"');
+  assert(statsIdx >= 0, 'Missing id="quick-stats-panel" element');
+  assert(statusIdx >= 0, 'Missing id="status-effects-panel" element');
+  assert(statusIdx > statsIdx, 'status-effects-panel must appear after quick-stats-panel in the sidebar');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 

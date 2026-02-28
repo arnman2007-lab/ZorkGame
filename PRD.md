@@ -410,7 +410,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create experience progress bar with percentage
 - [x] Add level display
 - [x] Create quick stats panel (strength, agility, etc.)
-- [ ] Add status effects display (buffs/debuffs)
+- [x] Add status effects display (buffs/debuffs)
 - [ ] Create currency display (copper/silver/gold)
 
 ---

@@ -125,6 +125,13 @@
           <div class="flex justify-between"><span class="text-slate-500 text-xs">LCK</span><span id="stat-lck" class="text-slate-300 text-xs font-medium">10</span></div>
         </div>
       </div>
+      <!-- Status Effects Panel -->
+      <div id="status-effects-panel" class="border-t border-slate-700 px-3 py-2 flex-shrink-0">
+        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Status</div>
+        <div id="status-effects" class="flex flex-col gap-0.5">
+          <span class="text-slate-600 text-xs italic">No active effects</span>
+        </div>
+      </div>
     </aside>
 
     <!-- Chat Messages -->
@@ -543,6 +550,37 @@
         switchTab: switchTab
       };
     })();
+
+    // Update status effects display from effects array
+    // effects: array of { name, type, duration } objects
+    // type: 'buff' or 'debuff'; duration: optional turns remaining (number)
+    function updateStatusEffects(effects) {
+      var container = document.getElementById('status-effects');
+      container.innerHTML = '';
+      if (!effects || effects.length === 0) {
+        var empty = document.createElement('span');
+        empty.className = 'text-slate-600 text-xs italic';
+        empty.textContent = 'No active effects';
+        container.appendChild(empty);
+        return;
+      }
+      effects.forEach(function(effect) {
+        var row = document.createElement('div');
+        row.className = 'flex justify-between items-center';
+        var nameSpan = document.createElement('span');
+        var colorClass = effect.type === 'debuff' ? 'text-red-400' : 'text-green-400';
+        nameSpan.className = colorClass + ' text-xs';
+        nameSpan.textContent = (effect.type === 'debuff' ? '-' : '+') + ' ' + effect.name;
+        row.appendChild(nameSpan);
+        if (effect.duration !== undefined) {
+          var durSpan = document.createElement('span');
+          durSpan.className = 'text-slate-500 text-xs';
+          durSpan.textContent = effect.duration + 't';
+          row.appendChild(durSpan);
+        }
+        container.appendChild(row);
+      });
+    }
 
     // Inventory sidebar collapse/expand toggle
     (function () {
