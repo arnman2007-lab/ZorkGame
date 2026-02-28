@@ -355,6 +355,14 @@
     // Chat message display area
     // type: 'say' | 'shout' | 'whisper' | 'system' | 'combat' | 'info' | default
 
+    // getTimestamp: returns current time as [HH:MM]
+    function getTimestamp() {
+      var now = new Date();
+      var h = now.getHours().toString().padStart(2, '0');
+      var m = now.getMinutes().toString().padStart(2, '0');
+      return '[' + h + ':' + m + ']';
+    }
+
     // formatChatMessage: returns text with a prefix label based on message type
     function formatChatMessage(type, text) {
       var prefixMap = {
@@ -387,7 +395,7 @@
       var colorClass = colorMap[type] || 'text-slate-200';
       var p = document.createElement('p');
       p.className = 'text-xs leading-tight ' + colorClass;
-      p.textContent = formatChatMessage(type, text);
+      p.textContent = getTimestamp() + ' ' + formatChatMessage(type, text);
       chatMessages.appendChild(p);
       chatSection.scrollTop = chatSection.scrollHeight;
     }
@@ -426,7 +434,7 @@
           };
           var p = document.createElement('p');
           p.className = 'text-xs leading-tight ' + (colorMap[msg.type] || 'text-slate-200');
-          p.textContent = formatChatMessage(msg.type, msg.text);
+          p.textContent = (msg.timestamp ? msg.timestamp + ' ' : '') + formatChatMessage(msg.type, msg.text);
           chatMessages.appendChild(p);
         });
         var chatSection = document.getElementById('chat-messages');
@@ -455,7 +463,8 @@
       window.ChatTabs = {
         addMessage: function (type, text) {
           var tab = typeToTab[type] || 'local';
-          chatData[tab].push({ type: type, text: text });
+          var timestamp = getTimestamp();
+          chatData[tab].push({ type: type, text: text, timestamp: timestamp });
           if (tab === activeTab) {
             var chatMessages = document.getElementById('chat-messages');
             var colorMap = {
@@ -470,7 +479,7 @@
             };
             var p = document.createElement('p');
             p.className = 'text-xs leading-tight ' + (colorMap[type] || 'text-slate-200');
-            p.textContent = formatChatMessage(type, text);
+            p.textContent = timestamp + ' ' + formatChatMessage(type, text);
             chatMessages.appendChild(p);
             chatMessages.scrollTop = chatMessages.scrollHeight;
           }

@@ -766,6 +766,55 @@ test('window.ChatTabs exposes addMessage and switchTab', () => {
   assert(html.includes('switchTab'), 'ChatTabs must expose switchTab function');
 });
 
+test('has getTimestamp function', () => {
+  assert(html.includes('function getTimestamp'), 'Missing getTimestamp function in game script');
+});
+
+test('getTimestamp uses getHours and getMinutes for time components', () => {
+  const fnStart = html.indexOf('function getTimestamp');
+  assert(fnStart >= 0, 'Missing getTimestamp function');
+  const fnSnippet = html.slice(fnStart, fnStart + 300);
+  assert(fnSnippet.includes('getHours'), 'getTimestamp must use getHours for hour component');
+  assert(fnSnippet.includes('getMinutes'), 'getTimestamp must use getMinutes for minute component');
+});
+
+test('getTimestamp pads hours and minutes with padStart', () => {
+  const fnStart = html.indexOf('function getTimestamp');
+  assert(fnStart >= 0, 'Missing getTimestamp function');
+  const fnSnippet = html.slice(fnStart, fnStart + 300);
+  assert(fnSnippet.includes('padStart'), 'getTimestamp must use padStart to zero-pad hours and minutes');
+});
+
+test('getTimestamp wraps time in square brackets', () => {
+  const fnStart = html.indexOf('function getTimestamp');
+  assert(fnStart >= 0, 'Missing getTimestamp function');
+  const fnSnippet = html.slice(fnStart, fnStart + 300);
+  assert(fnSnippet.includes("'['") || fnSnippet.includes('"["'), 'getTimestamp must wrap time in brackets like [HH:MM]');
+});
+
+test('addChatMessage fallback prepends timestamp to message text', () => {
+  const fnStart = html.indexOf('function addChatMessage');
+  assert(fnStart >= 0, 'Missing addChatMessage function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('getTimestamp'), 'addChatMessage must call getTimestamp to prepend time to messages');
+});
+
+test('ChatTabs stores timestamp with each message', () => {
+  const tabsStart = html.indexOf('window.ChatTabs');
+  assert(tabsStart >= 0, 'Missing window.ChatTabs');
+  const addMsgStart = html.indexOf('addMessage: function', tabsStart);
+  assert(addMsgStart >= 0, 'Missing addMessage function in ChatTabs');
+  const addMsgSnippet = html.slice(addMsgStart, addMsgStart + 500);
+  assert(addMsgSnippet.includes('timestamp'), 'ChatTabs.addMessage must store timestamp with each message');
+});
+
+test('renderTab includes timestamp when re-rendering messages', () => {
+  const fnStart = html.indexOf('function renderTab');
+  assert(fnStart >= 0, 'Missing renderTab function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1200);
+  assert(fnSnippet.includes('timestamp'), 'renderTab must use msg.timestamp when rendering stored messages');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
