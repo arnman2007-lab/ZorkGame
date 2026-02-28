@@ -70,7 +70,7 @@
 
   <!-- Main Game Grid -->
   <div id="game-layout" class="flex-1 grid overflow-hidden"
-       style="grid-template-columns: 1fr 240px; grid-template-rows: 1fr auto 180px;">
+       style="grid-template-columns: 1fr 240px; grid-template-rows: 1fr 180px auto;">
 
     <!-- Location Display (main content) -->
     <main id="game-main" class="bg-slate-900 overflow-y-auto p-4 border-r border-slate-700">
@@ -345,6 +345,27 @@
         });
       });
     })();
+
+    // Chat message display area
+    // type: 'say' | 'shout' | 'whisper' | 'system' | 'combat' | 'info' | default
+    function addChatMessage(type, text) {
+      var chatMessages = document.getElementById('chat-messages');
+      var chatSection = document.getElementById('game-chat');
+      var colorMap = {
+        'say': 'text-slate-200',
+        'shout': 'text-amber-300',
+        'whisper': 'text-purple-400',
+        'system': 'text-slate-400 italic',
+        'combat': 'text-red-400',
+        'info': 'text-cyan-400'
+      };
+      var colorClass = colorMap[type] || 'text-slate-200';
+      var p = document.createElement('p');
+      p.className = 'text-xs leading-tight ' + colorClass;
+      p.textContent = text;
+      chatMessages.appendChild(p);
+      chatSection.scrollTop = chatSection.scrollHeight;
+    }
 
     // Inventory sidebar collapse/expand toggle
     (function () {

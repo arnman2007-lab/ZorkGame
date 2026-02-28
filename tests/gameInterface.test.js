@@ -575,6 +575,56 @@ test('room action handler iterates over all three actions', () => {
   assert(html.includes("'look', 'search', 'rest'") || html.includes('"look", "search", "rest"') || html.includes("'look','search','rest'"), 'roomActions must include look, search, rest');
 });
 
+// --- Chat Message Display Area Tests ---
+test('has addChatMessage function', () => {
+  assert(html.includes('function addChatMessage'), 'Missing addChatMessage function in game script');
+  assert(html.includes('chat-messages'), 'addChatMessage must reference chat-messages element');
+});
+
+test('addChatMessage appends a paragraph element to chat-messages', () => {
+  const fnStart = html.indexOf('function addChatMessage');
+  assert(fnStart >= 0, 'Missing addChatMessage function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes("createElement('p')") || fnSnippet.includes('createElement("p")'), 'addChatMessage must create a p element for the message');
+  assert(fnSnippet.includes('appendChild'), 'addChatMessage must append the message element to chat-messages');
+});
+
+test('addChatMessage auto-scrolls chat to bottom', () => {
+  const fnStart = html.indexOf('function addChatMessage');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('scrollTop'), 'addChatMessage must set scrollTop for auto-scroll');
+  assert(fnSnippet.includes('scrollHeight'), 'addChatMessage must use scrollHeight to scroll to bottom');
+});
+
+test('addChatMessage supports say type with slate-200 color', () => {
+  const fnStart = html.indexOf('function addChatMessage');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('text-slate-200'), 'addChatMessage must use text-slate-200 for say type messages');
+  assert(fnSnippet.includes("'say'") || fnSnippet.includes('"say"'), 'addChatMessage must handle say type');
+});
+
+test('addChatMessage supports whisper type with purple color', () => {
+  const fnStart = html.indexOf('function addChatMessage');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('text-purple'), 'addChatMessage must use text-purple color for whisper type');
+  assert(fnSnippet.includes("'whisper'") || fnSnippet.includes('"whisper"'), 'addChatMessage must handle whisper type');
+});
+
+test('addChatMessage supports combat type with red color', () => {
+  const fnStart = html.indexOf('function addChatMessage');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('text-red'), 'addChatMessage must use text-red color for combat type');
+  assert(fnSnippet.includes("'combat'") || fnSnippet.includes('"combat"'), 'addChatMessage must handle combat type');
+});
+
+test('game-chat section has overflow-y-auto and chat-messages container', () => {
+  const chatStart = html.indexOf('id="game-chat"');
+  assert(chatStart >= 0, 'Missing game-chat section');
+  const chatSnippet = html.slice(chatStart, chatStart + 300);
+  assert(chatSnippet.includes('overflow-y-auto'), 'game-chat must have overflow-y-auto for scrollability');
+  assert(html.includes('id="chat-messages"'), 'Missing chat-messages container div inside game-chat');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 

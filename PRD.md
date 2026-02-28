@@ -396,7 +396,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create room action buttons (look, search, rest)
 
 ### Chat Interface
-- [ ] Create chat message display area (scrollable)
+- [x] Create chat message display area (scrollable)
 - [ ] Add chat input field with command support (/ prefix)
 - [ ] Create chat message formatter (color-coded by type)
 - [ ] Add chat autoscroll to latest message
