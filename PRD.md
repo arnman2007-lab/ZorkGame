@@ -399,7 +399,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create chat message display area (scrollable)
 - [x] Add chat input field with command support (/ prefix)
 - [x] Create chat message formatter (color-coded by type)
-- [ ] Add chat autoscroll to latest message
+- [x] Add chat autoscroll to latest message
 - [ ] Create chat tab system (local, party, guild, whisper)
 - [ ] Add timestamp display for messages
 - [ ] Create chat notification sound toggle
