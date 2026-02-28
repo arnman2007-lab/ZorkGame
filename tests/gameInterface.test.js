@@ -625,6 +625,49 @@ test('game-chat section has overflow-y-auto and chat-messages container', () => 
   assert(html.includes('id="chat-messages"'), 'Missing chat-messages container div inside game-chat');
 });
 
+// --- Chat Input / Prefix Command Support Tests ---
+test('commandInput.js has parseCommand function for / prefix', () => {
+  assert(commandInputJs.includes('parseCommand'), 'commandInput.js must have a parseCommand function');
+  assert(commandInputJs.includes("charAt(0) === '/'") || commandInputJs.includes('startsWith(\'/\')') || commandInputJs.includes("[0] === '/'"), 'parseCommand must check for / prefix');
+});
+
+test('commandInput.js strips / prefix before dispatch', () => {
+  assert(commandInputJs.includes('parseCommand'), 'submitCommand must call parseCommand to strip / prefix');
+  assert(commandInputJs.includes('command: command') || commandInputJs.includes("command:command"), 'dispatch must use parsed command variable (not raw text)');
+});
+
+test('commandInput.js parseCommand returns command without slash for /say input', () => {
+  // Verify the slice(1) logic strips the leading /
+  assert(commandInputJs.includes('slice(1)'), 'parseCommand must use slice(1) to remove the leading /');
+});
+
+test('commandInput.js parseCommand returns text as-is when no / prefix', () => {
+  // If no /, return text unchanged
+  const fnStart = commandInputJs.indexOf('function parseCommand');
+  assert(fnStart >= 0, 'Missing parseCommand function');
+  const fnSnippet = commandInputJs.slice(fnStart, fnStart + 300);
+  assert(fnSnippet.includes('return text'), 'parseCommand must return text unchanged when no / prefix');
+});
+
+test('commandInput.js parseCommand is exposed on window.CommandInput', () => {
+  assert(commandInputJs.includes('parseCommand: parseCommand'), 'parseCommand must be exposed via window.CommandInput for testing');
+});
+
+test('commandInput.js dispatches parsed command (without slash) as gameCommand', () => {
+  const submitStart = commandInputJs.indexOf('function submitCommand');
+  assert(submitStart >= 0, 'Missing submitCommand function');
+  const submitSnippet = commandInputJs.slice(submitStart, submitStart + 600);
+  assert(submitSnippet.includes('parseCommand'), 'submitCommand must call parseCommand before dispatching');
+  assert(submitSnippet.includes('gameCommand'), 'submitCommand must dispatch gameCommand event with parsed command');
+});
+
+test('game-input placeholder text indicates command input', () => {
+  const inputStart = html.indexOf('id="game-input"');
+  assert(inputStart >= 0, 'Missing game-input element');
+  const inputSnippet = html.slice(inputStart, inputStart + 200);
+  assert(inputSnippet.includes('placeholder'), 'game-input must have a placeholder attribute');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 

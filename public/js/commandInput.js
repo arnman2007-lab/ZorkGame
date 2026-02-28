@@ -18,6 +18,14 @@
     chatMessages.scrollTop = chatMessages.scrollHeight;
   }
 
+  // Parse / prefix: '/say hello' → command 'say hello'; no prefix → dispatch as-is
+  function parseCommand(text) {
+    if (text.charAt(0) === '/') {
+      return text.slice(1).trim();
+    }
+    return text;
+  }
+
   function submitCommand() {
     var input = document.getElementById('game-input');
     if (!input) return;
@@ -34,8 +42,9 @@
 
     input.value = '';
 
-    // Dispatch event so other modules (e.g. game engine) can handle the command
-    var event = new CustomEvent('gameCommand', { detail: { command: text } });
+    // Parse / prefix then dispatch
+    var command = parseCommand(text);
+    var event = new CustomEvent('gameCommand', { detail: { command: command } });
     document.dispatchEvent(event);
   }
 
@@ -101,6 +110,7 @@
   // Expose for testing
   window.CommandInput = {
     submitCommand: submitCommand,
+    parseCommand: parseCommand,
     getHistory: function () { return commandHistory.slice(); },
     clearHistory: function () { commandHistory = []; historyIndex = -1; }
   };
