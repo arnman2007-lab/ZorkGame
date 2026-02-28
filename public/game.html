@@ -120,6 +120,7 @@
         <button id="tab-party" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-300 border-b-2 border-transparent">Party</button>
         <button id="tab-guild" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-300 border-b-2 border-transparent">Guild</button>
         <button id="tab-whisper" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-300 border-b-2 border-transparent">Whisper</button>
+        <button id="sound-toggle" class="ml-auto px-3 py-1 text-xs text-slate-500 hover:text-slate-300" title="Toggle notification sounds">[mute]</button>
       </div>
       <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-0.5">
         <!-- Chat messages inserted by real-time features -->
@@ -400,6 +401,24 @@
       chatSection.scrollTop = chatSection.scrollHeight;
     }
 
+    // Chat notification sound
+    var soundEnabled = true;
+    function playNotificationSound() {
+      if (!soundEnabled) return;
+      try {
+        var ctx = new (window.AudioContext || window.webkitAudioContext)();
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.15);
+      } catch (e) {}
+    }
+
     // Chat tab system
     (function () {
       var chatTabs = ['local', 'party', 'guild', 'whisper'];
@@ -460,11 +479,19 @@
         });
       });
 
+      document.getElementById('sound-toggle').addEventListener('click', function () {
+        soundEnabled = !soundEnabled;
+        this.textContent = soundEnabled ? '[mute]' : '[sound]';
+      });
+
       window.ChatTabs = {
         addMessage: function (type, text) {
           var tab = typeToTab[type] || 'local';
           var timestamp = getTimestamp();
           chatData[tab].push({ type: type, text: text, timestamp: timestamp });
+          if (tab !== activeTab) {
+            playNotificationSound();
+          }
           if (tab === activeTab) {
             var chatMessages = document.getElementById('chat-messages');
             var colorMap = {

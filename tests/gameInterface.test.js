@@ -620,7 +620,7 @@ test('addChatMessage supports combat type with red color', () => {
 test('game-chat section has overflow-y-auto and chat-messages container', () => {
   const chatStart = html.indexOf('id="game-chat"');
   assert(chatStart >= 0, 'Missing game-chat section');
-  const chatSnippet = html.slice(chatStart, chatStart + 900);
+  const chatSnippet = html.slice(chatStart, chatStart + 1100);
   assert(chatSnippet.includes('overflow-y-auto'), 'game-chat area must have overflow-y-auto for scrollability');
   assert(html.includes('id="chat-messages"'), 'Missing chat-messages container div inside game-chat');
 });
@@ -731,7 +731,7 @@ test('chat tab buttons have correct labels', () => {
 test('chat-messages div is inside game-chat with overflow-y-auto', () => {
   const chatStart = html.indexOf('id="game-chat"');
   assert(chatStart >= 0, 'Missing #game-chat element');
-  const chatSnippet = html.slice(chatStart, chatStart + 900);
+  const chatSnippet = html.slice(chatStart, chatStart + 1100);
   assert(chatSnippet.includes('overflow-y-auto'), '#chat-messages must have overflow-y-auto for scrolling');
   assert(chatSnippet.includes('id="chat-messages"'), '#chat-messages must be inside #game-chat');
 });
@@ -813,6 +813,53 @@ test('renderTab includes timestamp when re-rendering messages', () => {
   assert(fnStart >= 0, 'Missing renderTab function');
   const fnSnippet = html.slice(fnStart, fnStart + 1200);
   assert(fnSnippet.includes('timestamp'), 'renderTab must use msg.timestamp when rendering stored messages');
+});
+
+test('has sound-toggle button in chat tabs area', () => {
+  assert(html.includes('id="sound-toggle"'), 'Missing sound-toggle button element');
+  const tabsStart = html.indexOf('id="chat-tabs"');
+  assert(tabsStart >= 0, 'Missing chat-tabs div');
+  const tabsSnippet = html.slice(tabsStart, tabsStart + 800);
+  assert(tabsSnippet.includes('sound-toggle'), 'sound-toggle button must be inside chat-tabs area');
+});
+
+test('has soundEnabled variable', () => {
+  assert(html.includes('var soundEnabled'), 'Missing soundEnabled variable');
+});
+
+test('has playNotificationSound function', () => {
+  assert(html.includes('function playNotificationSound'), 'Missing playNotificationSound function');
+});
+
+test('playNotificationSound uses Web Audio API (AudioContext)', () => {
+  const fnStart = html.indexOf('function playNotificationSound');
+  assert(fnStart >= 0, 'Missing playNotificationSound function');
+  const fnSnippet = html.slice(fnStart, fnStart + 500);
+  assert(fnSnippet.includes('AudioContext') || fnSnippet.includes('webkitAudioContext'), 'playNotificationSound must use AudioContext/webkitAudioContext');
+});
+
+test('sound toggle button updates soundEnabled on click', () => {
+  const toggleStart = html.indexOf("'sound-toggle'");
+  assert(toggleStart >= 0, 'Missing sound-toggle click handler');
+  const toggleSnippet = html.slice(toggleStart, toggleStart + 200);
+  assert(toggleSnippet.includes('soundEnabled'), 'Sound toggle handler must update soundEnabled variable');
+});
+
+test('ChatTabs.addMessage calls playNotificationSound for non-active tab messages', () => {
+  const tabsStart = html.indexOf('window.ChatTabs');
+  assert(tabsStart >= 0, 'Missing window.ChatTabs');
+  const addMsgStart = html.indexOf('addMessage: function', tabsStart);
+  assert(addMsgStart >= 0, 'Missing addMessage function in ChatTabs');
+  const addMsgSnippet = html.slice(addMsgStart, addMsgStart + 800);
+  assert(addMsgSnippet.includes('playNotificationSound'), 'ChatTabs.addMessage must call playNotificationSound for non-active tab messages');
+});
+
+test('sound toggle button shows [mute] when sound on and [sound] when sound off', () => {
+  const toggleStart = html.indexOf("'sound-toggle'");
+  assert(toggleStart >= 0, 'Missing sound-toggle click handler');
+  const toggleSnippet = html.slice(toggleStart, toggleStart + 200);
+  assert(toggleSnippet.includes('[mute]') || toggleSnippet.includes("'[mute]'"), 'Sound toggle must show [mute] text when sound is enabled');
+  assert(toggleSnippet.includes('[sound]') || toggleSnippet.includes("'[sound]'"), 'Sound toggle must show [sound] text when sound is disabled');
 });
 
 console.log('');

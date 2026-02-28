@@ -402,7 +402,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add chat autoscroll to latest message
 - [x] Create chat tab system (local, party, guild, whisper)
 - [x] Add timestamp display for messages
-- [ ] Create chat notification sound toggle
+- [x] Create chat notification sound toggle
 
 ### Character Stats Display
 - [ ] Create health bar with current/max values
