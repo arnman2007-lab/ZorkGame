@@ -9233,3 +9233,91 @@ Total tests: 3299 passing
   - Pre-existing failures: 2 updateHeaderStats tests fail due to 600-char snippet limit boundary
   - Next tasks: Phase 15 item tooltips on hover
 ---
+
+## Iteration N - Add item tooltips on hover (stats, description)
+- What was implemented:
+  - Created public/js/inventoryTooltip.js - isomorphic InventoryTooltip module
+  - init(options): creates #inv-tooltip fixed div and appends to body (idempotent - returns existing if present)
+  - buildTooltipHtml(item): builds HTML string with name (amber), description (muted), stats (green with +/- prefix), qty
+  - escapeHtml(str): XSS prevention for all user-facing item data
+  - attachTooltip(slotEl, item, options): attaches mouseenter/mousemove/mouseleave events to a slot
+  - Tooltip positions itself near cursor, flips when near viewport edge
+  - Updated public/game.html:
+    - Added <script src="/js/inventoryTooltip.js"> to <head>
+    - Slot init IIFE now calls InventoryTooltip.init() after creating slots
+    - updateInventoryGrid() now calls InventoryTooltip.attachTooltip(slotEl, item) for each item
+    - Updated comment: items can now include description and stats fields
+  - Created tests/inventoryTooltip.test.js with 42 tests (all passing)
+  - Added test:inventoryTooltip script and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/inventoryTooltip.js (new)
+  - tests/inventoryTooltip.test.js (new)
+  - public/game.html (added script tag, init call, attachTooltip call)
+  - package.json (added test:inventoryTooltip, appended to main test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - InventoryTooltip.buildTooltipHtml(item): item shape { name, description, stats:{key:val}, quantity }
+  - Positive numeric stats get '+' prefix; negative values show as-is (e.g. -1)
+  - init() is idempotent - safe to call multiple times; checks getElementById first
+  - attachTooltip skips silently for items with no name or null item
+  - getTooltipEl(options) accepts options.tooltipEl for DI in tests
+  - positionTooltip: offset +14px from cursor, flips left/up near viewport edges
+  - Isomorphic pattern: IIFE + module.exports at bottom
+  - Item data extended: updateInventoryGrid now supports { slot, name, quantity, description, stats }
+  - Next task: "Create drag-and-drop item movement" (Phase 15 Inventory UI)
+---
+
+## Iteration N - Create drag-and-drop item movement
+- What was implemented:
+  - Created public/js/inventoryDragDrop.js as IIFE module (same pattern as inventoryTooltip.js)
+  - Module API: init(options), enableDrag(slotEl, idx), disableDrag(slotEl), getDragSourceSlot(), resetDragState()
+  - init() attaches dragover/dragleave/drop listeners to all slot elements (drop zones)
+  - enableDrag() sets draggable=true + dragstart/dragend on filled slots; dimming opacity on drag
+  - disableDrag() removes draggable and cleans up listeners on empty slots
+  - onMove callback dispatches 'move_item <fromSlot> <toSlot>' gameCommand event
+  - Dropping on same slot or without a prior dragstart is a no-op
+  - Added <script src="/js/inventoryDragDrop.js"> to game.html
+  - Wired InventoryDragDrop.init() in inventory init IIFE, collecting slot elements into allSlots array
+  - updateInventoryGrid calls disableDrag on all slots (clear pass) then enableDrag on each item slot
+  - Created tests/inventoryDragDrop.test.js with 39 tests (all passing)
+
+- Files changed:
+  - public/js/inventoryDragDrop.js (new)
+  - tests/inventoryDragDrop.test.js (new)
+  - public/game.html (added script tag, wired init and enableDrag/disableDrag)
+  - package.json (added test:inventoryDragDrop, appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Frontend JS modules use IIFE pattern with module.exports for Node.js compatibility (tests run in Node)
+  - Track per-slot listener references with slotEl._ddDragStartFn / _ddDragEndFn to allow clean removal
+  - dragend resets _dragSourceSlot; also reset in disableDrag scenario via dragend on the dragged slot
+  - HTML5 drag-and-drop: dragover must call e.preventDefault() to allow drop
+  - Use custom property names (_ddDragStartFn) to avoid collisions with browser properties
+  - Drop zone setup (init) is separate from making slots draggable (enableDrag) for clean separation
+---
+
+## Iteration 280 - Add equipment slots display (weapon, armor, accessories)
+- What was implemented:
+  - Created public/js/equipmentSlots.js module with SLOTS array (weapon, off_hand, head, chest, hands, legs, feet, neck, ring)
+  - Module exposes: getSlots(), buildSlotHtml(slotDef, item), buildEquippedMap(items), escapeHtml(str), render(container, equippedItems), update(equippedItems, options)
+  - Added <script src="/js/equipmentSlots.js"> to game.html head
+  - Added Equipment panel to sidebar (above Quick Stats), initialized with EquipmentSlots.render()
+  - Added global updateEquipmentSlots(equippedItems) function in game.html
+  - Created tests/equipmentSlots.test.js: 83 tests, all passing
+
+- Files changed:
+  - public/js/equipmentSlots.js (new)
+  - tests/equipmentSlots.test.js (new)
+  - public/game.html (added script tag, equipment panel, init code, updateEquipmentSlots function)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Equipment slots use data-slot attributes for DOM targeting (compatible with update() function)
+  - render() uses innerHTML for initial render; update() does targeted querySelector updates for efficiency
+  - buildSlotHtml() is a pure function returning HTML string — easy to test without DOM
+  - Slot item names shown in amber-300 when equipped, slate-600 italic when empty
+  - The 2 pre-existing failing tests (updateHeaderStats hp-text, mp-bar width) are unrelated to this feature
+---

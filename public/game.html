@@ -28,6 +28,7 @@
   <script src="/js/commandInput.js"></script>
   <script src="/js/inventoryTooltip.js"></script>
   <script src="/js/inventoryDragDrop.js"></script>
+  <script src="/js/equipmentSlots.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
 
@@ -114,6 +115,13 @@
       </div>
       <div id="inventory-content" class="flex-1 p-2">
         <!-- Inventory slots inserted by Phase 15 tasks -->
+      </div>
+      <!-- Equipment Slots Panel -->
+      <div id="equipment-slots-panel" class="border-t border-slate-700 px-3 py-2 flex-shrink-0">
+        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Equipment</div>
+        <div id="equipment-slots" class="flex flex-col gap-0.5">
+          <!-- Slots rendered by equipmentSlots.js -->
+        </div>
       </div>
       <!-- Quick Stats Panel -->
       <div id="quick-stats-panel" class="border-t border-slate-700 px-3 py-2 flex-shrink-0">
@@ -680,6 +688,19 @@
         InventoryTooltip.attachTooltip(slotEl, item);
         InventoryDragDrop.enableDrag(slotEl, idx);
       });
+    }
+
+    // Equipment slots display
+    (function () {
+      var container = document.getElementById('equipment-slots');
+      EquipmentSlots.render(container, []);
+    })();
+
+    // updateEquipmentSlots(equippedItems)
+    // equippedItems: array of { slot, name } objects
+    // slot values: 'weapon', 'off_hand', 'head', 'chest', 'hands', 'legs', 'feet', 'neck', 'ring'
+    function updateEquipmentSlots(equippedItems) {
+      EquipmentSlots.update(equippedItems);
     }
 
     // Inventory sidebar collapse/expand toggle
