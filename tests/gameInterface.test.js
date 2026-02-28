@@ -252,6 +252,32 @@ test('game.html loads commandInput.js', () => {
   assert(html.includes('commandInput.js'), 'game.html must load commandInput.js script');
 });
 
+// --- Inventory sidebar collapsible tests ---
+test('has inventory-content div inside sidebar', () => {
+  assert(html.includes('id="inventory-content"'), 'Missing id="inventory-content" div in inventory sidebar');
+});
+
+test('inventory toggle button has default [hide] text', () => {
+  assert(html.includes('[hide]'), 'inventory-toggle button must default to [hide] text');
+});
+
+test('inventory toggle logic changes button text to [show]', () => {
+  assert(html.includes('[show]'), 'inventory toggle must set button text to [show] when collapsed');
+});
+
+test('inventory toggle handler uses inventoryVisible flag', () => {
+  assert(html.includes('inventoryVisible'), 'inventory toggle must track visibility state with inventoryVisible flag');
+});
+
+test('inventory toggle hides inventory-content via display none', () => {
+  assert(html.includes("display = 'none'") || html.includes("display='none'") || html.includes('display = ""') || html.includes("style.display = 'none'") || html.includes('style.display = ""') || html.includes("style.display='none'"), 'inventory toggle must set inventory-content display to none when hiding');
+});
+
+test('inventory toggle updates grid column width when collapsing', () => {
+  assert(html.includes('gridTemplateColumns'), 'inventory toggle must update gridTemplateColumns on the game-layout');
+  assert(html.includes('32px'), 'inventory toggle must set collapsed sidebar width to 32px');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 

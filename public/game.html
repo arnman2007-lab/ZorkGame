@@ -178,6 +178,27 @@
         document.getElementById('location-description').textContent = data.description;
       }
     }
+
+    // Inventory sidebar collapse/expand toggle
+    (function () {
+      var toggleBtn = document.getElementById('inventory-toggle');
+      var inventoryContent = document.getElementById('inventory-content');
+      var gameLayout = document.getElementById('game-layout');
+      var inventoryVisible = true;
+
+      toggleBtn.addEventListener('click', function () {
+        inventoryVisible = !inventoryVisible;
+        if (inventoryVisible) {
+          inventoryContent.style.display = '';
+          gameLayout.style.gridTemplateColumns = '1fr 240px';
+          toggleBtn.textContent = '[hide]';
+        } else {
+          inventoryContent.style.display = 'none';
+          gameLayout.style.gridTemplateColumns = '1fr 32px';
+          toggleBtn.textContent = '[show]';
+        }
+      });
+    })();
   </script>
 
 </body>

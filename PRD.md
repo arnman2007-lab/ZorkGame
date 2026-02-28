@@ -383,7 +383,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create header section (character name, health bar, mana bar, exp bar)
 - [x] Add main content area (location display)
 - [x] Create chat/command input box
-- [ ] Add inventory sidebar (collapsible)
+- [x] Add inventory sidebar (collapsible)
 - [ ] Create minimap placeholder area
 
 ### Location Display
