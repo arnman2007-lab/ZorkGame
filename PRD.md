@@ -419,7 +419,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Inventory UI
 - [x] Create inventory grid display (slot-based)
-- [ ] Add item tooltips on hover (stats, description)
+- [x] Add item tooltips on hover (stats, description)
 - [ ] Create drag-and-drop item movement
 - [ ] Add equipment slots display (weapon, armor, accessories)
 - [ ] Create item context menu (use, drop, examine, trade)
