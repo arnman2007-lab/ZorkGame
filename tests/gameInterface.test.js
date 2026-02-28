@@ -449,6 +449,49 @@ test('updateLocationNpcs handles empty npcs array gracefully', () => {
   assert(fnSnippet.includes('length === 0') || fnSnippet.includes('!npcs') || fnSnippet.includes('npcs.length'), 'updateLocationNpcs must handle empty or null npcs array without errors');
 });
 
+test('has updateLocationPlayers function', () => {
+  assert(html.includes('function updateLocationPlayers'), 'Missing updateLocationPlayers function in game script');
+  assert(html.includes('location-players'), 'updateLocationPlayers must reference location-players element');
+});
+
+test('updateLocationPlayers clears location-players innerHTML before rendering', () => {
+  const fnStart = html.indexOf('function updateLocationPlayers');
+  assert(fnStart >= 0, 'Missing updateLocationPlayers function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes("innerHTML = ''") || fnSnippet.includes('innerHTML=""'), 'updateLocationPlayers must clear location-players innerHTML before rendering');
+});
+
+test('updateLocationPlayers creates button elements for clickable players', () => {
+  const fnStart = html.indexOf('function updateLocationPlayers');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes("createElement('button')") || fnSnippet.includes('createElement("button")'), 'updateLocationPlayers must create button elements for each player');
+});
+
+test('updateLocationPlayers dispatches gameCommand event on player click', () => {
+  const fnStart = html.indexOf('function updateLocationPlayers');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('gameCommand'), 'updateLocationPlayers player click must dispatch a gameCommand event');
+  assert(fnSnippet.includes('CustomEvent'), 'updateLocationPlayers must use CustomEvent for gameCommand dispatch');
+});
+
+test('updateLocationPlayers uses whisper command for player click', () => {
+  const fnStart = html.indexOf('function updateLocationPlayers');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('whisper'), 'updateLocationPlayers must dispatch whisper command when player is clicked');
+});
+
+test('updateLocationPlayers uses blue color for clickable player names', () => {
+  const fnStart = html.indexOf('function updateLocationPlayers');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('blue'), 'updateLocationPlayers must use blue color class on clickable player buttons');
+});
+
+test('updateLocationPlayers handles empty players array gracefully', () => {
+  const fnStart = html.indexOf('function updateLocationPlayers');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('length === 0') || fnSnippet.includes('!players') || fnSnippet.includes('players.length'), 'updateLocationPlayers must handle empty or null players array without errors');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 

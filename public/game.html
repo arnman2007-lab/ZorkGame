@@ -228,6 +228,30 @@
       });
     }
 
+    // Update visible players list in current location
+    // players: array of { id, name } objects
+    function updateLocationPlayers(players) {
+      var container = document.getElementById('location-players');
+      container.innerHTML = '';
+      if (!players || players.length === 0) return;
+      var label = document.createElement('span');
+      label.className = 'text-slate-500 text-xs uppercase tracking-wide mr-1';
+      label.textContent = 'Players:';
+      container.appendChild(label);
+      players.forEach(function(player, idx) {
+        var btn = document.createElement('button');
+        btn.className = 'text-blue-400 hover:text-blue-300 text-xs underline decoration-dotted transition-colors';
+        btn.textContent = player.name;
+        btn.addEventListener('click', function() {
+          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: 'whisper ' + player.name } }));
+        });
+        container.appendChild(btn);
+        if (idx < players.length - 1) {
+          container.appendChild(document.createTextNode(', '));
+        }
+      });
+    }
+
     // Update location display from location data object
     // { title, zone, description }
     function updateLocationDisplay(data) {
