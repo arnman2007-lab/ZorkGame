@@ -261,6 +261,26 @@ test('updateLocationDisplay handles zone property', () => {
   assert(html.includes('location-zone'), 'updateLocationDisplay must reference location-zone element');
 });
 
+// --- Location description text area tests ---
+test('location-description is a div container for multi-paragraph support', () => {
+  assert(html.includes('<div id="location-description"'), 'location-description must be a div container to support multiple paragraph rendering');
+});
+
+test('updateLocationDisplay splits description on newlines for paragraph rendering', () => {
+  assert(html.includes(".split('\\n')") || html.includes('.split("\\n")'), 'updateLocationDisplay must split description on newline characters');
+});
+
+test('updateLocationDisplay creates p elements for each description paragraph', () => {
+  assert(html.includes("createElement('p')") || html.includes('createElement("p")'), 'updateLocationDisplay must create p elements for each description paragraph');
+});
+
+test('updateLocationDisplay clears description innerHTML before rendering new content', () => {
+  const fnStart = html.indexOf('function updateLocationDisplay');
+  assert(fnStart >= 0, 'Missing updateLocationDisplay function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes("innerHTML = ''") || fnSnippet.includes('innerHTML=""'), 'updateLocationDisplay must clear description innerHTML before rendering new content');
+});
+
 // --- Command Input JS module tests ---
 const COMMAND_INPUT_JS_PATH = path.join(__dirname, '..', 'public', 'js', 'commandInput.js');
 let commandInputJs;

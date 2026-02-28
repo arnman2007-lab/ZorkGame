@@ -82,9 +82,9 @@
         </div>
         <hr id="location-divider" class="border-slate-700 border-t" />
         <!-- Location Description -->
-        <p id="location-description" class="text-slate-300 text-sm leading-relaxed">
-          Exploring the world...
-        </p>
+        <div id="location-description" class="flex flex-col gap-2">
+          <p class="text-slate-300 text-sm leading-relaxed">Exploring the world...</p>
+        </div>
         <!-- Exits placeholder (populated by Location Display tasks) -->
         <div id="location-exits" class="text-xs text-slate-500"></div>
         <!-- Items placeholder (populated by Location Display tasks) -->
@@ -190,7 +190,16 @@
         document.getElementById('location-zone').textContent = '— ' + data.zone + ' —';
       }
       if (data.description !== undefined) {
-        document.getElementById('location-description').textContent = data.description;
+        var descEl = document.getElementById('location-description');
+        descEl.innerHTML = '';
+        var lines = data.description.split('\n').filter(function(l) { return l.trim().length > 0; });
+        if (lines.length === 0) lines = [data.description];
+        lines.forEach(function(line) {
+          var p = document.createElement('p');
+          p.className = 'text-slate-300 text-sm leading-relaxed';
+          p.textContent = line.trim();
+          descEl.appendChild(p);
+        });
       }
     }
 
