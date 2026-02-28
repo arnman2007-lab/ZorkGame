@@ -197,6 +197,61 @@ test('has updateLocationDisplay function', () => {
   assert(html.includes('location-description'), 'updateLocationDisplay should reference location-description');
 });
 
+// --- Command Input JS module tests ---
+const COMMAND_INPUT_JS_PATH = path.join(__dirname, '..', 'public', 'js', 'commandInput.js');
+let commandInputJs;
+
+test('commandInput.js file exists', () => {
+  assert(fs.existsSync(COMMAND_INPUT_JS_PATH), `File not found: ${COMMAND_INPUT_JS_PATH}`);
+  commandInputJs = fs.readFileSync(COMMAND_INPUT_JS_PATH, 'utf8');
+  assert(commandInputJs.length > 0, 'commandInput.js is empty');
+});
+
+test('commandInput.js references game-input element', () => {
+  assert(commandInputJs.includes('game-input'), 'commandInput.js must reference game-input element');
+});
+
+test('commandInput.js references game-send-btn element', () => {
+  assert(commandInputJs.includes('game-send-btn'), 'commandInput.js must reference game-send-btn element');
+});
+
+test('commandInput.js references chat-messages element', () => {
+  assert(commandInputJs.includes('chat-messages'), 'commandInput.js must reference chat-messages element');
+});
+
+test('commandInput.js handles Enter key', () => {
+  assert(commandInputJs.includes("'Enter'") || commandInputJs.includes('"Enter"'), 'commandInput.js must handle Enter key press');
+});
+
+test('commandInput.js handles ArrowUp for command history', () => {
+  assert(commandInputJs.includes("'ArrowUp'") || commandInputJs.includes('"ArrowUp"'), 'commandInput.js must handle ArrowUp for history navigation');
+});
+
+test('commandInput.js handles ArrowDown for command history', () => {
+  assert(commandInputJs.includes("'ArrowDown'") || commandInputJs.includes('"ArrowDown"'), 'commandInput.js must handle ArrowDown for history navigation');
+});
+
+test('commandInput.js maintains command history array', () => {
+  assert(commandInputJs.includes('commandHistory'), 'commandInput.js must maintain a commandHistory array');
+});
+
+test('commandInput.js clears input after submit', () => {
+  assert(commandInputJs.includes("input.value = ''") || commandInputJs.includes('input.value=""'), 'commandInput.js must clear input after submission');
+});
+
+test('commandInput.js dispatches gameCommand custom event', () => {
+  assert(commandInputJs.includes('gameCommand'), 'commandInput.js must dispatch a gameCommand custom event');
+  assert(commandInputJs.includes('CustomEvent'), 'commandInput.js must use CustomEvent for gameCommand');
+});
+
+test('commandInput.js scrolls chat to bottom after message', () => {
+  assert(commandInputJs.includes('scrollTop'), 'commandInput.js must scroll chat area to bottom after appending a message');
+});
+
+test('game.html loads commandInput.js', () => {
+  assert(html.includes('commandInput.js'), 'game.html must load commandInput.js script');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
