@@ -591,7 +591,7 @@ test('addChatMessage appends a paragraph element to chat-messages', () => {
 
 test('addChatMessage auto-scrolls chat to bottom', () => {
   const fnStart = html.indexOf('function addChatMessage');
-  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
   assert(fnSnippet.includes('scrollTop'), 'addChatMessage must set scrollTop for auto-scroll');
   assert(fnSnippet.includes('scrollHeight'), 'addChatMessage must use scrollHeight to scroll to bottom');
 });
@@ -620,8 +620,8 @@ test('addChatMessage supports combat type with red color', () => {
 test('game-chat section has overflow-y-auto and chat-messages container', () => {
   const chatStart = html.indexOf('id="game-chat"');
   assert(chatStart >= 0, 'Missing game-chat section');
-  const chatSnippet = html.slice(chatStart, chatStart + 300);
-  assert(chatSnippet.includes('overflow-y-auto'), 'game-chat must have overflow-y-auto for scrollability');
+  const chatSnippet = html.slice(chatStart, chatStart + 900);
+  assert(chatSnippet.includes('overflow-y-auto'), 'game-chat area must have overflow-y-auto for scrollability');
   assert(html.includes('id="chat-messages"'), 'Missing chat-messages container div inside game-chat');
 });
 
@@ -710,6 +710,60 @@ test('game-input placeholder text indicates command input', () => {
   assert(inputStart >= 0, 'Missing game-input element');
   const inputSnippet = html.slice(inputStart, inputStart + 200);
   assert(inputSnippet.includes('placeholder'), 'game-input must have a placeholder attribute');
+});
+
+// --- Chat Tab System Tests ---
+test('chat-tabs div with tab buttons exists in HTML', () => {
+  assert(html.includes('id="chat-tabs"'), 'Missing #chat-tabs div');
+  assert(html.includes('id="tab-local"'), 'Missing #tab-local button');
+  assert(html.includes('id="tab-party"'), 'Missing #tab-party button');
+  assert(html.includes('id="tab-guild"'), 'Missing #tab-guild button');
+  assert(html.includes('id="tab-whisper"'), 'Missing #tab-whisper button');
+});
+
+test('chat tab buttons have correct labels', () => {
+  assert(html.includes('>Local<'), 'tab-local button must show "Local" label');
+  assert(html.includes('>Party<'), 'tab-party button must show "Party" label');
+  assert(html.includes('>Guild<'), 'tab-guild button must show "Guild" label');
+  assert(html.includes('>Whisper<'), 'tab-whisper button must show "Whisper" label');
+});
+
+test('chat-messages div is inside game-chat with overflow-y-auto', () => {
+  const chatStart = html.indexOf('id="game-chat"');
+  assert(chatStart >= 0, 'Missing #game-chat element');
+  const chatSnippet = html.slice(chatStart, chatStart + 900);
+  assert(chatSnippet.includes('overflow-y-auto'), '#chat-messages must have overflow-y-auto for scrolling');
+  assert(chatSnippet.includes('id="chat-messages"'), '#chat-messages must be inside #game-chat');
+});
+
+test('chatTabs variable and activeTab exist in chat tab IIFE', () => {
+  const tabStart = html.indexOf('var chatTabs');
+  assert(tabStart >= 0, 'Missing chatTabs variable');
+  const tabSnippet = html.slice(tabStart, tabStart + 200);
+  assert(tabSnippet.includes('activeTab'), 'chatTabs IIFE must have activeTab variable');
+});
+
+test('chatData stores messages per tab (local, party, guild, whisper)', () => {
+  const dataStart = html.indexOf('var chatData');
+  assert(dataStart >= 0, 'Missing chatData variable');
+  const dataSnippet = html.slice(dataStart, dataStart + 100);
+  assert(dataSnippet.includes('local'), 'chatData must have local key');
+  assert(dataSnippet.includes('party'), 'chatData must have party key');
+  assert(dataSnippet.includes('guild'), 'chatData must have guild key');
+  assert(dataSnippet.includes('whisper'), 'chatData must have whisper key');
+});
+
+test('typeToTab routes whisper type to whisper tab', () => {
+  const mapStart = html.indexOf('var typeToTab');
+  assert(mapStart >= 0, 'Missing typeToTab routing map');
+  const mapSnippet = html.slice(mapStart, mapStart + 300);
+  assert(mapSnippet.includes("'whisper': 'whisper'") || mapSnippet.includes('"whisper": "whisper"'), 'typeToTab must route whisper to whisper tab');
+});
+
+test('window.ChatTabs exposes addMessage and switchTab', () => {
+  assert(html.includes('window.ChatTabs'), 'ChatTabs must be exposed on window for external use');
+  assert(html.includes('addMessage'), 'ChatTabs must expose addMessage function');
+  assert(html.includes('switchTab'), 'ChatTabs must expose switchTab function');
 });
 
 console.log('');

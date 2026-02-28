@@ -114,8 +114,14 @@
     </aside>
 
     <!-- Chat Messages -->
-    <section id="game-chat" class="bg-slate-900 overflow-y-auto p-3 border-t border-r border-slate-700">
-      <div id="chat-messages" class="space-y-0.5">
+    <section id="game-chat" class="bg-slate-900 flex flex-col border-t border-r border-slate-700">
+      <div id="chat-tabs" class="flex border-b border-slate-700 flex-shrink-0">
+        <button id="tab-local" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-200 border-b-2 border-cyan-400 bg-slate-800">Local</button>
+        <button id="tab-party" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-300 border-b-2 border-transparent">Party</button>
+        <button id="tab-guild" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-300 border-b-2 border-transparent">Guild</button>
+        <button id="tab-whisper" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-300 border-b-2 border-transparent">Whisper</button>
+      </div>
+      <div id="chat-messages" class="flex-1 overflow-y-auto p-3 space-y-0.5">
         <!-- Chat messages inserted by real-time features -->
       </div>
     </section>
@@ -364,6 +370,10 @@
     }
 
     function addChatMessage(type, text) {
+      if (window.ChatTabs) {
+        window.ChatTabs.addMessage(type, text);
+        return;
+      }
       var chatMessages = document.getElementById('chat-messages');
       var chatSection = document.getElementById('game-chat');
       var colorMap = {
@@ -381,6 +391,94 @@
       chatMessages.appendChild(p);
       chatSection.scrollTop = chatSection.scrollHeight;
     }
+
+    // Chat tab system
+    (function () {
+      var chatTabs = ['local', 'party', 'guild', 'whisper'];
+      var activeTab = 'local';
+      var chatData = { local: [], party: [], guild: [], whisper: [] };
+
+      var typeToTab = {
+        'say': 'local',
+        'shout': 'local',
+        'system': 'local',
+        'combat': 'local',
+        'info': 'local',
+        'party': 'party',
+        'guild': 'guild',
+        'whisper': 'whisper'
+      };
+
+      function renderTab(tab) {
+        var chatMessages = document.getElementById('chat-messages');
+        chatMessages.innerHTML = '';
+        var messages = chatData[tab] || [];
+        messages.forEach(function (msg) {
+          var colorMap = {
+            'say': 'text-slate-200',
+            'shout': 'text-amber-300',
+            'whisper': 'text-purple-400',
+            'system': 'text-slate-400 italic',
+            'combat': 'text-red-400',
+            'info': 'text-cyan-400',
+            'party': 'text-green-400',
+            'guild': 'text-yellow-400'
+          };
+          var p = document.createElement('p');
+          p.className = 'text-xs leading-tight ' + (colorMap[msg.type] || 'text-slate-200');
+          p.textContent = formatChatMessage(msg.type, msg.text);
+          chatMessages.appendChild(p);
+        });
+        var chatSection = document.getElementById('chat-messages');
+        chatSection.scrollTop = chatSection.scrollHeight;
+      }
+
+      function switchTab(tab) {
+        activeTab = tab;
+        chatTabs.forEach(function (t) {
+          var btn = document.getElementById('tab-' + t);
+          if (t === activeTab) {
+            btn.className = 'chat-tab px-3 py-1 text-xs font-semibold text-slate-200 border-b-2 border-cyan-400 bg-slate-800';
+          } else {
+            btn.className = 'chat-tab px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-300 border-b-2 border-transparent';
+          }
+        });
+        renderTab(activeTab);
+      }
+
+      chatTabs.forEach(function (tab) {
+        document.getElementById('tab-' + tab).addEventListener('click', function () {
+          switchTab(tab);
+        });
+      });
+
+      window.ChatTabs = {
+        addMessage: function (type, text) {
+          var tab = typeToTab[type] || 'local';
+          chatData[tab].push({ type: type, text: text });
+          if (tab === activeTab) {
+            var chatMessages = document.getElementById('chat-messages');
+            var colorMap = {
+              'say': 'text-slate-200',
+              'shout': 'text-amber-300',
+              'whisper': 'text-purple-400',
+              'system': 'text-slate-400 italic',
+              'combat': 'text-red-400',
+              'info': 'text-cyan-400',
+              'party': 'text-green-400',
+              'guild': 'text-yellow-400'
+            };
+            var p = document.createElement('p');
+            p.className = 'text-xs leading-tight ' + (colorMap[type] || 'text-slate-200');
+            p.textContent = formatChatMessage(type, text);
+            chatMessages.appendChild(p);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+          }
+        },
+        getActiveTab: function () { return activeTab; },
+        switchTab: switchTab
+      };
+    })();
 
     // Inventory sidebar collapse/expand toggle
     (function () {
