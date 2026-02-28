@@ -387,7 +387,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create minimap placeholder area
 
 ### Location Display
-- [ ] Create location title display element
+- [x] Create location title display element
 - [ ] Add location description text area
 - [ ] Create visible items list (clickable)
 - [ ] Add visible NPCs list (clickable)

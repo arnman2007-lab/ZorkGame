@@ -227,6 +227,40 @@ test('has updateLocationDisplay function', () => {
   assert(html.includes('location-description'), 'updateLocationDisplay should reference location-description');
 });
 
+test('has location-header wrapper element', () => {
+  assert(html.includes('id="location-header"'), 'Missing id="location-header" wrapper div for title display');
+});
+
+test('location-title is inside location-header', () => {
+  const headerIdx = html.indexOf('id="location-header"');
+  const titleIdx = html.indexOf('id="location-title"');
+  assert(headerIdx >= 0 && titleIdx > headerIdx, 'location-title must appear after location-header in the DOM');
+});
+
+test('has location-zone element for area/zone name', () => {
+  assert(html.includes('id="location-zone"'), 'Missing id="location-zone" element for zone/area name display');
+});
+
+test('location-zone has default unknown area text', () => {
+  assert(html.includes('Unknown Area'), 'Missing default "Unknown Area" text in location-zone');
+});
+
+test('location-zone uses muted uppercase tracking style', () => {
+  const zoneIdx = html.indexOf('id="location-zone"');
+  assert(zoneIdx >= 0, 'Missing id="location-zone"');
+  const snippet = html.slice(zoneIdx, zoneIdx + 200);
+  assert(snippet.includes('uppercase') || snippet.includes('tracking'), 'location-zone should use uppercase tracking style for visual polish');
+});
+
+test('has location-divider hr element separating title from description', () => {
+  assert(html.includes('id="location-divider"'), 'Missing id="location-divider" hr separator element');
+});
+
+test('updateLocationDisplay handles zone property', () => {
+  assert(html.includes('data.zone'), 'updateLocationDisplay must handle zone property');
+  assert(html.includes('location-zone'), 'updateLocationDisplay must reference location-zone element');
+});
+
 // --- Command Input JS module tests ---
 const COMMAND_INPUT_JS_PATH = path.join(__dirname, '..', 'public', 'js', 'commandInput.js');
 let commandInputJs;
