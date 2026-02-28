@@ -406,6 +406,49 @@ test('updateLocationItems handles empty items array gracefully', () => {
   assert(fnSnippet.includes('length === 0') || fnSnippet.includes('!items') || fnSnippet.includes('items.length'), 'updateLocationItems must handle empty or null items array without errors');
 });
 
+test('has updateLocationNpcs function', () => {
+  assert(html.includes('function updateLocationNpcs'), 'Missing updateLocationNpcs function in game script');
+  assert(html.includes('location-npcs'), 'updateLocationNpcs must reference location-npcs element');
+});
+
+test('updateLocationNpcs clears location-npcs innerHTML before rendering', () => {
+  const fnStart = html.indexOf('function updateLocationNpcs');
+  assert(fnStart >= 0, 'Missing updateLocationNpcs function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes("innerHTML = ''") || fnSnippet.includes('innerHTML=""'), 'updateLocationNpcs must clear location-npcs innerHTML before rendering');
+});
+
+test('updateLocationNpcs creates button elements for clickable NPCs', () => {
+  const fnStart = html.indexOf('function updateLocationNpcs');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes("createElement('button')") || fnSnippet.includes('createElement("button")'), 'updateLocationNpcs must create button elements for each NPC');
+});
+
+test('updateLocationNpcs dispatches gameCommand event on NPC click', () => {
+  const fnStart = html.indexOf('function updateLocationNpcs');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('gameCommand'), 'updateLocationNpcs NPC click must dispatch a gameCommand event');
+  assert(fnSnippet.includes('CustomEvent'), 'updateLocationNpcs must use CustomEvent for gameCommand dispatch');
+});
+
+test('updateLocationNpcs uses talk command for NPC click', () => {
+  const fnStart = html.indexOf('function updateLocationNpcs');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('talk'), 'updateLocationNpcs must dispatch talk command when NPC is clicked');
+});
+
+test('updateLocationNpcs uses green color for clickable NPC names', () => {
+  const fnStart = html.indexOf('function updateLocationNpcs');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('green'), 'updateLocationNpcs must use green color class on clickable NPC buttons');
+});
+
+test('updateLocationNpcs handles empty npcs array gracefully', () => {
+  const fnStart = html.indexOf('function updateLocationNpcs');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('length === 0') || fnSnippet.includes('!npcs') || fnSnippet.includes('npcs.length'), 'updateLocationNpcs must handle empty or null npcs array without errors');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
