@@ -405,7 +405,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create chat notification sound toggle
 
 ### Character Stats Display
-- [ ] Create health bar with current/max values
+- [x] Create health bar with current/max values
 - [ ] Add mana bar with current/max values
 - [ ] Create experience progress bar with percentage
 - [ ] Add level display

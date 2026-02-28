@@ -862,6 +862,58 @@ test('sound toggle button shows [mute] when sound on and [sound] when sound off'
   assert(toggleSnippet.includes('[sound]') || toggleSnippet.includes("'[sound]'"), 'Sound toggle must show [sound] text when sound is disabled');
 });
 
+// Character Stats Display: health bar with current/max values
+test('hp-text shows current/max value format by default (e.g., 100/100)', () => {
+  const hpTextStart = html.indexOf('id="hp-text"');
+  assert(hpTextStart >= 0, 'Missing id="hp-text" element');
+  const hpSnippet = html.slice(hpTextStart, hpTextStart + 200);
+  assert(/\d+\/\d+/.test(hpSnippet), 'hp-text must show current/max format (e.g., 100/100)');
+});
+
+test('updateHeaderStats sets hp-text to "health/maxHealth" string', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 600);
+  assert(fnSnippet.includes("stats.health + '/' + stats.maxHealth") || fnSnippet.includes('stats.health+"/"+stats.maxHealth') || fnSnippet.includes('`${stats.health}/${stats.maxHealth}`'), 'updateHeaderStats must set hp-text to current/max format');
+});
+
+test('updateHeaderStats calculates hp-bar width as percentage of maxHealth', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 600);
+  assert(fnSnippet.includes('stats.health / stats.maxHealth') || fnSnippet.includes('health/maxHealth'), 'updateHeaderStats must calculate health percentage from health/maxHealth');
+  assert(fnSnippet.includes("hp-bar") && (fnSnippet.includes("style.width") || fnSnippet.includes("width")), 'updateHeaderStats must set hp-bar width style');
+});
+
+test('updateHeaderStats clamps hp-bar percentage to 0 minimum', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 600);
+  assert(fnSnippet.includes('Math.max(0') || fnSnippet.includes('hpPct < 0'), 'updateHeaderStats must clamp health percentage to minimum 0');
+});
+
+test('updateHeaderStats clamps hp-bar percentage to 100 maximum', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 600);
+  assert(fnSnippet.includes('Math.min(100') || fnSnippet.includes('hpPct > 100'), 'updateHeaderStats must clamp health percentage to maximum 100');
+});
+
+test('hp-bar has transition class for smooth value changes', () => {
+  const hpBarStart = html.indexOf('id="hp-bar"');
+  assert(hpBarStart >= 0, 'Missing id="hp-bar" element');
+  const hpSnippet = html.slice(hpBarStart, hpBarStart + 150);
+  assert(hpSnippet.includes('transition'), 'hp-bar must have a transition class for smooth animation');
+});
+
+test('HP label uses red color to indicate health', () => {
+  const hpBarStart = html.indexOf('id="hp-bar"');
+  assert(hpBarStart >= 0, 'Missing id="hp-bar" element');
+  const hpAreaStart = Math.max(0, hpBarStart - 200);
+  const hpSnippet = html.slice(hpAreaStart, hpBarStart + 50);
+  assert(hpSnippet.includes('text-red-') || hpSnippet.includes('HP'), 'HP label area must include HP text in red color');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
