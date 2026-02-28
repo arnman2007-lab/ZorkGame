@@ -228,6 +228,30 @@
       });
     }
 
+    // Update available exits display in current location
+    // exits: array of direction strings (e.g. ['n', 'e', 'sw'])
+    function updateLocationExits(exits) {
+      var container = document.getElementById('location-exits');
+      container.innerHTML = '';
+      if (!exits || exits.length === 0) return;
+      var label = document.createElement('span');
+      label.className = 'text-slate-500 text-xs uppercase tracking-wide mr-1';
+      label.textContent = 'Exits:';
+      container.appendChild(label);
+      exits.forEach(function(exit, idx) {
+        var btn = document.createElement('button');
+        btn.className = 'text-cyan-400 hover:text-cyan-300 text-xs underline decoration-dotted transition-colors';
+        btn.textContent = exit;
+        btn.addEventListener('click', function() {
+          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: exit } }));
+        });
+        container.appendChild(btn);
+        if (idx < exits.length - 1) {
+          container.appendChild(document.createTextNode(', '));
+        }
+      });
+    }
+
     // Update visible players list in current location
     // players: array of { id, name } objects
     function updateLocationPlayers(players) {

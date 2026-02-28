@@ -392,7 +392,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create visible items list (clickable)
 - [x] Add visible NPCs list (clickable)
 - [x] Create visible players list (other characters in room)
-- [ ] Add available exits display (clickable directions)
+- [x] Add available exits display (clickable directions)
 - [ ] Create room action buttons (look, search, rest)
 
 ### Chat Interface

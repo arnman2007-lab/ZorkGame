@@ -492,6 +492,49 @@ test('updateLocationPlayers handles empty players array gracefully', () => {
   assert(fnSnippet.includes('length === 0') || fnSnippet.includes('!players') || fnSnippet.includes('players.length'), 'updateLocationPlayers must handle empty or null players array without errors');
 });
 
+test('has updateLocationExits function', () => {
+  assert(html.includes('function updateLocationExits'), 'Missing updateLocationExits function in game script');
+  assert(html.includes('location-exits'), 'updateLocationExits must reference location-exits element');
+});
+
+test('updateLocationExits clears location-exits innerHTML before rendering', () => {
+  const fnStart = html.indexOf('function updateLocationExits');
+  assert(fnStart >= 0, 'Missing updateLocationExits function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes("innerHTML = ''") || fnSnippet.includes('innerHTML=""'), 'updateLocationExits must clear location-exits innerHTML before rendering');
+});
+
+test('updateLocationExits creates button elements for clickable exits', () => {
+  const fnStart = html.indexOf('function updateLocationExits');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes("createElement('button')") || fnSnippet.includes('createElement("button")'), 'updateLocationExits must create button elements for each exit direction');
+});
+
+test('updateLocationExits dispatches gameCommand event on exit click', () => {
+  const fnStart = html.indexOf('function updateLocationExits');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('gameCommand'), 'updateLocationExits exit click must dispatch a gameCommand event');
+  assert(fnSnippet.includes('CustomEvent'), 'updateLocationExits must use CustomEvent for gameCommand dispatch');
+});
+
+test('updateLocationExits dispatches direction string as command', () => {
+  const fnStart = html.indexOf('function updateLocationExits');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('command: exit') || fnSnippet.includes("command: exit"), 'updateLocationExits must dispatch the direction string as the gameCommand command');
+});
+
+test('updateLocationExits uses cyan color for clickable exit directions', () => {
+  const fnStart = html.indexOf('function updateLocationExits');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('cyan'), 'updateLocationExits must use cyan color class on clickable exit buttons');
+});
+
+test('updateLocationExits handles empty exits array gracefully', () => {
+  const fnStart = html.indexOf('function updateLocationExits');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('length === 0') || fnSnippet.includes('!exits') || fnSnippet.includes('exits.length'), 'updateLocationExits must handle empty or null exits array without errors');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
