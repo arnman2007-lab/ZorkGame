@@ -406,7 +406,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Character Stats Display
 - [x] Create health bar with current/max values
-- [ ] Add mana bar with current/max values
+- [x] Add mana bar with current/max values
 - [ ] Create experience progress bar with percentage
 - [ ] Add level display
 - [ ] Create quick stats panel (strength, agility, etc.)

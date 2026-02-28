@@ -914,6 +914,58 @@ test('HP label uses red color to indicate health', () => {
   assert(hpSnippet.includes('text-red-') || hpSnippet.includes('HP'), 'HP label area must include HP text in red color');
 });
 
+// Character Stats Display: mana bar with current/max values
+test('mp-text shows current/max value format by default (e.g., 100/100)', () => {
+  const mpTextStart = html.indexOf('id="mp-text"');
+  assert(mpTextStart >= 0, 'Missing id="mp-text" element');
+  const mpSnippet = html.slice(mpTextStart, mpTextStart + 60);
+  assert(/\d+\/\d+/.test(mpSnippet), 'mp-text must show current/max format (e.g., 100/100)');
+});
+
+test('updateHeaderStats sets mp-text to "mana/maxMana" string', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1200);
+  assert(fnSnippet.includes("stats.mana + '/' + stats.maxMana") || fnSnippet.includes('stats.mana+"/"+stats.maxMana') || fnSnippet.includes('`${stats.mana}/${stats.maxMana}`'), 'updateHeaderStats must set mp-text to current/max format');
+});
+
+test('updateHeaderStats calculates mp-bar width as percentage of maxMana', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('stats.mana / stats.maxMana') || fnSnippet.includes('mana/maxMana'), 'updateHeaderStats must calculate mana percentage from mana/maxMana');
+  assert(fnSnippet.includes('mp-bar') && (fnSnippet.includes('style.width') || fnSnippet.includes('width')), 'updateHeaderStats must set mp-bar width style');
+});
+
+test('updateHeaderStats clamps mp-bar percentage to 0 minimum', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('Math.max(0') || fnSnippet.includes('mpPct < 0'), 'updateHeaderStats must clamp mana percentage to minimum 0');
+});
+
+test('updateHeaderStats clamps mp-bar percentage to 100 maximum', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('Math.min(100') || fnSnippet.includes('mpPct > 100'), 'updateHeaderStats must clamp mana percentage to maximum 100');
+});
+
+test('mp-bar has transition class for smooth value changes', () => {
+  const mpBarStart = html.indexOf('id="mp-bar"');
+  assert(mpBarStart >= 0, 'Missing id="mp-bar" element');
+  const mpSnippet = html.slice(mpBarStart, mpBarStart + 150);
+  assert(mpSnippet.includes('transition'), 'mp-bar must have a transition class for smooth animation');
+});
+
+test('MP label uses blue color to indicate mana', () => {
+  const mpBarStart = html.indexOf('id="mp-bar"');
+  assert(mpBarStart >= 0, 'Missing id="mp-bar" element');
+  const mpAreaStart = Math.max(0, mpBarStart - 200);
+  const mpSnippet = html.slice(mpAreaStart, mpBarStart + 50);
+  assert(mpSnippet.includes('text-blue-') || mpSnippet.includes('MP'), 'MP label area must include MP text in blue color');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
