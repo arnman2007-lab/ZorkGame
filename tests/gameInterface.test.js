@@ -1211,6 +1211,56 @@ test('status-effects-panel is positioned inside the sidebar (after quick-stats-p
   assert(statusIdx > statsIdx, 'status-effects-panel must appear after quick-stats-panel in the sidebar');
 });
 
+// --- Currency Display Tests ---
+console.log('\nCurrency Display Tests');
+
+test('currency-panel element exists in sidebar', () => {
+  assert(html.includes('id="currency-panel"'), 'Missing id="currency-panel" element in sidebar');
+});
+
+test('currency-panel contains gold, silver, copper display elements', () => {
+  assert(html.includes('id="currency-gold"'), 'Missing id="currency-gold" element');
+  assert(html.includes('id="currency-silver"'), 'Missing id="currency-silver" element');
+  assert(html.includes('id="currency-copper"'), 'Missing id="currency-copper" element');
+});
+
+test('currency-panel is positioned inside the sidebar (after status-effects-panel)', () => {
+  const statusIdx = html.indexOf('id="status-effects-panel"');
+  const currencyIdx = html.indexOf('id="currency-panel"');
+  assert(statusIdx >= 0, 'Missing id="status-effects-panel" element');
+  assert(currencyIdx >= 0, 'Missing id="currency-panel" element');
+  assert(currencyIdx > statusIdx, 'currency-panel must appear after status-effects-panel in the sidebar');
+});
+
+test('updateCurrency function exists', () => {
+  assert(html.includes('function updateCurrency'), 'Missing updateCurrency function');
+});
+
+test('updateCurrency updates currency-gold element', () => {
+  const fnStart = html.indexOf('function updateCurrency');
+  assert(fnStart >= 0, 'Missing updateCurrency function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('currency-gold'), 'updateCurrency must update the currency-gold element');
+});
+
+test('updateCurrency handles copper-only integer input (auto-converts to gold/silver/copper)', () => {
+  const fnStart = html.indexOf('function updateCurrency');
+  assert(fnStart >= 0, 'Missing updateCurrency function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('10000'), 'updateCurrency must divide by 10000 to get gold from raw copper value');
+});
+
+test('currency-gold uses yellow color class, currency-copper uses orange color class', () => {
+  const goldIdx = html.indexOf('id="currency-gold"');
+  const copperIdx = html.indexOf('id="currency-copper"');
+  assert(goldIdx >= 0, 'Missing id="currency-gold"');
+  assert(copperIdx >= 0, 'Missing id="currency-copper"');
+  const goldSnippet = html.slice(goldIdx - 200, goldIdx + 100);
+  const copperSnippet = html.slice(copperIdx - 200, copperIdx + 100);
+  assert(goldSnippet.includes('yellow'), 'currency-gold area must use a yellow color class');
+  assert(copperSnippet.includes('orange'), 'currency-copper area must use an orange color class');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
