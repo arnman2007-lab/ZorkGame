@@ -8540,3 +8540,206 @@ Total tests: 3299 passing
   - updateCharacterPreview() reads from _races and _classes arrays already populated by onRaceChange()
   - Call preview update from all three change points: name input, race change, class change
   - Next task: "Create submit handler with API call"
+## Iteration N - Create submit handler with API call
+- What was implemented:
+  - Added `createCharacter(token, { name, race, characterClass }, options)` to `public/js/charactersApi.js`
+  - Sends POST /api/characters with Authorization Bearer header and JSON body { name, race, class }
+  - Returns same shape as getCharacters: { success, networkError, message, data, status }
+  - Updated `handleCreateCharacter` in `public/character-create.html` to be a full async submit handler:
+    - Clears previous errors on each submit
+    - Client-side validates name (via validateNameClient), race, and class before calling API
+    - Disables button and sets text to 'Creating...' during submission
+    - Redirects to /login.html if no token or 401 response
+    - On success: shows "Character created! Redirecting..." and redirects to /characters.html after 1.5s
+    - On error: re-enables button, displays field-level errors from API `error.details`, shows general error
+  - Added script tag for `/js/charactersApi.js` to character-create.html
+  - Added 12 new tests to `tests/characterCreate.test.js` covering submit handler behaviors
+
+- Files changed:
+  - public/js/charactersApi.js (added createCharacter function)
+  - public/character-create.html (implemented handleCreateCharacter, added charactersApi.js script)
+  - tests/characterCreate.test.js (added 12 submit handler tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - API validation errors come back as `data.error.details` (object with field names as keys)
+  - The `class` field maps to `characterClass` in the payload to avoid JS reserved word collision
+  - Button re-enable pattern: set disabled=false and reset textContent on error path
+  - Success redirect uses setTimeout 1500ms to let user read the success message before redirect
+  - Tests use single-quote string matching for button text ('Creating...', 'Create Character')
+---
+
+## Iteration N - Create game interface HTML structure (grid layout)
+- What was implemented:
+  - Created public/game.html: the main game screen with a CSS grid layout
+  - Grid container id="game-layout" uses grid-template-columns (1fr 240px) and grid-template-rows (1fr auto 180px)
+  - Sections: game-header (full-width), game-main (location display), game-sidebar (inventory, spans 2 rows), game-chat (chat messages), game-minimap (placeholder), game-input-area (command input, full-width)
+  - Auth guard: same IIFE pattern using TokenStorage.hasToken()
+  - Logout button: calls TokenStorage.clearTokens() then redirects to /login.html
+  - Inventory toggle button: id="inventory-toggle" for Phase 14 collapsible sidebar task
+  - Command input: id="game-input" with placeholder "Type a command..."
+  - Send button: id="game-send-btn"
+  - Created tests/gameInterface.test.js: 17 tests (all pass)
+  - Added test:gameInterface script and appended to main test chain in package.json
+
+- Files changed:
+  - public/game.html (new)
+  - tests/gameInterface.test.js (new)
+  - package.json (added test:gameInterface, appended to main test)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - game.html grid layout: grid-template-columns: 1fr 240px; grid-template-rows: 1fr auto 180px
+  - Element IDs: game-header, game-main, game-sidebar, game-chat, game-minimap, game-input-area, game-input, game-send-btn, game-layout, logout-btn, inventory-toggle, inventory-content, chat-messages, header-stats
+  - game-sidebar spans grid-row: 1 / 3 (covers main + chat rows on right side)
+  - game-input-area uses grid-column: 1 / -1 (spans full width)
+  - Auth guard + logout same pattern as characters.html
+  - Next tasks: "Add Tailwind CSS dark theme styling", "Create header section", "Add main content area", etc.
+---
+
+## Iteration N - Add Tailwind CSS dark theme styling
+- What was implemented:
+  - Added `class="dark"` to `<html>` element to enable Tailwind's dark mode strategy
+  - Added `tailwind.config = { darkMode: 'class', theme: { extend: { colors: { 'slate-850': 'rgb(18 24 38)' } } } }` block after CDN script
+  - Added `<style>` block with dark ::-webkit-scrollbar CSS (6px wide, slate-colored track/thumb)
+  - Replaced inline `style="background-color: rgb(18 24 38);"` on game-sidebar with `bg-slate-850` Tailwind class
+  - Added 5 new tests to tests/gameInterface.test.js (22 total, all pass)
+
+- Files changed:
+  - public/game.html (added dark class, tailwind.config, scrollbar CSS, replaced inline style)
+  - tests/gameInterface.test.js (added 5 dark theme tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Tailwind CDN config: set `tailwind.config = { ... }` in a `<script>` tag AFTER the CDN script tag
+  - Custom Tailwind colors (like slate-850) extend theme.colors in the config block
+  - `darkMode: 'class'` + `class="dark"` on `<html>` enables dark: variant classes throughout
+  - The grid-row and grid-column inline styles must stay (Tailwind CDN can't generate arbitrary span values)
+  - bg-slate-850 only works once the custom color is defined in tailwind.config
+  - Next tasks: "Create header section", "Add main content area", "Create chat/command input box", etc.
+---
+
+## Iteration N - Create header section (character name, health bar, mana bar, exp bar)
+- What was implemented:
+  - Populated #header-stats div in game.html with four header elements:
+    - #char-name: span defaulting to "Loading...", text-slate-200 font-semibold
+    - HP bar: #hp-bar (bg-red-500 fill) + #hp-text label, w-20 h-2.5 bar container in bg-slate-700
+    - MP bar: #mp-bar (bg-blue-500 fill) + #mp-text label, same bar dimensions
+    - EXP bar: #exp-bar (bg-amber-500 fill) + #exp-text label showing "0%"
+  - Added updateHeaderStats(stats) function to page script
+    - Accepts { name, health, maxHealth, mana, maxMana, exp, expToNext }
+    - Updates bar fill widths via percentage calculation (clamped 0-100)
+    - Updates text labels with current/max or percentage display
+    - Will be called by WebSocket integration in Phase 16
+  - Added 6 new tests to tests/gameInterface.test.js (28 total, all pass)
+
+- Files changed:
+  - public/game.html (added header stat bars + updateHeaderStats function)
+  - tests/gameInterface.test.js (added 6 header tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Bar pattern: outer div w-20 h-2.5 bg-slate-700 rounded-full overflow-hidden; inner fill div with id, h-full, color bg-*, transition-all duration-300, style="width:X%"
+  - HP=red-500, MP=blue-500, EXP=amber-500 — consistent color coding
+  - updateHeaderStats uses vanilla JS style.width assignment (no DOM framework needed)
+  - transition-all duration-300 on fill divs will animate bar changes smoothly when stats update
+  - updateHeaderStats is global in page scope so WebSocket handler can call it directly
+  - Next tasks: "Add main content area (location display)", "Create chat/command input box", "Add inventory sidebar (collapsible)"
+---
+
+## Iteration N - Add main content area (location display)
+- What was implemented:
+  - Populated #game-main with a #location-display wrapper div (flex flex-col gap-3)
+  - Added #location-title: h2 defaulting to "Loading location...", text-amber-300 font-bold text-lg
+  - Added #location-description: p defaulting to "Exploring the world...", text-slate-300 text-sm leading-relaxed
+  - Added placeholder divs: #location-exits, #location-items, #location-npcs, #location-players (all text-xs text-slate-500, populated by later Location Display tasks)
+  - Added updateLocationDisplay(data) function to page script
+    - Accepts { title, description }
+    - Updates location-title textContent and location-description textContent
+    - Will be called by WebSocket integration in Phase 16
+  - Added 9 new tests to tests/gameInterface.test.js (36 total, all pass)
+
+- Files changed:
+  - public/game.html (replaced placeholder comment with location-display structure + updateLocationDisplay fn)
+  - tests/gameInterface.test.js (added 9 location display tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Location display IDs: location-display, location-title, location-description, location-exits, location-items, location-npcs, location-players
+  - location-title: amber-300 (matches amber accent theme)
+  - location-description: slate-300 for readable body text
+  - Placeholder divs for exits/items/npcs/players are empty — Location Display sub-tasks will populate them
+  - updateLocationDisplay accepts { title, description } — other fields added by sub-tasks
+  - Pattern: main function does null-check (if data.x !== undefined) before updating element
+  - Next tasks: "Create chat/command input box", "Add inventory sidebar (collapsible)", "Create minimap placeholder area"
+---
+
+## Iteration 253 - Create chat/command input box
+- What was implemented:
+  - Created public/js/commandInput.js - command input handler module
+  - Enter key submits the typed command
+  - Send button click submits the command
+  - Command echoed to #chat-messages area with ">" prefix and auto-scroll
+  - Command history tracked (up/down arrow keys to navigate)
+  - Dispatches custom 'gameCommand' event for other modules to consume
+  - Exposes window.CommandInput for testing (submitCommand, getHistory, clearHistory)
+  - Loaded commandInput.js in game.html
+  - Added 12 new tests to tests/gameInterface.test.js (48 total, all pass)
+
+- Files changed:
+  - public/js/commandInput.js (new)
+  - public/game.html (added commandInput.js script tag)
+  - tests/gameInterface.test.js (added command input tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Frontend test pattern: read files as text with fs.readFileSync, check for strings/patterns
+  - commandInput.js uses IIFE pattern with window.CommandInput for testability
+  - Custom event 'gameCommand' with detail.command is the hook for game engine integration
+  - Command history avoids duplicate consecutive entries
+  - DOMContentLoaded guard ensures init() runs at the right time
+---
+
+## Iteration 254 - Add inventory sidebar (collapsible)
+- What was implemented:
+  - Added toggleInventory IIFE to game.html page script
+  - Click [hide] → hides #inventory-content (display none), shrinks sidebar grid column to 32px, changes button text to [show]
+  - Click [show] → restores #inventory-content (display ''), restores grid column to 240px, changes button text to [hide]
+  - Uses inventoryVisible boolean flag to track state
+  - Added 6 new tests to tests/gameInterface.test.js (54 total, all pass)
+
+- Files changed:
+  - public/game.html (added toggleInventory IIFE in page script)
+  - tests/gameInterface.test.js (added 6 collapsible sidebar tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Grid column resize pattern: update gameLayout.style.gridTemplateColumns dynamically to collapse sidebar
+  - Collapsed sidebar width 32px shows just the toggle button header, hides content
+  - IIFE pattern with closure variable (inventoryVisible) keeps toggle state local without polluting global scope
+  - Frontend tests: static HTML string analysis - check for [show], [hide], inventoryVisible, gridTemplateColumns, 32px
+  - Next tasks: "Create minimap placeholder area", "Create location title display element", etc.
+---
+
+## Iteration N - Create minimap placeholder area
+- What was implemented:
+  - Enhanced minimap placeholder in public/game.html from basic div to full placeholder with:
+  - "Map" header with id="minimap-coords" coordinate display (defaults to "0, 0")
+  - id="minimap-grid" container with 9x9 CSS grid (repeat(9, 1fr))
+  - JavaScript IIFE that generates 81 cells: amber center (player), slate-700 adjacent, slate-800 explored, slate-900 fog-of-war
+  - window.updateMinimap(x, y) function to update coordinates when player moves
+  - Explicit grid-column:2 / grid-row:2 positioning to anchor minimap to correct grid cell
+  - Fixed sidebar: removed grid-row:1/3 span so minimap properly occupies row 2 col 2
+
+- Files changed:
+  - public/game.html (enhanced minimap, fixed sidebar row span, added JS)
+  - tests/gameInterface.test.js (added 8 new minimap tests, total 61 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Grid layout: game-main (r1,c1), game-sidebar (r1,c2), game-chat (r2,c1), game-minimap (r2,c2), game-input-area (r3, full width)
+  - Sidebar should NOT have grid-row:1/3 or it will overlap the minimap row
+  - Minimap placeholder pattern: static CSS-grid visual with center amber cell, concentric shading outward
+  - updateMinimap(x, y) is the expected API for future integration with movement system
+  - gameInterface tests do static string analysis - check for element IDs, function names, CSS values
+---
