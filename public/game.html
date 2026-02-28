@@ -36,6 +36,8 @@
       <div id="header-stats" class="flex items-center gap-4">
         <!-- Character Name -->
         <span id="char-name" class="text-slate-200 text-sm font-semibold">Loading...</span>
+        <!-- Level Display -->
+        <span id="char-level" class="text-green-400 text-xs font-medium">Lv. 1</span>
 
         <!-- Health Bar -->
         <div class="flex items-center gap-1">
@@ -175,6 +177,9 @@
     function updateHeaderStats(stats) {
       if (stats.name !== undefined) {
         document.getElementById('char-name').textContent = stats.name;
+      }
+      if (stats.level !== undefined) {
+        document.getElementById('char-level').textContent = 'Lv. ' + stats.level;
       }
       if (stats.health !== undefined && stats.maxHealth !== undefined) {
         var hpPct = stats.maxHealth > 0 ? Math.max(0, Math.min(100, (stats.health / stats.maxHealth) * 100)) : 0;

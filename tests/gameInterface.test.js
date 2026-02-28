@@ -1020,6 +1020,59 @@ test('EXP label uses amber color to indicate experience', () => {
   assert(expSnippet.includes('text-amber-') || expSnippet.includes('EXP'), 'EXP label area must include EXP text in amber color');
 });
 
+// --- Level Display Tests ---
+console.log('\n--- Level Display Tests ---');
+
+test('char-level element exists in DOM', () => {
+  const idx = html.indexOf('id="char-level"');
+  assert(idx >= 0, 'Missing id="char-level" element');
+});
+
+test('char-level shows default level in "Lv. N" format', () => {
+  const idx = html.indexOf('id="char-level"');
+  assert(idx >= 0, 'Missing id="char-level" element');
+  const snippet = html.slice(idx, idx + 100);
+  assert(snippet.includes('Lv.'), 'char-level must display level with "Lv." prefix by default');
+});
+
+test('updateHeaderStats sets char-level text with level number', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 600);
+  assert(fnSnippet.includes('char-level'), 'updateHeaderStats must update the char-level element');
+  assert(fnSnippet.includes('stats.level'), 'updateHeaderStats must use stats.level to set char-level');
+});
+
+test('updateHeaderStats prefixes level with "Lv."', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 600);
+  assert(fnSnippet.includes("'Lv. '") || fnSnippet.includes('"Lv. "') || fnSnippet.includes('`Lv. '), 'updateHeaderStats must prefix level number with "Lv. "');
+});
+
+test('updateHeaderStats only updates level when stats.level is defined', () => {
+  const fnStart = html.indexOf('function updateHeaderStats');
+  assert(fnStart >= 0, 'Missing updateHeaderStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 600);
+  assert(fnSnippet.includes('stats.level !== undefined') || fnSnippet.includes('stats.level != null') || fnSnippet.includes("'level' in stats"), 'updateHeaderStats must guard level update with a defined check');
+});
+
+test('char-level uses green color to distinguish from other stats', () => {
+  const idx = html.indexOf('id="char-level"');
+  assert(idx >= 0, 'Missing id="char-level" element');
+  const areaStart = Math.max(0, idx - 10);
+  const snippet = html.slice(areaStart, idx + 150);
+  assert(snippet.includes('text-green-') || snippet.includes('green'), 'char-level must use a green color class');
+});
+
+test('char-level is positioned near char-name in the header', () => {
+  const nameIdx = html.indexOf('id="char-name"');
+  const levelIdx = html.indexOf('id="char-level"');
+  assert(nameIdx >= 0, 'Missing id="char-name" element');
+  assert(levelIdx >= 0, 'Missing id="char-level" element');
+  assert(Math.abs(nameIdx - levelIdx) < 300, 'char-level must appear near char-name in the header (within 300 chars)');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
