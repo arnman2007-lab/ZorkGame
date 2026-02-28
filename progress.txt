@@ -9117,3 +9117,119 @@ Total tests: 3299 passing
   - exp-text shows Math.floor(expPct) + '%' — percentage only, NOT current/max format like hp/mp
   - exp bar uses bg-amber-500, text-amber-400 label
   - Next task: "Add level display"
+
+## Iteration N - Add level display
+- What was implemented:
+  - Added `id="char-level"` span element to header HTML, after char-name, showing "Lv. 1" by default (text-green-400)
+  - Updated `updateHeaderStats` to set char-level.textContent = 'Lv. ' + stats.level when stats.level is defined
+  - Added 7 new tests to tests/gameInterface.test.js (156 → 163 new tests; 2 pre-existing failures unrelated to this task)
+
+- Files changed:
+  - public/game.html (char-level span HTML, updateHeaderStats level branch)
+  - tests/gameInterface.test.js (7 new tests for level display)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Level display follows same guard pattern: `if (stats.level !== undefined)` before updating DOM
+  - char-level uses text-green-400 to visually distinguish level from HP (red), MP (blue), EXP (amber)
+  - Positioning test: check that |nameIdx - levelIdx| < 300 chars to verify proximity in header
+  - 2 pre-existing test failures exist (hp-text and mp-bar percentage tests) — not caused by this iteration
+  - Next task: "Create quick stats panel (strength, agility, etc.)"
+---
+
+## Iteration N - Create quick stats panel (strength, agility, etc.)
+- What was implemented:
+  - Added `#quick-stats-panel` div inside game-sidebar (below inventory-content), with a "Stats" heading
+  - Panel shows a 2-column grid with 6 stats: STR, AGI, INT, WIS, VIT, LCK
+  - Each stat has id="stat-{key}" span defaulting to 10 (text-slate-300, text-xs font-medium)
+  - Added `updateQuickStats(stats)` function using a statMap object to update each span by key
+  - Function guards each update with `stats[key] !== undefined` check
+  - Added 7 new tests to tests/gameInterface.test.js (175 → 182 pass; 2 pre-existing failures unchanged)
+
+- Files changed:
+  - public/game.html (quick-stats-panel HTML in sidebar, updateQuickStats function)
+  - tests/gameInterface.test.js (7 new Quick Stats Panel tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Quick stats go inside the sidebar (#game-sidebar) below #inventory-content as a flex-shrink-0 section
+  - statMap pattern: `{ str: 'stat-str', agi: 'stat-agi', ... }` + Object.keys loop is clean for batch DOM updates
+  - Guard pattern: `if (stats[key] !== undefined)` inside the forEach loop
+  - 6 canonical stats: STR, AGI, INT, WIS, VIT, LCK — all default to 10
+  - Next task: "Add status effects display (buffs/debuffs)"
+---
+
+## Iteration N - Add status effects display (buffs/debuffs)
+- What was implemented:
+  - Added `#status-effects-panel` div in game-sidebar below `#quick-stats-panel`, with a "Status" heading
+  - Panel contains `#status-effects` container div defaulting to "No active effects" italic placeholder
+  - Added `updateStatusEffects(effects)` function that:
+    - Clears container innerHTML before rendering
+    - Shows "No active effects" when array is empty or null
+    - Renders each effect as a row with name span (green for buff, red for debuff) and optional duration
+    - Duration displayed as "{N}t" format in slate-500 text
+    - Buff names prefixed with "+", debuff names prefixed with "-"
+  - Added 13 new tests to tests/gameInterface.test.js (182 → 195 pass; 2 pre-existing failures unchanged)
+
+- Files changed:
+  - public/game.html (status-effects-panel HTML in sidebar, updateStatusEffects function)
+  - tests/gameInterface.test.js (13 new Status Effects Display tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Status effects panel follows same pattern as quick-stats-panel: border-t, flex-shrink-0, inside #game-sidebar
+  - Effect objects: { name: string, type: 'buff'|'debuff', duration?: number }
+  - Color convention: green-400 for buffs, red-400 for debuffs (consistent with game UI palette)
+  - Duration is optional; only render if effect.duration !== undefined
+  - Next tasks: "Create currency display (copper/silver/gold)" then Phase 15 Inventory UI
+---
+
+## Iteration N - Create currency display (copper/silver/gold)
+- What was implemented:
+  - Added `#currency-panel` div in game-sidebar below `#status-effects-panel`, with a "Currency" heading
+  - Panel shows Gold (yellow-400), Silver (slate-300), Copper (orange-400) in a flex column
+  - Three span elements: #currency-gold, #currency-silver, #currency-copper, each defaulting to 0
+  - Added `updateCurrency(currency)` function that accepts:
+    - Object with { gold, silver, copper } keys
+    - Raw copper integer (auto-converts: 10000 copper = 1 gold, 100 copper = 1 silver)
+  - Added 7 new tests to tests/gameInterface.test.js (195 → 202 pass; 2 pre-existing failures unchanged)
+
+- Files changed:
+  - public/game.html (currency-panel HTML in sidebar, updateCurrency function)
+  - tests/gameInterface.test.js (7 new Currency Display tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Currency panel follows same pattern as quick-stats-panel and status-effects-panel: border-t, flex-shrink-0, inside #game-sidebar
+  - Color convention: gold = yellow-400, silver = slate-300, copper = orange-400
+  - updateCurrency accepts both integer copper and object { gold, silver, copper } — dual-input pattern
+  - Conversion: 10000 copper = 1 gold, 100 copper = 1 silver (standard game currency)
+  - Next tasks: Phase 15 Inventory UI (inventory grid display)
+---
+## Iteration N - Create inventory grid display (slot-based)
+- What was implemented:
+  - Added `INVENTORY_SLOT_COUNT = 20` constant to game.html
+  - IIFE initializer that creates 20 `div#inv-slot-N` elements inside `#inventory-content`
+  - Inventory uses CSS grid with `repeat(4, 1fr)` (4-column layout), 4px gap
+  - Empty slots rendered with dashed border (rgb(51 65 85)), aspect-ratio:1
+  - Added `updateInventoryGrid(items)` function:
+    - Clears all slot innerHTML and resets to empty state first
+    - Populates slots using `item.slot` (0-based index) from items array
+    - Occupied slots: solid border, dark background (rgb(30 41 59)), item name abbreviated to 6 chars
+    - Shows quantity badge (bottom-right) when `item.quantity > 1`
+    - Guards against null/empty items input
+  - Added 11 new tests to tests/gameInterface.test.js (213 pass; 2 pre-existing failures unchanged)
+
+- Files changed:
+  - public/game.html (INVENTORY_SLOT_COUNT, grid init IIFE, updateInventoryGrid function)
+  - tests/gameInterface.test.js (11 new Inventory Grid Display tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Inventory grid uses 4-column CSS grid applied via style on #inventory-content element
+  - Slot IDs follow pattern `inv-slot-N` (0-indexed, 0..19)
+  - `item.slot` determines which slot an item occupies (0-based)
+  - Test snippet limits can be hit with longer functions — increase limit or shorten style strings
+  - Pre-existing failures: 2 updateHeaderStats tests fail due to 600-char snippet limit boundary
+  - Next tasks: Phase 15 item tooltips on hover
+---

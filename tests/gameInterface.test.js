@@ -1261,6 +1261,68 @@ test('currency-gold uses yellow color class, currency-copper uses orange color c
   assert(copperSnippet.includes('orange'), 'currency-copper area must use an orange color class');
 });
 
+// --- Inventory Grid Display Tests ---
+console.log('\n--- Inventory Grid Display Tests ---');
+
+test('INVENTORY_SLOT_COUNT constant is defined', () => {
+  assert(html.includes('INVENTORY_SLOT_COUNT'), 'Missing INVENTORY_SLOT_COUNT constant for inventory slot count');
+});
+
+test('INVENTORY_SLOT_COUNT is 20', () => {
+  assert(html.includes('INVENTORY_SLOT_COUNT = 20') || html.includes('INVENTORY_SLOT_COUNT=20'), 'INVENTORY_SLOT_COUNT must be set to 20');
+});
+
+test('inventory grid initializer creates inv-slot- prefixed elements', () => {
+  assert(html.includes("'inv-slot-'") || html.includes('"inv-slot-"'), 'Inventory grid must create elements with inv-slot- prefix IDs');
+});
+
+test('inventory grid uses 4-column CSS grid layout', () => {
+  assert(html.includes('repeat(4, 1fr)') || html.includes('repeat(4,1fr)'), 'Inventory grid must use 4-column CSS grid layout (repeat(4, 1fr))');
+});
+
+test('inventory slots use dashed border for empty state', () => {
+  assert(html.includes('dashed'), 'Inventory slots must use dashed border style for empty state');
+});
+
+test('updateInventoryGrid function exists', () => {
+  assert(html.includes('function updateInventoryGrid'), 'Missing updateInventoryGrid function in game script');
+});
+
+test('updateInventoryGrid clears each slot innerHTML before re-rendering', () => {
+  const fnStart = html.indexOf('function updateInventoryGrid');
+  assert(fnStart >= 0, 'Missing updateInventoryGrid function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes("innerHTML = ''") || fnSnippet.includes('innerHTML=""'), 'updateInventoryGrid must clear each slot innerHTML before re-rendering');
+});
+
+test('updateInventoryGrid renders item.name in occupied slot', () => {
+  const fnStart = html.indexOf('function updateInventoryGrid');
+  assert(fnStart >= 0, 'Missing updateInventoryGrid function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('item.name'), 'updateInventoryGrid must render item.name in the occupied slot');
+});
+
+test('updateInventoryGrid displays item quantity badge when quantity > 1', () => {
+  const fnStart = html.indexOf('function updateInventoryGrid');
+  assert(fnStart >= 0, 'Missing updateInventoryGrid function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1500);
+  assert(fnSnippet.includes('item.quantity') || fnSnippet.includes('quantity'), 'updateInventoryGrid must display item quantity badge for stacked items');
+});
+
+test('updateInventoryGrid handles null or empty items input gracefully', () => {
+  const fnStart = html.indexOf('function updateInventoryGrid');
+  assert(fnStart >= 0, 'Missing updateInventoryGrid function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('!items') || fnSnippet.includes('items.length'), 'updateInventoryGrid must guard against null/empty items input');
+});
+
+test('updateInventoryGrid uses slot index from item.slot property', () => {
+  const fnStart = html.indexOf('function updateInventoryGrid');
+  assert(fnStart >= 0, 'Missing updateInventoryGrid function');
+  const fnSnippet = html.slice(fnStart, fnStart + 1000);
+  assert(fnSnippet.includes('item.slot'), 'updateInventoryGrid must read item.slot to determine which slot to populate');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 

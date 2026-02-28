@@ -418,7 +418,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 15: Frontend - Interactive Features
 
 ### Inventory UI
-- [ ] Create inventory grid display (slot-based)
+- [x] Create inventory grid display (slot-based)
 - [ ] Add item tooltips on hover (stats, description)
 - [ ] Create drag-and-drop item movement
 - [ ] Add equipment slots display (weapon, armor, accessories)

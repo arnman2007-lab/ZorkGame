@@ -613,6 +613,58 @@
       if (copperEl) copperEl.textContent = copper;
     }
 
+    // Inventory grid display (slot-based)
+    var INVENTORY_SLOT_COUNT = 20;
+
+    (function () {
+      var container = document.getElementById('inventory-content');
+      container.style.cssText = 'display:grid; grid-template-columns: repeat(4, 1fr); gap:4px; padding:4px;';
+      for (var i = 0; i < INVENTORY_SLOT_COUNT; i++) {
+        var slot = document.createElement('div');
+        slot.id = 'inv-slot-' + i;
+        slot.title = 'Empty';
+        slot.className = 'inv-slot';
+        slot.style.cssText = 'aspect-ratio:1; border:1px dashed rgb(51 65 85); border-radius:3px; display:flex; flex-direction:column; align-items:center; justify-content:center; cursor:default; overflow:hidden; position:relative;';
+        container.appendChild(slot);
+      }
+    })();
+
+    // updateInventoryGrid(items)
+    // items: array of { slot, name, quantity } objects (slot is 0-based index)
+    function updateInventoryGrid(items) {
+      for (var i = 0; i < INVENTORY_SLOT_COUNT; i++) {
+        var slotEl = document.getElementById('inv-slot-' + i);
+        if (!slotEl) continue;
+        slotEl.innerHTML = '';
+        slotEl.title = 'Empty';
+        slotEl.style.borderStyle = 'dashed';
+        slotEl.style.borderColor = 'rgb(51 65 85)';
+        slotEl.style.backgroundColor = '';
+      }
+      if (!items || items.length === 0) return;
+      items.forEach(function (item) {
+        var idx = item.slot !== undefined ? item.slot : -1;
+        if (idx < 0 || idx >= INVENTORY_SLOT_COUNT) return;
+        var slotEl = document.getElementById('inv-slot-' + idx);
+        if (!slotEl) return;
+        slotEl.title = item.name || 'Item';
+        slotEl.style.borderStyle = 'solid';
+        slotEl.style.borderColor = 'rgb(71 85 105)';
+        slotEl.style.backgroundColor = 'rgb(30 41 59)';
+        var nameEl = document.createElement('span');
+        nameEl.style.cssText = 'font-size:9px; text-align:center; word-break:break-all; line-height:1.1; padding:1px; color:rgb(203 213 225);';
+        var abbr = item.name ? item.name.slice(0, 6) : '?';
+        nameEl.textContent = abbr;
+        slotEl.appendChild(nameEl);
+        if (item.quantity && item.quantity > 1) {
+          var qtyEl = document.createElement('span');
+          qtyEl.style.cssText = 'position:absolute; bottom:1px; right:2px; font-size:8px; color:rgb(148 163 184);';
+          qtyEl.textContent = item.quantity;
+          slotEl.appendChild(qtyEl);
+        }
+      });
+    }
+
     // Inventory sidebar collapse/expand toggle
     (function () {
       var toggleBtn = document.getElementById('inventory-toggle');
