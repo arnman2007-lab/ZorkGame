@@ -625,6 +625,50 @@ test('game-chat section has overflow-y-auto and chat-messages container', () => 
   assert(html.includes('id="chat-messages"'), 'Missing chat-messages container div inside game-chat');
 });
 
+// --- Chat Message Formatter Tests ---
+test('has formatChatMessage function', () => {
+  assert(html.includes('function formatChatMessage'), 'Missing formatChatMessage function in game script');
+});
+
+test('formatChatMessage adds [Shout] prefix for shout type', () => {
+  const fnStart = html.indexOf('function formatChatMessage');
+  assert(fnStart >= 0, 'Missing formatChatMessage function');
+  const fnSnippet = html.slice(fnStart, fnStart + 500);
+  assert(fnSnippet.includes('[Shout]'), 'formatChatMessage must add [Shout] prefix for shout type');
+});
+
+test('formatChatMessage adds [Whisper] prefix for whisper type', () => {
+  const fnStart = html.indexOf('function formatChatMessage');
+  const fnSnippet = html.slice(fnStart, fnStart + 500);
+  assert(fnSnippet.includes('[Whisper]'), 'formatChatMessage must add [Whisper] prefix for whisper type');
+});
+
+test('formatChatMessage adds [System] prefix for system type', () => {
+  const fnStart = html.indexOf('function formatChatMessage');
+  const fnSnippet = html.slice(fnStart, fnStart + 500);
+  assert(fnSnippet.includes('[System]'), 'formatChatMessage must add [System] prefix for system type');
+});
+
+test('formatChatMessage adds [Combat] prefix for combat type', () => {
+  const fnStart = html.indexOf('function formatChatMessage');
+  const fnSnippet = html.slice(fnStart, fnStart + 500);
+  assert(fnSnippet.includes('[Combat]'), 'formatChatMessage must add [Combat] prefix for combat type');
+});
+
+test('formatChatMessage say type has no prefix (empty string)', () => {
+  const fnStart = html.indexOf('function formatChatMessage');
+  const fnSnippet = html.slice(fnStart, fnStart + 500);
+  assert(fnSnippet.includes("'say'") || fnSnippet.includes('"say"'), 'formatChatMessage must handle say type');
+  assert(fnSnippet.includes("''") || fnSnippet.includes('""'), 'formatChatMessage say type must have empty prefix');
+});
+
+test('addChatMessage uses formatChatMessage to set message text', () => {
+  const fnStart = html.indexOf('function addChatMessage');
+  assert(fnStart >= 0, 'Missing addChatMessage function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('formatChatMessage'), 'addChatMessage must call formatChatMessage to format the displayed text');
+});
+
 // --- Chat Input / Prefix Command Support Tests ---
 test('commandInput.js has parseCommand function for / prefix', () => {
   assert(commandInputJs.includes('parseCommand'), 'commandInput.js must have a parseCommand function');

@@ -348,6 +348,21 @@
 
     // Chat message display area
     // type: 'say' | 'shout' | 'whisper' | 'system' | 'combat' | 'info' | default
+
+    // formatChatMessage: returns text with a prefix label based on message type
+    function formatChatMessage(type, text) {
+      var prefixMap = {
+        'say': '',
+        'shout': '[Shout] ',
+        'whisper': '[Whisper] ',
+        'system': '[System] ',
+        'combat': '[Combat] ',
+        'info': '[Info] '
+      };
+      var prefix = (prefixMap[type] !== undefined) ? prefixMap[type] : '';
+      return prefix + text;
+    }
+
     function addChatMessage(type, text) {
       var chatMessages = document.getElementById('chat-messages');
       var chatSection = document.getElementById('game-chat');
@@ -362,7 +377,7 @@
       var colorClass = colorMap[type] || 'text-slate-200';
       var p = document.createElement('p');
       p.className = 'text-xs leading-tight ' + colorClass;
-      p.textContent = text;
+      p.textContent = formatChatMessage(type, text);
       chatMessages.appendChild(p);
       chatSection.scrollTop = chatSection.scrollHeight;
     }
