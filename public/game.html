@@ -180,6 +180,30 @@
       }
     }
 
+    // Update visible items list in current location
+    // items: array of { id, name } objects
+    function updateLocationItems(items) {
+      var container = document.getElementById('location-items');
+      container.innerHTML = '';
+      if (!items || items.length === 0) return;
+      var label = document.createElement('span');
+      label.className = 'text-slate-500 text-xs uppercase tracking-wide mr-1';
+      label.textContent = 'Items:';
+      container.appendChild(label);
+      items.forEach(function(item, idx) {
+        var btn = document.createElement('button');
+        btn.className = 'text-amber-400 hover:text-amber-300 text-xs underline decoration-dotted transition-colors';
+        btn.textContent = item.name;
+        btn.addEventListener('click', function() {
+          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: 'examine ' + item.name } }));
+        });
+        container.appendChild(btn);
+        if (idx < items.length - 1) {
+          container.appendChild(document.createTextNode(', '));
+        }
+      });
+    }
+
     // Update location display from location data object
     // { title, zone, description }
     function updateLocationDisplay(data) {

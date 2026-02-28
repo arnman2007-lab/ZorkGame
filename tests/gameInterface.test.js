@@ -362,6 +362,50 @@ test('inventory toggle updates grid column width when collapsing', () => {
   assert(html.includes('32px'), 'inventory toggle must set collapsed sidebar width to 32px');
 });
 
+// --- Visible items list (clickable) tests ---
+test('has updateLocationItems function', () => {
+  assert(html.includes('function updateLocationItems'), 'Missing updateLocationItems function in game script');
+  assert(html.includes('location-items'), 'updateLocationItems must reference location-items element');
+});
+
+test('updateLocationItems clears location-items innerHTML before rendering', () => {
+  const fnStart = html.indexOf('function updateLocationItems');
+  assert(fnStart >= 0, 'Missing updateLocationItems function');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes("innerHTML = ''") || fnSnippet.includes('innerHTML=""'), 'updateLocationItems must clear location-items innerHTML before rendering');
+});
+
+test('updateLocationItems creates button elements for clickable items', () => {
+  const fnStart = html.indexOf('function updateLocationItems');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes("createElement('button')") || fnSnippet.includes('createElement("button")'), 'updateLocationItems must create button elements for each item');
+});
+
+test('updateLocationItems dispatches gameCommand event on item click', () => {
+  const fnStart = html.indexOf('function updateLocationItems');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('gameCommand'), 'updateLocationItems item click must dispatch a gameCommand event');
+  assert(fnSnippet.includes('CustomEvent'), 'updateLocationItems must use CustomEvent for gameCommand dispatch');
+});
+
+test('updateLocationItems uses examine command for item click', () => {
+  const fnStart = html.indexOf('function updateLocationItems');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('examine'), 'updateLocationItems must dispatch examine command when item is clicked');
+});
+
+test('updateLocationItems uses amber color for clickable item names', () => {
+  const fnStart = html.indexOf('function updateLocationItems');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('amber'), 'updateLocationItems must use amber color class on clickable item buttons');
+});
+
+test('updateLocationItems handles empty items array gracefully', () => {
+  const fnStart = html.indexOf('function updateLocationItems');
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  assert(fnSnippet.includes('length === 0') || fnSnippet.includes('!items') || fnSnippet.includes('items.length'), 'updateLocationItems must handle empty or null items array without errors');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 
