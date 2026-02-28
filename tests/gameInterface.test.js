@@ -1073,6 +1073,54 @@ test('char-level is positioned near char-name in the header', () => {
   assert(Math.abs(nameIdx - levelIdx) < 300, 'char-level must appear near char-name in the header (within 300 chars)');
 });
 
+// --- Quick Stats Panel Tests ---
+console.log('\n--- Quick Stats Panel Tests ---');
+
+test('quick-stats-panel element exists in DOM', () => {
+  const idx = html.indexOf('id="quick-stats-panel"');
+  assert(idx >= 0, 'Missing id="quick-stats-panel" element');
+});
+
+test('quick-stats panel contains all six stat elements (str, agi, int, wis, vit, lck)', () => {
+  const stats = ['stat-str', 'stat-agi', 'stat-int', 'stat-wis', 'stat-vit', 'stat-lck'];
+  stats.forEach(function(id) {
+    assert(html.includes('id="' + id + '"'), 'Missing id="' + id + '" stat element in quick-stats panel');
+  });
+});
+
+test('stat elements show default value of 10', () => {
+  const strIdx = html.indexOf('id="stat-str"');
+  assert(strIdx >= 0, 'Missing id="stat-str" element');
+  const snippet = html.slice(strIdx, strIdx + 80);
+  assert(snippet.includes('10'), 'stat-str must display default value of 10');
+});
+
+test('quick-stats panel has a Stats label heading', () => {
+  const panelIdx = html.indexOf('id="quick-stats-panel"');
+  assert(panelIdx >= 0, 'Missing id="quick-stats-panel" element');
+  const snippet = html.slice(panelIdx, panelIdx + 300);
+  assert(snippet.includes('Stats'), 'quick-stats-panel must have a "Stats" label heading');
+});
+
+test('updateQuickStats function exists', () => {
+  assert(html.includes('function updateQuickStats'), 'Missing updateQuickStats function');
+});
+
+test('updateQuickStats updates each stat element by key', () => {
+  const fnStart = html.indexOf('function updateQuickStats');
+  assert(fnStart >= 0, 'Missing updateQuickStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 400);
+  assert(fnSnippet.includes('stat-str') || fnSnippet.includes('statMap'), 'updateQuickStats must map stat keys to DOM element IDs');
+  assert(fnSnippet.includes('textContent'), 'updateQuickStats must set textContent on stat elements');
+});
+
+test('updateQuickStats only updates stats that are defined (guard check)', () => {
+  const fnStart = html.indexOf('function updateQuickStats');
+  assert(fnStart >= 0, 'Missing updateQuickStats function');
+  const fnSnippet = html.slice(fnStart, fnStart + 400);
+  assert(fnSnippet.includes('!== undefined') || fnSnippet.includes('!= null') || fnSnippet.includes('in stats'), 'updateQuickStats must guard updates with a defined check');
+});
+
 console.log('');
 console.log(`Results: ${passed} passed, ${failed} failed`);
 

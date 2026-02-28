@@ -113,6 +113,18 @@
       <div id="inventory-content" class="flex-1 p-2">
         <!-- Inventory slots inserted by Phase 15 tasks -->
       </div>
+      <!-- Quick Stats Panel -->
+      <div id="quick-stats-panel" class="border-t border-slate-700 px-3 py-2 flex-shrink-0">
+        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Stats</div>
+        <div id="quick-stats" class="grid grid-cols-2 gap-x-3 gap-y-0.5">
+          <div class="flex justify-between"><span class="text-slate-500 text-xs">STR</span><span id="stat-str" class="text-slate-300 text-xs font-medium">10</span></div>
+          <div class="flex justify-between"><span class="text-slate-500 text-xs">AGI</span><span id="stat-agi" class="text-slate-300 text-xs font-medium">10</span></div>
+          <div class="flex justify-between"><span class="text-slate-500 text-xs">INT</span><span id="stat-int" class="text-slate-300 text-xs font-medium">10</span></div>
+          <div class="flex justify-between"><span class="text-slate-500 text-xs">WIS</span><span id="stat-wis" class="text-slate-300 text-xs font-medium">10</span></div>
+          <div class="flex justify-between"><span class="text-slate-500 text-xs">VIT</span><span id="stat-vit" class="text-slate-300 text-xs font-medium">10</span></div>
+          <div class="flex justify-between"><span class="text-slate-500 text-xs">LCK</span><span id="stat-lck" class="text-slate-300 text-xs font-medium">10</span></div>
+        </div>
+      </div>
     </aside>
 
     <!-- Chat Messages -->
@@ -196,6 +208,17 @@
         document.getElementById('exp-bar').style.width = expPct + '%';
         document.getElementById('exp-text').textContent = Math.floor(expPct) + '%';
       }
+    }
+
+    // Update quick stats panel from character stats object
+    // { str, agi, int, wis, vit, lck }
+    function updateQuickStats(stats) {
+      var statMap = { str: 'stat-str', agi: 'stat-agi', int: 'stat-int', wis: 'stat-wis', vit: 'stat-vit', lck: 'stat-lck' };
+      Object.keys(statMap).forEach(function(key) {
+        if (stats[key] !== undefined) {
+          document.getElementById(statMap[key]).textContent = stats[key];
+        }
+      });
     }
 
     // Update visible items list in current location
