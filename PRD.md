@@ -433,7 +433,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add combat log display (damage dealt, received)
 - [x] Create health bars for enemies
 - [x] Add skill selection menu during combat
-- [ ] Create combat victory/defeat modal
+- [x] Create combat victory/defeat modal
 
 ### Minimap
 - [ ] Create minimap canvas element
