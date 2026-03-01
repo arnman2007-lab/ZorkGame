@@ -17,6 +17,14 @@ var MinimapCanvas = (function () {
   var COLOR_FOG           = '#0f172a'; // slate-900  (unexplored – identical to BG)
   var COLOR_COORDS_TEXT   = '#94a3b8'; // slate-400 – coordinate label text
 
+  // Location marker colors
+  var COLOR_MARKER_NPC    = '#ef4444'; // red-500  – NPC present (top-left corner dot)
+  var COLOR_MARKER_ITEM   = '#22c55e'; // green-500 – item present (top-right corner dot)
+  var COLOR_MARKER_EXIT   = '#3b82f6'; // blue-500  – exit present (bottom-left corner dot)
+
+  // Valid marker types
+  var MARKER_TYPES = ['npc', 'item', 'exit'];
+
   // Zoom level configuration: each entry has gridSize (must be odd) and tileSize.
   // Level 1 = most zoomed out (many tiles, small pixels).
   // Level 2 = default.
@@ -62,6 +70,9 @@ var MinimapCanvas = (function () {
   // Explored tiles: key "x,y" → true
   var _explored = {};
 
+  // Location markers: key "x,y" → { npc: bool, item: bool, exit: bool }
+  var _markers = {};
+
   // _exploredKey: returns string key for a world coordinate pair
   function _exploredKey(x, y) {
     return x + ',' + y;
@@ -90,6 +101,70 @@ var MinimapCanvas = (function () {
   // clearExplored: reset all explored state
   function clearExplored() {
     _explored = {};
+  }
+
+  // setMarkers: replace all location markers with a new list.
+  // markerList: array of { x: number, y: number, type: 'npc'|'item'|'exit' }
+  // Unknown types are silently ignored.
+  function setMarkers(markerList) {
+    _markers = {};
+    if (!Array.isArray(markerList)) return;
+    for (var i = 0; i < markerList.length; i++) {
+      var m = markerList[i];
+      if (!m || MARKER_TYPES.indexOf(m.type) === -1) continue;
+      var key = _exploredKey(Number(m.x) || 0, Number(m.y) || 0);
+      if (!_markers[key]) _markers[key] = {};
+      _markers[key][m.type] = true;
+    }
+  }
+
+  // clearMarkers: remove all location markers.
+  function clearMarkers() {
+    _markers = {};
+  }
+
+  // getMarkers: returns a shallow copy of the markers state object.
+  // Each key is "x,y" and the value is an object like { npc: true, item: true }.
+  function getMarkers() {
+    var copy = {};
+    var keys = Object.keys(_markers);
+    for (var i = 0; i < keys.length; i++) {
+      copy[keys[i]] = {};
+      var types = Object.keys(_markers[keys[i]]);
+      for (var j = 0; j < types.length; j++) {
+        copy[keys[i]][types[j]] = true;
+      }
+    }
+    return copy;
+  }
+
+  // _getMarkerDotSize: returns the pixel size of a marker dot for the current tile size.
+  function _getMarkerDotSize() {
+    return Math.max(2, Math.floor(_getTileSize() / 6));
+  }
+
+  // _drawMarkers: draws location marker dots onto ctx for a given tile.
+  // col, row: grid position. worldX, worldY: world coordinates.
+  function _drawMarkers(ctx, col, row, worldX, worldY) {
+    var key = _exploredKey(worldX, worldY);
+    var tileMarkers = _markers[key];
+    if (!tileMarkers) return;
+    var tz = _getTileSize();
+    var dotSize = _getMarkerDotSize();
+    var tilePixelX = col * tz;
+    var tilePixelY = row * tz;
+    if (tileMarkers.npc) {
+      ctx.fillStyle = COLOR_MARKER_NPC;
+      ctx.fillRect(tilePixelX + 1, tilePixelY + 1, dotSize, dotSize);
+    }
+    if (tileMarkers.item) {
+      ctx.fillStyle = COLOR_MARKER_ITEM;
+      ctx.fillRect(tilePixelX + tz - 1 - dotSize, tilePixelY + 1, dotSize, dotSize);
+    }
+    if (tileMarkers.exit) {
+      ctx.fillStyle = COLOR_MARKER_EXIT;
+      ctx.fillRect(tilePixelX + 1, tilePixelY + tz - 1 - dotSize, dotSize, dotSize);
+    }
   }
 
   // _getCanvas: returns canvas DOM element
@@ -206,6 +281,11 @@ var MinimapCanvas = (function () {
         ctx.fillStyle = color;
         // 1px gap between tiles for grid feel
         ctx.fillRect(col * tw, row * th, tw - 1, th - 1);
+
+        // Draw location markers (NPCs, items, exits) on explored non-center tiles
+        if (!isCenter && _isExplored(worldX, worldY)) {
+          _drawMarkers(ctx, col, row, worldX, worldY);
+        }
       }
     }
 
@@ -376,6 +456,10 @@ var MinimapCanvas = (function () {
     COLOR_FOG:            COLOR_FOG,
     COLOR_BG:             COLOR_BG,
     COLOR_COORDS_TEXT:    COLOR_COORDS_TEXT,
+    COLOR_MARKER_NPC:     COLOR_MARKER_NPC,
+    COLOR_MARKER_ITEM:    COLOR_MARKER_ITEM,
+    COLOR_MARKER_EXIT:    COLOR_MARKER_EXIT,
+    MARKER_TYPES:         MARKER_TYPES,
     _getCanvas:           _getCanvas,
     _getContainer:        _getContainer,
     _getCoordsEl:         _getCoordsEl,
@@ -384,6 +468,11 @@ var MinimapCanvas = (function () {
     markExplored:         markExplored,
     getExplored:          getExplored,
     clearExplored:        clearExplored,
+    setMarkers:           setMarkers,
+    clearMarkers:         clearMarkers,
+    getMarkers:           getMarkers,
+    _getMarkerDotSize:    _getMarkerDotSize,
+    _drawMarkers:         _drawMarkers,
     updatePosition:           updatePosition,
     getCurrentPosition:       getCurrentPosition,
     getSize:                  getSize,

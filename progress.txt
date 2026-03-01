@@ -9654,3 +9654,111 @@ Total tests: 3299 passing
   - coordsEl can be injected via options.coordsEl for tests; falls back to getElementById(COORDS_ID)
   - updatePosition(x, y, options) is the single entry point for position changes – handles redraw + label update
   - Next task: Create explored area renderer (fog of war) – track visited tiles with a Set or Map
+
+## Iteration N - Create explored area renderer (fog of war)
+- What was implemented:
+  - Added fog-of-war state tracking to MinimapCanvas (`_explored` object, key: "x,y")
+  - New public API: `markExplored(x, y)`, `getExplored()`, `clearExplored()`
+  - New constant: `COLOR_EXPLORED` (#162032) for outer-edge explored tiles (dist >= 4)
+  - Modified `draw()` to render unexplored tiles as COLOR_FOG, explored tiles with proximity colors
+  - Modified `updatePosition(x, y)` to auto-mark the entire 9x9 viewport as explored on each call
+  - Updated minimapCanvas.test.js: fixed two proximity-color tests to call markExplored first
+  - Added COLOR_EXPLORED to the API surface test
+  - Created tests/minimapFogOfWar.test.js (22 tests covering all new behavior)
+
+- Files changed:
+  - public/js/minimapCanvas.js (updated)
+  - tests/minimapCanvas.test.js (updated – fixed 2 proximity tests + API surface)
+  - tests/minimapFogOfWar.test.js (new – 22 tests)
+  - package.json (added minimapFogOfWar to test script and test:minimapFogOfWar shortcut)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - MinimapCanvas uses module-level `_explored = {}` for fog-of-war state
+  - Call `clearExplored()` at the start of tests that need clean fog state to avoid cross-test contamination
+  - `updatePosition(x, y)` marks the full GRID_SIZE×GRID_SIZE viewport (81 tiles for 9x9) as explored
+  - draw() color logic: unexplored → COLOR_FOG; explored dist≤1 → COLOR_NEAR; dist≤3 → COLOR_MEDIUM; dist≥4 → COLOR_EXPLORED
+  - The `getExplored()` method returns a shallow copy (safe for mutation in tests)
+  - Tests in minimapCanvas.test.js run sequentially with shared module state – always clearExplored() before proximity tests
+---
+---
+
+## Iteration N - Add clickable movement on minimap
+- What was implemented:
+  - Added `_tileClickToDirection(pixelX, pixelY)` – pure helper that converts canvas pixel coords to 8-way direction ('n','s','e','w','ne','nw','se','sw') or null for center tile
+  - Added `attachClickHandler(options)` – attaches click listener to minimap canvas; calls `options.onMove(direction)` on non-center tile clicks; sets cursor:pointer
+  - Added `detachClickHandler(options)` – removes attached listener, clears cursor style
+  - Internal `_clickHandler` module-level ref enables clean detach/re-attach
+  - Wired up in game.html minimap init IIFE: dispatches `gameCommand` CustomEvent with direction as command
+  - 39-test suite in tests/minimapClickHandler.test.js (all pass)
+  - Added test:minimapClickHandler shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/minimapCanvas.js (added _tileClickToDirection, attachClickHandler, detachClickHandler, _clickHandler)
+  - tests/minimapClickHandler.test.js (new – 39 tests)
+  - public/game.html (wired attachClickHandler in minimap init block)
+  - package.json (added test script + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - _tileClickToDirection uses Math.floor(pixelX / TILE_SIZE) then clamps, then uses Math.sign(dx/dy)
+  - For far tiles (dist>1), direction is the same as adjacent tile in same quadrant (Math.sign)
+  - attachClickHandler stores listener in _clickHandler at module scope; call detachClickHandler before re-attaching to avoid duplicates
+  - event.offsetX / event.offsetY give canvas-relative coordinates (correct for canvas click events)
+  - Test mock canvas needs addEventListener/removeEventListener/_fire to simulate DOM events
+  - MinimapCanvas._clickHandler module state persists across tests – always detachClickHandler in cleanup
+---
+
+## Iteration N - Create zoom controls for minimap
+- What was implemented:
+  - Added zoom level support to public/js/minimapCanvas.js
+  - ZOOM_LEVELS array: level 1 (13x13, 11px), level 2 (9x9, 16px default), level 3 (5x5, 28px)
+  - New functions: zoomIn(), zoomOut(), getZoomLevel(), setZoomLevel()
+  - draw() now resizes canvas automatically to match current zoom level
+  - updatePosition() and _tileClickToDirection() use zoom-aware _getGridSize()/_getTileSize()
+  - Existing constants GRID_SIZE=9, TILE_SIZE=16 unchanged (still refer to default level)
+  - All existing minimap tests continue to pass (run at default zoom level 2)
+  - Created tests/minimapZoomControls.test.js with 47 tests
+
+- Files changed:
+  - public/js/minimapCanvas.js (updated with zoom support)
+  - tests/minimapZoomControls.test.js (new)
+  - package.json (added test:minimapZoomControls script, added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Keep default constants (GRID_SIZE, TILE_SIZE) unchanged so existing tests pass
+  - Use _getGridSize()/_getTileSize() helpers everywhere draw/init/movement uses those values
+  - draw() must resize canvas.width/canvas.height AFTER ctx check (don't resize invalid canvases)
+  - Always call setZoomLevel(DEFAULT_ZOOM) at start and end of zoom tests to avoid state pollution
+  - ZOOM_LEVELS gridSize must be odd numbers (player centering requires odd grid dimensions)
+  - setZoomLevel("bad") falls back to DEFAULT_ZOOM (isFinite check on Number() conversion)
+---
+---
+
+## Iteration N - Add location markers (NPCs, items, exits)
+- What was implemented:
+  - Added three marker color constants: COLOR_MARKER_NPC (#ef4444 red), COLOR_MARKER_ITEM (#22c55e green), COLOR_MARKER_EXIT (#3b82f6 blue)
+  - Added MARKER_TYPES array: ['npc', 'item', 'exit']
+  - Added module-level _markers = {} state (key: "x,y" → { npc: bool, item: bool, exit: bool })
+  - New API: setMarkers(list), clearMarkers(), getMarkers()
+  - New helpers: _getMarkerDotSize() and _drawMarkers(ctx, col, row, worldX, worldY)
+  - draw() now calls _drawMarkers() on every non-center explored tile after the tile fill
+  - Each marker type draws a small dot (max(2, floor(tileSize/6))px) in a fixed corner: NPC=top-left, item=top-right, exit=bottom-left
+  - Created tests/minimapLocationMarkers.test.js (40 tests, all pass)
+  - Added test:minimapLocationMarkers shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/minimapCanvas.js (updated)
+  - tests/minimapLocationMarkers.test.js (new – 40 tests)
+  - package.json (added test script + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - _markers uses same key format as _explored ("x,y") for consistent lookups
+  - setMarkers() always replaces entire _markers state (full replace, not additive)
+  - Markers are only drawn on non-center, explored tiles (center = player position)
+  - _drawMarkers() is called after the tile fillRect, so markers overlay the tile background
+  - dot corners: NPC top-left (x+1, y+1), item top-right (x+tz-1-dot, y+1), exit bottom-left (x+1, y+tz-1-dot)
+  - Always call clearMarkers() in test cleanup to avoid state pollution across tests
+  - getMarkers() returns a deep-ish copy (copies type flags too) to prevent mutation
