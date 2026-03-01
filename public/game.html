@@ -39,6 +39,7 @@
   <script src="/js/combatEnemyHealthBars.js"></script>
   <script src="/js/combatSkillMenu.js"></script>
   <script src="/js/minimapCanvas.js"></script>
+  <script src="/js/npcDialogue.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
 
@@ -289,7 +290,7 @@
     }
 
     // Update visible NPCs list in current location
-    // npcs: array of { id, name } objects
+    // npcs: array of { id, name, dialogue, choices } objects
     function updateLocationNpcs(npcs) {
       var container = document.getElementById('location-npcs');
       container.innerHTML = '';
@@ -303,7 +304,11 @@
         btn.className = 'text-green-400 hover:text-green-300 text-xs underline decoration-dotted transition-colors';
         btn.textContent = npc.name;
         btn.addEventListener('click', function() {
-          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: 'talk ' + npc.name } }));
+          NpcDialogue.open(npc, {
+            onCommand: function(command) {
+              document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: command } }));
+            }
+          });
         });
         container.appendChild(btn);
         if (idx < npcs.length - 1) {
@@ -382,6 +387,9 @@
         });
       }
     }
+
+    // Initialize NPC dialogue modal
+    NpcDialogue.init();
 
     // Initialize minimap canvas and set initial player position indicator
     (function () {
