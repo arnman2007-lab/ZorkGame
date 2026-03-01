@@ -479,7 +479,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add targeted broadcast utility (send to specific players)
 - [x] Create global broadcast utility (server-wide messages)
 - [x] Add broadcast filtering (ignore muted players)
-- [ ] Create broadcast rate limiting (prevent spam)
+- [x] Create broadcast rate limiting (prevent spam)
 - [ ] Add broadcast priority queue (important messages first)
 
 ---
