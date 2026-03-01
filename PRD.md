@@ -462,7 +462,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add connection status indicator (online/offline)
 - [x] Create automatic reconnection logic
 - [x] Add heartbeat/ping system to keep connection alive
-- [ ] Create message queue for offline actions
+- [x] Create message queue for offline actions
 - [ ] Add connection error handling and retry
 
 ### Real-Time Updates
