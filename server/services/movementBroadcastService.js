@@ -493,6 +493,14 @@ function broadcastMovement(moveResult) {
 }
 
 /**
+ * Get all connected client IDs (all registered WebSocket clients)
+ * @returns {string[]} Array of all connected client IDs
+ */
+function getAllConnectedClientIds() {
+  return Array.from(clientToCharacter.keys());
+}
+
+/**
  * Get statistics about current tracking state
  * @returns {Object} Statistics object
  */
@@ -537,6 +545,7 @@ module.exports = {
   removeClientFromAllLocations,
   getClientsAtLocation,
   updateCharacterLocation,
+  getAllConnectedClientIds,
 
   // Broadcasting
   broadcastToLocation,

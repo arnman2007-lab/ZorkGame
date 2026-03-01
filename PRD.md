@@ -477,7 +477,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Server-Side Broadcasting
 - [x] Create room broadcast utility (send to all in location)
 - [x] Add targeted broadcast utility (send to specific players)
-- [ ] Create global broadcast utility (server-wide messages)
+- [x] Create global broadcast utility (server-wide messages)
 - [ ] Add broadcast filtering (ignore muted players)
 - [ ] Create broadcast rate limiting (prevent spam)
 - [ ] Add broadcast priority queue (important messages first)
