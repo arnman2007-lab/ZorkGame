@@ -442,7 +442,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add clickable movement on minimap
 - [x] Create zoom controls for minimap
 - [x] Add location markers (NPCs, items, exits)
-- [ ] Create minimap toggle (show/hide)
+- [x] Create minimap toggle (show/hide)
 
 ### Interactive Elements
 - [ ] Create clickable NPC names (open dialogue)

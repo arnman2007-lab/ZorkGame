@@ -369,6 +369,55 @@ var MinimapCanvas = (function () {
     return { width: _getGridSize() * _getTileSize(), height: _getGridSize() * _getTileSize() };
   }
 
+  // Minimap visibility state
+  var CONTENT_ID = 'minimap-content';
+  var _visible = true;
+
+  // _getContent: returns the minimap content wrapper element (holds canvas, hides on toggle)
+  // options: { contentEl, document }
+  function _getContent(options) {
+    if (options && options.contentEl !== undefined) return options.contentEl;
+    var doc = (options && options.document) || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return null;
+    return doc.getElementById(CONTENT_ID);
+  }
+
+  // isVisible: returns true if the minimap content is currently shown
+  function isVisible() {
+    return _visible;
+  }
+
+  // show: display the minimap content area.
+  // options: { contentEl, document }
+  // Returns true (the new visible state).
+  function show(options) {
+    _visible = true;
+    var content = _getContent(options);
+    if (content) content.style.display = '';
+    return _visible;
+  }
+
+  // hide: conceal the minimap content area.
+  // options: { contentEl, document }
+  // Returns false (the new visible state).
+  function hide(options) {
+    _visible = false;
+    var content = _getContent(options);
+    if (content) content.style.display = 'none';
+    return _visible;
+  }
+
+  // toggle: flip minimap visibility.
+  // options: { contentEl, document }
+  // Returns the new visible state (true = now shown, false = now hidden).
+  function toggle(options) {
+    if (_visible) {
+      return hide(options);
+    } else {
+      return show(options);
+    }
+  }
+
   // Internal reference to the attached click listener (for cleanup)
   var _clickHandler = null;
 
@@ -482,7 +531,13 @@ var MinimapCanvas = (function () {
     zoomOut:                  zoomOut,
     _tileClickToDirection:    _tileClickToDirection,
     attachClickHandler:       attachClickHandler,
-    detachClickHandler:       detachClickHandler
+    detachClickHandler:       detachClickHandler,
+    CONTENT_ID:               CONTENT_ID,
+    _getContent:              _getContent,
+    isVisible:                isVisible,
+    show:                     show,
+    hide:                     hide,
+    toggle:                   toggle
   };
 })();
 
