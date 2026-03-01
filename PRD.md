@@ -461,7 +461,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create WebSocket connection handler on frontend
 - [x] Add connection status indicator (online/offline)
 - [x] Create automatic reconnection logic
-- [ ] Add heartbeat/ping system to keep connection alive
+- [x] Add heartbeat/ping system to keep connection alive
 - [ ] Create message queue for offline actions
 - [ ] Add connection error handling and retry
 

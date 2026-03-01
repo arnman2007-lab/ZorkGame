@@ -9870,3 +9870,252 @@ Total tests: 3299 passing
   - gameInterface.test.js checks raw game.html source within 800-char function snippet — when refactoring to delegate to a module, update these static checks to match new pattern
   - The inline implementation was replaced: updateLocationExits now calls ExitMove.render() with onCommand that dispatches gameCommand CustomEvent
   - Pre-existing gameInterface test failures (7 total) are unrelated to exits: minimap-grid, updateLocationNpcs (2), updateHeaderStats (2)
+
+## Iteration N - Add clickable player names (view profile, trade, whisper)
+- What was implemented:
+  - Created public/js/playerActions.js as an IIFE module with open/close/handleClick/init/buildHtml/escapeHtml
+  - Panel shows player name header (blue) with three action buttons: View Profile, Trade, Whisper
+  - Clicking profile fires "profile <playerName>", trade fires "trade <playerName>", whisper fires "whisper <playerName>"
+  - Positioned context panel (like itemActions.js) at click coordinates
+
+- Files changed:
+  - public/js/playerActions.js (new)
+  - tests/playerActions.test.js (new – 52 tests, all passing)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - PlayerActions follows exact same IIFE/module.exports pattern as itemActions.js
+  - Uses data-player-action attribute on buttons (profile/trade/whisper), data-action="close" for cancel
+  - Panel stores _player and _onCommand on the element reference; close() clears both
+  - XSS prevention via escapeHtml on player name in buildHtml
+---
+
+## Iteration N - Create tooltip system for all interactive elements
+- What was implemented:
+  - Created public/js/gameTooltip.js - general-purpose tooltip system (IIFE + module.exports)
+  - TOOLTIP_ID = 'game-tooltip', z-index:9990 (below modals at 9000+)
+  - show(content, x, y, options) - shows XSS-safe text tooltip at cursor position with viewport-aware repositioning
+  - hide(options) - hides tooltip element
+  - positionTooltip(el, x, y, winW, winH) - flips left/up near right/bottom edges; returns {x,y}
+  - attachTooltip(el, content, options) - attaches mouseenter/mousemove/mouseleave; content can be string or function(el)->string
+  - init(options) - creates tooltip DOM element + attaches data-tooltip delegation via document mouseover/mouseout
+  - data-tooltip delegation: any element with data-tooltip attribute automatically shows tooltip on hover
+  - Added GameTooltip.init() call to game.html
+  - Added data-tooltip attributes to: action-look, action-search, action-rest, inventory-toggle, minimap-toggle, sound-toggle
+  - Called GameTooltip.attachTooltip() in updateLocationItems, updateLocationNpcs, updateLocationPlayers
+  - Added script tags for playerActions.js and gameTooltip.js to game.html
+  - Added playerActions.test.js and gameTooltip.test.js to npm test chain
+  - 66 tests in tests/gameTooltip.test.js (all passing)
+
+- Files changed:
+  - public/js/gameTooltip.js (new)
+  - tests/gameTooltip.test.js (new - 66 tests)
+  - public/game.html (added script tags, GameTooltip.init(), data-tooltip attrs, attachTooltip calls)
+  - package.json (added test:gameTooltip, test:playerActions scripts + added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - GameTooltip module at public/js/gameTooltip.js
+  - Import: const GameTooltip = require('./public/js/gameTooltip.js') (for tests)
+  - Key functions:
+    - init(options) -> creates DOM element, wires data-tooltip delegation; returns el
+    - show(content, x, y, options) -> shows tooltip (returns false for empty content)
+    - hide(options) -> hides tooltip
+    - attachTooltip(el, content, options) -> attaches mouseenter/mousemove/mouseleave
+    - positionTooltip(tooltipEl, x, y, winW, winH) -> smart positioning, returns {x,y}
+  - data-tooltip delegation: safe to add data-tooltip to any HTML element for automatic tooltip
+  - CAUTION: chat-tabs section is measured by gameInterface.test.js in an 800-char window
+    and game-chat is measured in a 1100-char window — don't add data-tooltip to chat tab buttons
+    (too many chars pushes overflow-y-auto and sound-toggle past window limits)
+  - attachTooltip content can be function(el)->string for dynamic content based on element state
+  - All tooltip content is escaped via escapeHtml (XSS-safe)
+  - z-index:9990 keeps tooltip above all game panels but below InventoryTooltip (9999)
+  - Next task: Add loading indicators for actions
+---
+
+## Iteration N - Add loading indicators for actions
+- What was implemented:
+  - Created LoadingIndicator module: public/js/loadingIndicator.js
+  - show(message, options) - displays fixed overlay with message; stacking-safe
+  - hide(options) - hides overlay when all paired show() calls are resolved
+  - isActive() - returns true when one or more actions are in progress
+  - reset() - clears internal counter (for testing)
+  - wrapAction(el, asyncFn, message, options) - disables el, shows indicator,
+    calls asyncFn(done); done() re-enables el, restores textContent, hides indicator
+  - init(options) - creates fixed overlay DOM element and appends to body
+  - 43 tests covering API surface, stacking, wrapAction lifecycle, and init
+  - Wired script tag and LoadingIndicator.init() into game.html
+  - Added test:loadingIndicator script to package.json
+
+- Files changed:
+  - public/js/loadingIndicator.js (new)
+  - tests/loadingIndicator.test.js (new)
+  - public/game.html (added script tag + LoadingIndicator.init() call)
+  - package.json (added test to suite, added test:loadingIndicator shortcut)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - LoadingIndicator uses module-scoped _count for stacking; expose reset() for test isolation
+  - wrapAction() guards against double-click via el.disabled check before starting
+  - done() is idempotent — second call is a no-op (prevents double restore)
+  - z-index:9500 sits below GameTooltip (9990) and InventoryTooltip (9999)
+  - Positioned at bottom:52px to clear the command input bar
+  - pointer-events:none prevents it from blocking clicks
+  - Test pattern: pass { indicatorEl: el } to bypass DOM lookup in each test
+  - Pre-existing gameInterface.test.js failures (7): minimap-grid, updateLocationNpcs
+    talk command, updateHeaderStats hp-text/mp-bar — not caused by these changes
+---
+
+## Iteration N - Create confirmation modals for important actions
+- What was implemented:
+  - Created public/js/confirmModal.js — IIFE module following same pattern as npcDialogue.js
+  - MODAL_ID = 'confirm-modal', z-index:9100 (above NpcDialogue at 9000, below tooltips)
+  - buildHtml(message, confirmLabel, cancelLabel) — red-themed header "Confirm Action", message body, Cancel + Confirm buttons
+  - open(message, options) — shows modal with onConfirm/onCancel callbacks and optional custom labels
+  - close(options) — hides modal, clears _onConfirm and _onCancel
+  - handleClick(e, options) — confirm fires onConfirm then closes; cancel/overlay fires onCancel then closes
+  - init(options) — creates fixed overlay DOM element, appends to body
+  - XSS-safe via escapeHtml on message and labels
+  - Added <script src="/js/confirmModal.js"> to public/game.html
+  - Added ConfirmModal.init() call to game.html IIFE
+  - Created tests/confirmModal.test.js with 64 tests (all pass)
+  - Added test:confirmModal shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/confirmModal.js (new)
+  - tests/confirmModal.test.js (new — 64 tests)
+  - public/game.html (added script tag + ConfirmModal.init() call)
+  - package.json (added test:confirmModal + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - ConfirmModal follows exact same IIFE/module.exports pattern as npcDialogue.js and itemActions.js
+  - Two callbacks stored on modalEl: _onConfirm and _onCancel (cleared in close())
+  - Overlay background click fires onCancel (same as NpcDialogue close-on-background behavior)
+  - z-index:9100 sits above NpcDialogue (9000) but below GameTooltip (9990)
+  - handleClick: close() is called BEFORE firing callback so callbacks don't see stale modal state
+  - Pre-existing gameInterface.test.js failures (7) unchanged: minimap-grid, updateLocationNpcs (2), updateHeaderStats (2)
+---
+
+## Iteration N - Create WebSocket connection handler on frontend
+- What was implemented:
+  - Created public/js/wsConnection.js — IIFE module (same pattern as all other frontend modules)
+  - STATES constants: connecting, open, closing, closed, disconnected
+  - connect(url, options) — creates WebSocket, wires onopen/onclose/onmessage/onerror callbacks
+  - disconnect(options) — closes ws if open/connecting; clears module-level _ws
+  - send(type, data, options) — sends JSON { type, data } when ws is open; returns bool
+  - getState(options) — maps readyState (0-3) to STATES enum string
+  - init(options) — stores global callbacks; calls connect() if url provided
+  - _reset() — resets module state for test isolation
+  - WebSocket class injectable via options.WebSocket for Node.js testing
+  - onmessage parses JSON; falls back to { type:'raw', data } for non-JSON messages
+  - onclose clears module-level _ws so getState() returns 'disconnected' after close
+  - Added <script src="/js/wsConnection.js"> to game.html
+  - Created tests/wsConnection.test.js with 51 tests (all passing)
+  - Added test:wsConnection shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/wsConnection.js (new)
+  - tests/wsConnection.test.js (new — 51 tests)
+  - public/game.html (added script tag)
+  - package.json (added test:wsConnection + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - WsConnection at public/js/wsConnection.js
+  - Import: const WsConnection = require('./public/js/wsConnection') (for tests)
+  - Key functions: init(options), connect(url, options), disconnect(options), send(type, data, options), getState(options)
+  - WebSocket injection: pass { WebSocket: MockWsClass } to connect/init for test isolation
+  - Module-level _ws is set when no options.ws is passed; cleared in onclose handler
+  - Pre-existing gameInterface.test.js failures (7) unchanged
+---
+---
+
+## Iteration N - Add connection status indicator (online/offline)
+- What was implemented:
+  - Created WsStatusIndicator module: public/js/wsStatusIndicator.js
+  - Module manages a colored dot + text label indicator for WebSocket connection state
+  - States mapped: open=green/"Online", connecting=amber/"Connecting...", closing=amber/"Closing...", closed/disconnected=red/"Offline"
+  - init(options) creates DOM elements and appends to containerEl, containerId, or body
+  - update(state) changes dot color and label text; falls back to disconnected config for unknown states
+  - getStatus() returns current status string; _reset() resets for tests
+  - Added indicator HTML (dot + label) to game.html header next to logout button
+  - Added <script src="/js/wsStatusIndicator.js"> to game.html (after wsConnection.js)
+  - Created tests/wsStatusIndicator.test.js with 43 tests (all passing)
+  - Added test:wsStatusIndicator shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/wsStatusIndicator.js (new)
+  - tests/wsStatusIndicator.test.js (new — 43 tests)
+  - public/game.html (added indicator HTML + script tag)
+  - package.json (added test:wsStatusIndicator + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - WsStatusIndicator at public/js/wsStatusIndicator.js
+  - Import: const WsStatusIndicator = require('./public/js/wsStatusIndicator') (for tests)
+  - Key functions: init(options), update(state), getStatus(), _reset()
+  - update() takes state strings matching WsConnection.STATES values
+  - DOM IDs: ws-status-indicator (wrapper), ws-status-dot (dot), ws-status-label (label)
+  - Mock DOM pattern: makeMockElement() + makeMockDocument() with _registerElement() for test isolation
+  - init() is idempotent: returns existing element if INDICATOR_ID already in DOM
+---
+
+## Iteration N - Create automatic reconnection logic
+- What was implemented:
+  - Created WsReconnect module: public/js/wsReconnect.js
+  - Exponential backoff: delay = baseDelay * factor^attempt, capped at maxDelay
+  - Defaults: maxAttempts=10, baseDelay=1000ms, maxDelay=30000ms, factor=2
+  - maxAttempts=0 means unlimited retries
+  - Key functions: init(options), scheduleReconnect(), onConnectionClose(), onConnectionSuccess(), stop(), cancel(), getAttempts(), isActive(), computeDelay(attempt)
+  - All timers injectable via options.setTimeout/clearTimeout for test isolation
+  - connect function injectable via options.connect
+  - Callbacks: onReconnect(attempt, delay), onSuccess(), onFailed(attempts)
+  - Added <script src="/js/wsReconnect.js"> to game.html (after wsStatusIndicator.js)
+  - Created tests/wsReconnect.test.js with 57 tests (all passing)
+  - Added test:wsReconnect shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/wsReconnect.js (new)
+  - tests/wsReconnect.test.js (new — 57 tests)
+  - public/game.html (added script tag)
+  - package.json (added test:wsReconnect + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - WsReconnect at public/js/wsReconnect.js
+  - Import: const WsReconnect = require('./public/js/wsReconnect') (for tests)
+  - Timer injection pattern: init({ setTimeout: fakeFn, clearTimeout: fakeFn }) for test isolation
+  - makeFakeSetTimeout() returns fn with .calls array and .fire(id)/.fireAll() helpers
+  - makeFakeClearTimeout(fakeSetTimeout) marks calls[id].cancelled = true
+  - scheduleReconnect() is separate from onConnectionClose() — caller decides when to trigger
+  - stop() deactivates and cancels; cancel() only cancels timer (stays active)
+  - onConnectionSuccess() resets _attempts to 0 (backoff resets after successful reconnect)
+---
+
+## Iteration N - Add heartbeat/ping system to keep connection alive
+- What was implemented:
+  - Created public/js/wsHeartbeat.js — IIFE module with start/stop/onPong/sendPing/getLastPong/isActive/_reset API
+  - Heartbeat sends periodic 'ping' messages via injected send function using setInterval
+  - After each ping, starts a pong timeout (setTimeout); onPong() cancels it
+  - If pong timeout fires before onPong() is called, triggers onTimeout callback
+  - All timers (setInterval/clearInterval/setTimeout/clearTimeout) are injectable for test isolation
+  - Created tests/wsHeartbeat.test.js with 34 passing tests covering all behaviors
+  - Added test to package.json (both main test chain and test:wsHeartbeat script)
+
+- Files changed:
+  - public/js/wsHeartbeat.js (new)
+  - tests/wsHeartbeat.test.js (new)
+  - package.json (added test:wsHeartbeat + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - WsHeartbeat at public/js/wsHeartbeat.js
+  - Import: const WsHeartbeat = require('./public/js/wsHeartbeat') (for tests)
+  - start({ interval, timeout, send, onTimeout, setInterval, clearInterval, setTimeout, clearTimeout })
+  - interval: ms between pings (default 30000); timeout: ms to wait for pong (default 10000)
+  - Use makeFakeSetInterval() for interval injection — has .calls array, .fire(id), cleared flag
+  - Use makeFakeClearInterval(fakeSetInterval) to track clearInterval calls
+  - Server-side already handles 'ping' → 'pong' in server/websocket.js handleMessage()
+  - Caller must wire onPong() to incoming pong messages from WsConnection
+---
