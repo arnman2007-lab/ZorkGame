@@ -472,7 +472,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add player join/leave room notifications
 - [x] Create item pickup/drop notifications
 - [x] Add NPC spawn/despawn notifications
-- [ ] Create server announcement display
+- [x] Create server announcement display
 
 ### Server-Side Broadcasting
 - [ ] Create room broadcast utility (send to all in location)

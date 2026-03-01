@@ -55,8 +55,12 @@
   <script src="/js/combatBroadcaster.js"></script>
   <script src="/js/itemNotificationBroadcaster.js"></script>
   <script src="/js/npcNotificationBroadcaster.js"></script>
+  <script src="/js/serverAnnouncementDisplay.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
+
+  <!-- Server Announcement Banner -->
+  <div id="server-announcement-banner" style="display:none;opacity:0;position:fixed;top:0;left:0;right:0;z-index:9999;background:#1e293b;text-align:center;padding:8px 16px;font-weight:bold;font-size:14px;border-bottom:2px solid #f59e0b;"></div>
 
   <!-- Header -->
   <header id="game-header" class="bg-slate-800 border-b border-slate-700 px-4 py-2 flex-shrink-0">
