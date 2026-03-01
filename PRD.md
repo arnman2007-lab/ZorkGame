@@ -493,7 +493,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add mountain region locations
 - [x] Create coastal area locations
 - [x] Add rivers and bridges (special connections)
-- [ ] Create dungeon entrance locations
+- [x] Create dungeon entrance locations
 
 ### Instanced Maps
 - [ ] Create house interior template (10x10 grid)
