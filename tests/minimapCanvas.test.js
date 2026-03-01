@@ -104,6 +104,7 @@ assert(MinimapCanvas.TILE_SIZE > 0,                                  'TILE_SIZE 
 assertEqual(typeof MinimapCanvas.COLOR_PLAYER, 'string',            'COLOR_PLAYER is a string');
 assertEqual(typeof MinimapCanvas.COLOR_NEAR,   'string',            'COLOR_NEAR is a string');
 assertEqual(typeof MinimapCanvas.COLOR_MEDIUM, 'string',            'COLOR_MEDIUM is a string');
+assertEqual(typeof MinimapCanvas.COLOR_EXPLORED, 'string',          'COLOR_EXPLORED is a string');
 assertEqual(typeof MinimapCanvas.COLOR_FOG,    'string',            'COLOR_FOG is a string');
 assertEqual(typeof MinimapCanvas.COLOR_BG,     'string',            'COLOR_BG is a string');
 
@@ -227,8 +228,12 @@ assert(validCanvas._ctx._ops.length >= totalExpected,              'draw() calls
   assert(playerOp.length >= 1,                                      'draw() fills center tile with COLOR_PLAYER');
 })();
 
-// draw uses COLOR_NEAR for dist=1 tiles
+// draw uses COLOR_NEAR for dist=1 tiles (requires tile to be explored)
 (function () {
+  MinimapCanvas.clearExplored();
+  // Mark the world coord that maps to dist=1 when player is at (5,5)
+  // col=center+1, row=center → worldX=5+1=6, worldY=5+0=5
+  MinimapCanvas.markExplored(6, 5);
   var c = makeCanvas();
   MinimapCanvas.draw({ canvasEl: c, playerX: 5, playerY: 5 });
   var center = Math.floor(MinimapCanvas.GRID_SIZE / 2);
@@ -240,11 +245,14 @@ assert(validCanvas._ctx._ops.length >= totalExpected,              'draw() calls
       && op.y === center * tw
       && op.color === MinimapCanvas.COLOR_NEAR;
   });
-  assert(adjOps.length >= 1,                                        'draw() fills dist=1 tiles with COLOR_NEAR');
+  assert(adjOps.length >= 1,                                        'draw() fills dist=1 explored tiles with COLOR_NEAR');
 })();
 
-// draw uses COLOR_MEDIUM for dist=2 tiles
+// draw uses COLOR_MEDIUM for dist=2 tiles (requires tile to be explored)
 (function () {
+  MinimapCanvas.clearExplored();
+  // col=center+2, row=center → worldX=5+2=7, worldY=5+0=5
+  MinimapCanvas.markExplored(7, 5);
   var c = makeCanvas();
   MinimapCanvas.draw({ canvasEl: c, playerX: 5, playerY: 5 });
   var center = Math.floor(MinimapCanvas.GRID_SIZE / 2);
@@ -256,7 +264,7 @@ assert(validCanvas._ctx._ops.length >= totalExpected,              'draw() calls
       && op.y === center * tw
       && op.color === MinimapCanvas.COLOR_MEDIUM;
   });
-  assert(medOps.length >= 1,                                        'draw() fills dist=2 tiles with COLOR_MEDIUM');
+  assert(medOps.length >= 1,                                        'draw() fills dist=2 explored tiles with COLOR_MEDIUM');
 })();
 
 // draw background fill (first fillRect is background)
@@ -396,8 +404,9 @@ assertEqual(typeof MinimapCanvas.COLOR_COORDS_TEXT, 'string',       'COLOR_COORD
 // API surface completeness
 console.log('\n=== MinimapCanvas: API surface ===');
 ['CANVAS_ID', 'CONTAINER_ID', 'COORDS_ID', 'GRID_SIZE', 'TILE_SIZE',
- 'COLOR_PLAYER', 'COLOR_NEAR', 'COLOR_MEDIUM', 'COLOR_FOG', 'COLOR_BG', 'COLOR_COORDS_TEXT',
+ 'COLOR_PLAYER', 'COLOR_NEAR', 'COLOR_MEDIUM', 'COLOR_EXPLORED', 'COLOR_FOG', 'COLOR_BG', 'COLOR_COORDS_TEXT',
  '_getCanvas', '_getContainer', '_getCoordsEl', 'init', 'draw',
+ 'markExplored', 'getExplored', 'clearExplored',
  'updatePosition', 'getCurrentPosition', 'getSize'
 ].forEach(function (key) {
   assert(key in MinimapCanvas, 'exports ' + key);

@@ -7,17 +7,51 @@ var MinimapCanvas = (function () {
   var GRID_SIZE    = 9;   // visible tiles per dimension (odd → player centered)
   var TILE_SIZE    = 16;  // pixels per tile on the canvas
 
-  // Tile colors (proximity-based defaults; fog-of-war state added in next task)
+  // Tile colors
   var COLOR_BG            = '#0f172a'; // slate-900 background fill
   var COLOR_PLAYER        = '#f59e0b'; // amber-500
   var COLOR_PLAYER_MARKER = '#ffffff'; // white dot drawn over player tile
-  var COLOR_NEAR          = '#334155'; // slate-700  (Chebyshev dist = 1)
-  var COLOR_MEDIUM        = '#1e293b'; // slate-800  (Chebyshev dist 2-3)
-  var COLOR_FOG           = '#0f172a'; // slate-900  (dist >= 4, invisible against bg)
+  var COLOR_NEAR          = '#334155'; // slate-700  (Chebyshev dist = 1, explored)
+  var COLOR_MEDIUM        = '#1e293b'; // slate-800  (Chebyshev dist 2-3, explored)
+  var COLOR_EXPLORED      = '#162032'; // very dim   (Chebyshev dist >= 4, explored)
+  var COLOR_FOG           = '#0f172a'; // slate-900  (unexplored – identical to BG)
   var COLOR_COORDS_TEXT   = '#94a3b8'; // slate-400 – coordinate label text
 
   // Internal position state
   var _position = { x: 0, y: 0 };
+
+  // Explored tiles: key "x,y" → true
+  var _explored = {};
+
+  // _exploredKey: returns string key for a world coordinate pair
+  function _exploredKey(x, y) {
+    return x + ',' + y;
+  }
+
+  // _isExplored: returns true if the world coordinate has been explored
+  function _isExplored(x, y) {
+    return !!_explored[_exploredKey(x, y)];
+  }
+
+  // markExplored: mark a world coordinate as explored
+  function markExplored(x, y) {
+    _explored[_exploredKey(Number(x) || 0, Number(y) || 0)] = true;
+  }
+
+  // getExplored: returns a shallow copy of the explored state object
+  function getExplored() {
+    var copy = {};
+    var keys = Object.keys(_explored);
+    for (var i = 0; i < keys.length; i++) {
+      copy[keys[i]] = true;
+    }
+    return copy;
+  }
+
+  // clearExplored: reset all explored state
+  function clearExplored() {
+    _explored = {};
+  }
 
   // _getCanvas: returns canvas DOM element
   // options: { canvasEl, document }
@@ -72,7 +106,8 @@ var MinimapCanvas = (function () {
     return doc.getElementById(COORDS_ID);
   }
 
-  // draw: renders the minimap grid onto the canvas.
+  // draw: renders the minimap grid onto the canvas using fog-of-war state.
+  // Explored tiles are colored by proximity; unexplored tiles show as fog.
   // options: {
   //   canvasEl,           – inject canvas directly (for tests)
   //   document,           – inject document (for tests)
@@ -100,10 +135,14 @@ var MinimapCanvas = (function () {
     for (var row = 0; row < GRID_SIZE; row++) {
       for (var col = 0; col < GRID_SIZE; col++) {
         var isCenter = col === center && row === center;
+        var worldX = px + (col - center);
+        var worldY = py + (row - center);
         var color;
 
         if (isCenter) {
           color = COLOR_PLAYER;
+        } else if (!_isExplored(worldX, worldY)) {
+          color = COLOR_FOG;
         } else {
           var dist = Math.max(Math.abs(col - center), Math.abs(row - center));
           if (dist <= 1) {
@@ -111,7 +150,7 @@ var MinimapCanvas = (function () {
           } else if (dist <= 3) {
             color = COLOR_MEDIUM;
           } else {
-            color = COLOR_FOG;
+            color = COLOR_EXPLORED;
           }
         }
 
@@ -148,12 +187,21 @@ var MinimapCanvas = (function () {
     return true;
   }
 
-  // updatePosition: store player world coordinates, redraw canvas, update coords label element.
+  // updatePosition: store player world coordinates, mark viewport as explored,
+  // redraw canvas, update coords label element.
   // options: { canvasEl, coordsEl, document }
   // Returns true on success, false if canvas unavailable.
   function updatePosition(x, y, options) {
     _position.x = Number(x) || 0;
     _position.y = Number(y) || 0;
+
+    // Mark all tiles currently visible in the viewport as explored
+    var half = Math.floor(GRID_SIZE / 2);
+    for (var dy = -half; dy <= half; dy++) {
+      for (var dx = -half; dx <= half; dx++) {
+        markExplored(_position.x + dx, _position.y + dy);
+      }
+    }
 
     // Update the text label element if present
     var coordsEl = _getCoordsEl(options);
@@ -184,6 +232,7 @@ var MinimapCanvas = (function () {
     COLOR_PLAYER_MARKER:  COLOR_PLAYER_MARKER,
     COLOR_NEAR:           COLOR_NEAR,
     COLOR_MEDIUM:         COLOR_MEDIUM,
+    COLOR_EXPLORED:       COLOR_EXPLORED,
     COLOR_FOG:            COLOR_FOG,
     COLOR_BG:             COLOR_BG,
     COLOR_COORDS_TEXT:    COLOR_COORDS_TEXT,
@@ -192,6 +241,9 @@ var MinimapCanvas = (function () {
     _getCoordsEl:         _getCoordsEl,
     init:                 init,
     draw:                 draw,
+    markExplored:         markExplored,
+    getExplored:          getExplored,
+    clearExplored:        clearExplored,
     updatePosition:       updatePosition,
     getCurrentPosition:   getCurrentPosition,
     getSize:              getSize
