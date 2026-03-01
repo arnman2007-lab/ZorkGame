@@ -384,6 +384,11 @@
     (function () {
       MinimapCanvas.init();
       MinimapCanvas.updatePosition(0, 0);
+      MinimapCanvas.attachClickHandler({
+        onMove: function (direction) {
+          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: direction } }));
+        }
+      });
     })();
 
     // Update minimap position indicator and redraw canvas (called when player moves)

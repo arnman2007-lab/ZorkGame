@@ -222,6 +222,73 @@ var MinimapCanvas = (function () {
     return { width: GRID_SIZE * TILE_SIZE, height: GRID_SIZE * TILE_SIZE };
   }
 
+  // Internal reference to the attached click listener (for cleanup)
+  var _clickHandler = null;
+
+  // _tileClickToDirection: converts canvas pixel coordinates to a movement direction.
+  // Returns one of 'n','s','e','w','ne','nw','se','sw', or null for the center tile.
+  function _tileClickToDirection(pixelX, pixelY) {
+    var col = Math.floor(pixelX / TILE_SIZE);
+    var row = Math.floor(pixelY / TILE_SIZE);
+    // Clamp to valid grid range
+    col = Math.max(0, Math.min(GRID_SIZE - 1, col));
+    row = Math.max(0, Math.min(GRID_SIZE - 1, row));
+    var center = Math.floor(GRID_SIZE / 2);
+    var dx = col - center;
+    var dy = row - center;
+    if (dx === 0 && dy === 0) return null;
+    var sdx = dx < 0 ? -1 : (dx > 0 ? 1 : 0);
+    var sdy = dy < 0 ? -1 : (dy > 0 ? 1 : 0);
+    if (sdx === 0  && sdy === -1) return 'n';
+    if (sdx === 0  && sdy === 1)  return 's';
+    if (sdx === -1 && sdy === 0)  return 'w';
+    if (sdx === 1  && sdy === 0)  return 'e';
+    if (sdx === -1 && sdy === -1) return 'nw';
+    if (sdx === 1  && sdy === -1) return 'ne';
+    if (sdx === -1 && sdy === 1)  return 'sw';
+    if (sdx === 1  && sdy === 1)  return 'se';
+    return null;
+  }
+
+  // attachClickHandler: attaches a click listener to the minimap canvas.
+  // When a non-center tile is clicked, calls options.onMove(direction).
+  // options: { canvasEl, document, onMove: function(direction) }
+  // direction: one of 'n','s','e','w','ne','nw','se','sw'
+  // Returns true if handler attached, false if canvas unavailable.
+  function attachClickHandler(options) {
+    var canvas = _getCanvas(options);
+    if (!canvas || typeof canvas.addEventListener !== 'function') return false;
+    // Remove any previously attached handler first
+    if (_clickHandler) {
+      canvas.removeEventListener('click', _clickHandler);
+    }
+    var onMove = options && typeof options.onMove === 'function' ? options.onMove : null;
+    _clickHandler = function (event) {
+      var ox = event && (event.offsetX != null ? event.offsetX : 0);
+      var oy = event && (event.offsetY != null ? event.offsetY : 0);
+      var dir = _tileClickToDirection(ox, oy);
+      if (dir && onMove) {
+        onMove(dir);
+      }
+    };
+    canvas.addEventListener('click', _clickHandler);
+    if (canvas.style) canvas.style.cursor = 'pointer';
+    return true;
+  }
+
+  // detachClickHandler: removes the previously attached click listener.
+  // options: { canvasEl, document }
+  // Returns true if listener was removed, false if none was attached or canvas unavailable.
+  function detachClickHandler(options) {
+    if (!_clickHandler) return false;
+    var canvas = _getCanvas(options);
+    if (!canvas || typeof canvas.removeEventListener !== 'function') return false;
+    canvas.removeEventListener('click', _clickHandler);
+    _clickHandler = null;
+    if (canvas.style) canvas.style.cursor = '';
+    return true;
+  }
+
   return {
     CANVAS_ID:            CANVAS_ID,
     CONTAINER_ID:         CONTAINER_ID,
@@ -244,9 +311,12 @@ var MinimapCanvas = (function () {
     markExplored:         markExplored,
     getExplored:          getExplored,
     clearExplored:        clearExplored,
-    updatePosition:       updatePosition,
-    getCurrentPosition:   getCurrentPosition,
-    getSize:              getSize
+    updatePosition:           updatePosition,
+    getCurrentPosition:       getCurrentPosition,
+    getSize:                  getSize,
+    _tileClickToDirection:    _tileClickToDirection,
+    attachClickHandler:       attachClickHandler,
+    detachClickHandler:       detachClickHandler
   };
 })();
 
