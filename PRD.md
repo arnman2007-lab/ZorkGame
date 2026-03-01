@@ -467,7 +467,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Real-Time Updates
 - [x] Create player movement broadcaster
-- [ ] Add chat message real-time display
+- [x] Add chat message real-time display
 - [ ] Create combat action broadcaster
 - [ ] Add player join/leave room notifications
 - [ ] Create item pickup/drop notifications
