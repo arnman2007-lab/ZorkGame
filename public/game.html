@@ -30,6 +30,7 @@
   <script src="/js/inventoryDragDrop.js"></script>
   <script src="/js/inventoryContextMenu.js"></script>
   <script src="/js/inventoryFilter.js"></script>
+  <script src="/js/inventoryWeightIndicator.js"></script>
   <script src="/js/equipmentSlots.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
@@ -114,6 +115,10 @@
       <div class="px-3 py-2 border-b border-slate-700 flex items-center justify-between">
         <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Inventory</span>
         <button id="inventory-toggle" class="text-slate-500 hover:text-slate-300 text-xs transition-colors">[hide]</button>
+      </div>
+      <!-- Weight/Capacity Indicator -->
+      <div id="inv-weight-panel" class="border-b border-slate-700 px-3 py-1 flex-shrink-0">
+        <!-- Rendered by inventoryWeightIndicator.js -->
       </div>
       <div id="inventory-content" class="flex-1 p-2">
         <!-- Inventory slots inserted by Phase 15 tasks -->
@@ -690,6 +695,18 @@
         InventoryTooltip.attachTooltip(slotEl, item);
         InventoryDragDrop.enableDrag(slotEl, idx);
       });
+    }
+
+    // Weight/capacity indicator
+    (function () {
+      var panel = document.getElementById('inv-weight-panel');
+      InventoryWeightIndicator.init({ containerEl: panel, current: 0, max: 100 });
+    })();
+
+    // updateInventoryWeight(current, max)
+    // current: number (current carried weight), max: number (max carry capacity)
+    function updateInventoryWeight(current, max) {
+      InventoryWeightIndicator.update(current, max);
     }
 
     // Equipment slots display

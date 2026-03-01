@@ -424,7 +424,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add equipment slots display (weapon, armor, accessories)
 - [x] Create item context menu (use, drop, examine, trade)
 - [x] Add inventory filtering/sorting options
-- [ ] Create weight/capacity indicator
+- [x] Create weight/capacity indicator
 
 ### Combat UI
 - [ ] Create combat mode overlay
