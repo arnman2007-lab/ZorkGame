@@ -3,15 +3,21 @@
 var MinimapCanvas = (function () {
   var CANVAS_ID    = 'minimap-canvas';
   var CONTAINER_ID = 'minimap-canvas-container';
+  var COORDS_ID    = 'minimap-coords';
   var GRID_SIZE    = 9;   // visible tiles per dimension (odd → player centered)
   var TILE_SIZE    = 16;  // pixels per tile on the canvas
 
   // Tile colors (proximity-based defaults; fog-of-war state added in next task)
-  var COLOR_BG     = '#0f172a'; // slate-900 background fill
-  var COLOR_PLAYER = '#f59e0b'; // amber-500
-  var COLOR_NEAR   = '#334155'; // slate-700  (Chebyshev dist = 1)
-  var COLOR_MEDIUM = '#1e293b'; // slate-800  (Chebyshev dist 2-3)
-  var COLOR_FOG    = '#0f172a'; // slate-900  (dist >= 4, invisible against bg)
+  var COLOR_BG            = '#0f172a'; // slate-900 background fill
+  var COLOR_PLAYER        = '#f59e0b'; // amber-500
+  var COLOR_PLAYER_MARKER = '#ffffff'; // white dot drawn over player tile
+  var COLOR_NEAR          = '#334155'; // slate-700  (Chebyshev dist = 1)
+  var COLOR_MEDIUM        = '#1e293b'; // slate-800  (Chebyshev dist 2-3)
+  var COLOR_FOG           = '#0f172a'; // slate-900  (dist >= 4, invisible against bg)
+  var COLOR_COORDS_TEXT   = '#94a3b8'; // slate-400 – coordinate label text
+
+  // Internal position state
+  var _position = { x: 0, y: 0 };
 
   // _getCanvas: returns canvas DOM element
   // options: { canvasEl, document }
@@ -57,10 +63,20 @@ var MinimapCanvas = (function () {
     return canvas;
   }
 
+  // _getCoordsEl: returns the coords label element (e.g. #minimap-coords)
+  // options: { coordsEl, document }
+  function _getCoordsEl(options) {
+    if (options && options.coordsEl !== undefined) return options.coordsEl;
+    var doc = (options && options.document) || (typeof document !== 'undefined' ? document : null);
+    if (!doc) return null;
+    return doc.getElementById(COORDS_ID);
+  }
+
   // draw: renders the minimap grid onto the canvas.
   // options: {
   //   canvasEl,           – inject canvas directly (for tests)
   //   document,           – inject document (for tests)
+  //   coordsEl,           – inject coords element directly (for tests)
   //   playerX: number,    – world X coordinate of the player
   //   playerY: number,    – world Y coordinate of the player
   // }
@@ -71,8 +87,8 @@ var MinimapCanvas = (function () {
     var ctx = canvas.getContext ? canvas.getContext('2d') : null;
     if (!ctx) return false;
 
-    var px = (options && options.playerX != null) ? Number(options.playerX) : 0;
-    var py = (options && options.playerY != null) ? Number(options.playerY) : 0;
+    var px = (options && options.playerX != null) ? Number(options.playerX) : _position.x;
+    var py = (options && options.playerY != null) ? Number(options.playerY) : _position.y;
     var center = Math.floor(GRID_SIZE / 2);
     var tw = TILE_SIZE;
     var th = TILE_SIZE;
@@ -105,7 +121,52 @@ var MinimapCanvas = (function () {
       }
     }
 
+    // Draw player position dot marker (circle) centered on the player tile.
+    // Guard against ctx implementations that lack arc support (e.g. minimal test stubs).
+    if (ctx.beginPath && ctx.arc && ctx.fill) {
+      var dotX = center * tw + Math.floor((tw - 1) / 2);
+      var dotY = center * th + Math.floor((th - 1) / 2);
+      var dotR = Math.max(2, Math.floor((tw - 1) / 4));
+      ctx.fillStyle = COLOR_PLAYER_MARKER;
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, dotR, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+
+    // Draw coordinate label at the bottom of the canvas using fillText.
+    // Guard against ctx implementations that lack text support.
+    if (ctx.fillText) {
+      var label = px + ', ' + py;
+      var fontSize = Math.max(8, Math.floor(tw * 0.6));
+      ctx.font = fontSize + 'px monospace';
+      ctx.fillStyle = COLOR_COORDS_TEXT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(label, Math.floor(canvas.width / 2), canvas.height - 1);
+    }
+
     return true;
+  }
+
+  // updatePosition: store player world coordinates, redraw canvas, update coords label element.
+  // options: { canvasEl, coordsEl, document }
+  // Returns true on success, false if canvas unavailable.
+  function updatePosition(x, y, options) {
+    _position.x = Number(x) || 0;
+    _position.y = Number(y) || 0;
+
+    // Update the text label element if present
+    var coordsEl = _getCoordsEl(options);
+    if (coordsEl) {
+      coordsEl.textContent = _position.x + ', ' + _position.y;
+    }
+
+    return draw(options);
+  }
+
+  // getCurrentPosition: returns the stored player position {x, y}.
+  function getCurrentPosition() {
+    return { x: _position.x, y: _position.y };
   }
 
   // getSize: returns the canvas pixel dimensions.
@@ -114,20 +175,26 @@ var MinimapCanvas = (function () {
   }
 
   return {
-    CANVAS_ID:    CANVAS_ID,
-    CONTAINER_ID: CONTAINER_ID,
-    GRID_SIZE:    GRID_SIZE,
-    TILE_SIZE:    TILE_SIZE,
-    COLOR_PLAYER: COLOR_PLAYER,
-    COLOR_NEAR:   COLOR_NEAR,
-    COLOR_MEDIUM: COLOR_MEDIUM,
-    COLOR_FOG:    COLOR_FOG,
-    COLOR_BG:     COLOR_BG,
-    _getCanvas:   _getCanvas,
-    _getContainer: _getContainer,
-    init:         init,
-    draw:         draw,
-    getSize:      getSize
+    CANVAS_ID:            CANVAS_ID,
+    CONTAINER_ID:         CONTAINER_ID,
+    COORDS_ID:            COORDS_ID,
+    GRID_SIZE:            GRID_SIZE,
+    TILE_SIZE:            TILE_SIZE,
+    COLOR_PLAYER:         COLOR_PLAYER,
+    COLOR_PLAYER_MARKER:  COLOR_PLAYER_MARKER,
+    COLOR_NEAR:           COLOR_NEAR,
+    COLOR_MEDIUM:         COLOR_MEDIUM,
+    COLOR_FOG:            COLOR_FOG,
+    COLOR_BG:             COLOR_BG,
+    COLOR_COORDS_TEXT:    COLOR_COORDS_TEXT,
+    _getCanvas:           _getCanvas,
+    _getContainer:        _getContainer,
+    _getCoordsEl:         _getCoordsEl,
+    init:                 init,
+    draw:                 draw,
+    updatePosition:       updatePosition,
+    getCurrentPosition:   getCurrentPosition,
+    getSize:              getSize
   };
 })();
 

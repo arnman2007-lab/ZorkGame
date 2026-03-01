@@ -437,7 +437,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Minimap
 - [x] Create minimap canvas element
-- [ ] Add current location indicator (player position)
+- [x] Add current location indicator (player position)
 - [ ] Create explored area renderer (fog of war)
 - [ ] Add clickable movement on minimap
 - [ ] Create zoom controls for minimap

@@ -380,16 +380,15 @@
       }
     }
 
-    // Initialize minimap canvas
+    // Initialize minimap canvas and set initial player position indicator
     (function () {
       MinimapCanvas.init();
-      MinimapCanvas.draw({ playerX: 0, playerY: 0 });
+      MinimapCanvas.updatePosition(0, 0);
     })();
 
-    // Update minimap coordinates display and redraw canvas (called when player moves)
+    // Update minimap position indicator and redraw canvas (called when player moves)
     function updateMinimap(x, y) {
-      document.getElementById('minimap-coords').textContent = x + ', ' + y;
-      MinimapCanvas.draw({ playerX: x, playerY: y });
+      MinimapCanvas.updatePosition(x, y);
     }
 
     // Wire up room action buttons (look, search, rest)

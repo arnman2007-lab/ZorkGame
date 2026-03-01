@@ -9435,3 +9435,222 @@ Total tests: 3299 passing
   - CombatOverlay.show/hide/update all accept { overlayEl } directly for testing without a document
   - Combat overlay uses position:fixed top:8px left:50% transform:translateX(-50%) for centered overlay
 ---
+
+## Iteration 281 - Add turn indicator (your turn / opponent's turn)
+- What was implemented:
+  - Created public/js/combatTurnIndicator.js - standalone IIFE module
+  - Dedicated DOM element (#combat-turn-indicator) positioned fixed at bottom-center
+  - show(isPlayerTurn), hide(), update(isPlayerTurn), isVisible(), isPlayerTurn() API
+  - "Your Turn" shown in green with pulsing dot; "Opponent's Turn" in red, no pulse
+  - buildHtml() and _label() exposed for testing
+  - Created tests/combatTurnIndicator.test.js - 49 tests all passing
+  - Added test to package.json test script and test:combatTurnIndicator shortcut
+
+- Files changed:
+  - public/js/combatTurnIndicator.js (new)
+  - tests/combatTurnIndicator.test.js (new)
+  - package.json (updated test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - CombatTurnIndicator pattern mirrors CombatOverlay: IIFE, mock DOM for tests, indicatorEl option
+  - isPlayerTurn() function reads state from innerHTML (indexOf 'Your Turn')
+  - The combatOverlay.js already embeds a small turn pill in its header; this is the dedicated full indicator
+---
+
+## Iteration 282 - Create action buttons (attack, defend, flee, skill)
+- What was implemented:
+  - Created public/js/combatActionButtons.js - standalone IIFE module
+  - Dedicated DOM element (#combat-action-buttons) positioned fixed at bottom-center
+  - 4 action buttons: attack (red), defend (blue), flee (yellow), skill (purple)
+  - Buttons enabled/disabled based on isPlayerTurn flag; disabled state uses gray color + not-allowed cursor + 0.45 opacity
+  - Each button has data-action attribute for event delegation by calling code
+  - show(combat, options), hide(options), update(combat, options), isVisible(options), init(options) API
+  - buildHtml(combat) and _buttonHtml(action, enabled) exposed for testing
+  - Created tests/combatActionButtons.test.js - 74 tests all passing
+  - Added test:combatActionButtons shortcut and added to main test chain in package.json
+
+- Files changed:
+  - public/js/combatActionButtons.js (new)
+  - tests/combatActionButtons.test.js (new)
+  - package.json (updated test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - CombatActionButtons follows same IIFE pattern as CombatOverlay and CombatTurnIndicator
+  - Buttons use data-action attributes; callers attach click handlers via event delegation after show()
+  - containerEl option (vs document lookup) keeps tests free of real DOM
+  - ACTION_COLORS and ACTION_LABELS objects are exported for extensibility
+---
+
+## Iteration 283 - Add combat log display (damage dealt, received)
+- What was implemented:
+  - Created public/js/combatLog.js - IIFE module with CombatLog API
+  - Entry types with color coding: damage_dealt (green), damage_received (red), heal (blue), miss (yellow), xp (purple), system/info (gray)
+  - Positioned fixed bottom-left (bottom:80px, left:10px, width:260px) above action buttons
+  - buildHtml() renders "Combat Log" header + scrollable list (overflow-y:auto, max-height:130px)
+  - addEntry(entry, options) - appends entry, enforces MAX_ENTRIES=20 cap (removes oldest), re-renders DOM, scrolls listEl to bottom
+  - clear() always resets _entries[] regardless of DOM availability (useful for tests)
+  - getEntries() returns shallow copy of internal array (for testing)
+  - show/hide/isVisible follow same pattern as other combat modules
+  - Also added missing script tags for combatTurnIndicator.js and combatActionButtons.js to game.html
+  - Created 118-test suite in tests/combatLog.test.js (all pass)
+
+- Files changed:
+  - public/js/combatLog.js (new)
+  - tests/combatLog.test.js (new)
+  - public/game.html (added combatTurnIndicator.js, combatActionButtons.js, combatLog.js script tags)
+  - package.json (added test:combatLog shortcut, appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - CombatLog has module-level _entries[] state; tests must call CombatLog.clear() between groups
+  - clear() resets _entries regardless of DOM (returns false if containerEl not found, but still clears state)
+  - addEntry(entry, options) accepts optional listEl in options for test-injecting the scroll target
+  - listEl.scrollTop = listEl.scrollHeight auto-scrolls to latest entry
+  - getEntries() returns a shallow copy - not the internal array reference
+  - The 2 pre-existing failing tests (updateHeaderStats hp-text, mp-bar width) are in gameInterface.test.js and are unrelated to combat
+---
+
+## Iteration N - Create health bars for enemies
+- What was implemented:
+  - Created CombatEnemyHealthBars module: public/js/combatEnemyHealthBars.js
+  - Supports multiple enemies via array input (buildHtml/buildBarHtml)
+  - Each enemy row shows: name, HP numbers, color-coded bar (red ≤30%, yellow 31-60%, green >61%)
+  - Optional data-enemy-id attribute for targeting specific enemies in DOM updates
+  - XSS-safe via _escapeHtml applied to all user-supplied strings
+  - Follows same IIFE + options-pattern as combatOverlay, combatLog, etc.
+  - API: init, show, hide, update, isVisible, buildHtml, buildBarHtml + internal helpers
+  - Created comprehensive tests: tests/combatEnemyHealthBars.test.js (98 tests, all passing)
+  - Wired script into public/game.html
+  - Added test:combatEnemyHealthBars script and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/combatEnemyHealthBars.js (new)
+  - tests/combatEnemyHealthBars.test.js (new)
+  - public/game.html (added script tag)
+  - package.json (added test script + added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - CombatEnemyHealthBars is positioned fixed top-right (z-index:100) via init(), pointer-events:none
+  - buildHtml([]) returns '' (empty string) - show() will set innerHTML to '' when no enemies
+  - Color thresholds: ≤30% = red, 31-60% = yellow, >60% = green (same as CombatOverlay)
+  - Optional id field on enemy objects generates data-enemy-id attribute for DOM targeting
+  - HP bar uses CSS transition (width 0.3s, background 0.3s) for smooth updates via update()
+---
+
+## Iteration 284 - Add skill selection menu during combat
+- What was implemented:
+  - Created CombatSkillMenu module: public/js/combatSkillMenu.js
+  - IIFE pattern matching all other combat modules (combatOverlay, combatLog, etc.)
+  - buildHtml(skills) renders "Select a Skill" header + Cancel button + skill rows
+  - buildSkillHtml(skill) renders one row: name, optional mana cost (MP), optional description, Use button
+  - canUse=false disables the Use button (gray, not-allowed cursor, 0.45 opacity, 0.6 row opacity)
+  - Skills with no id omit data-skill-id; skills with id get data-skill-id for DOM targeting
+  - _escapeHtml applied to name, description, and id to prevent XSS
+  - Empty/null skills array shows "No skills available" message
+  - Cancel button has data-action="close-skill-menu" for event delegation
+  - Use buttons have data-action="use-skill" + data-skill-id for event delegation
+  - Positioned fixed bottom:90px, center, z-index:103 (above action buttons at z-index:102)
+  - Added script tag to public/game.html after combatEnemyHealthBars.js
+  - Created 89-test suite in tests/combatSkillMenu.test.js (all pass)
+  - Added test:combatSkillMenu shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/combatSkillMenu.js (new)
+  - tests/combatSkillMenu.test.js (new)
+  - public/game.html (added script tag)
+  - package.json (added test script + added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - CombatSkillMenu positions at bottom:90px to sit above action buttons (bottom:20px)
+  - data-action="use-skill" + data-skill-id on Use buttons; data-action="close-skill-menu" on Cancel
+  - Caller attaches click handlers via event delegation after show()
+  - manaCost:0 is valid and renders "0 MP" (null/undefined omits MP display entirely)
+  - Test mock: `makeEl()` creates object with id:''; init() sets el.id=CONTAINER_ID on the same reference
+  - All existing combatXxx module tests pass unchanged (checked via npm test subset)
+---
+---
+
+## Iteration 119 - Create combat victory/defeat modal
+- What was implemented:
+  - Created modal module: public/js/combatVictoryDefeatModal.js
+  - Supports outcome: 'victory' | 'defeat' (defaults to victory)
+  - Victory shows: title, enemy name, +XP, loot items, Continue button (data-action="close-combat-modal")
+  - Defeat shows: title, enemy name, custom message, Respawn button (data-action="respawn")
+  - Loot rendered via _buildLootHtml: shows quantity only when > 1 (e.g. "x3")
+  - XSS-safe via _escapeHtml on all user-supplied strings
+  - IIFE module pattern, module.exports for Node.js test compatibility
+  - Created comprehensive tests: tests/combatVictoryDefeatModal.test.js (94 tests, all pass)
+
+- Files changed:
+  - public/js/combatVictoryDefeatModal.js (new)
+  - tests/combatVictoryDefeatModal.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Modal uses z-index:110 (above combat overlay at z-index:100)
+  - data-action="close-combat-modal" for victory Continue button
+  - data-action="respawn" for defeat Respawn button
+  - lootItems expects array of { name: string, quantity: number }
+  - Zero expGained not displayed; null/undefined expGained also not displayed
+  - Defeat suppresses loot and XP sections entirely
+
+## Iteration 285 - Create minimap canvas element
+- What was implemented:
+  - Created MinimapCanvas module: public/js/minimapCanvas.js
+  - IIFE + module.exports pattern matching all other frontend modules
+  - Creates <canvas> element (GRID_SIZE=9 × TILE_SIZE=16 → 144×144px)
+  - init(options): creates canvas, injects into #minimap-canvas-container, returns element
+  - draw(options): renders 9×9 proximity grid using fillRect; player=amber, dist=1=slate-700, dist=2-3=slate-800, fog=slate-900
+  - getSize(): returns { width, height } pixel dimensions
+  - _getCanvas / _getContainer: injectable getters for testability
+  - Replaced div-grid placeholder in game.html with canvas-container div + MinimapCanvas.init()/draw()
+  - updateMinimap() now also calls MinimapCanvas.draw({ playerX, playerY }) on coord change
+  - Added script tag for minimapCanvas.js after combatSkillMenu.js in game.html
+  - 64-test suite in tests/minimapCanvas.test.js (all pass)
+  - Added test:minimapCanvas shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/minimapCanvas.js (new)
+  - tests/minimapCanvas.test.js (new)
+  - public/game.html (replaced minimap-grid div, updated init script, added script tag)
+  - package.json (added test script + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - MinimapCanvas uses CONTAINER_ID='minimap-canvas-container' (not 'minimap-grid')
+  - init() clears container.innerHTML before appending canvas (safe to call once)
+  - draw() proximity coloring: Chebyshev dist=0=player, dist=1=near, dist=2-3=medium, dist≥4=fog
+  - Canvas ctx mock for tests: capture fillStyle at time of fillRect call via closure
+  - Background fillRect at (0,0) uses canvas.width/height; tile fillRects use col*tw, row*th, tw-1, th-1
+  - Next task: Add current location indicator (player position) - may extend draw() with explored Set tracking
+---
+---
+
+## Iteration [N] - Add current location indicator (player position)
+- What was implemented:
+  - Extended MinimapCanvas module with stateful player position tracking
+  - Added `updatePosition(x, y, options)` – stores position, redraws canvas, updates coords label element
+  - Added `getCurrentPosition()` – returns stored {x, y} position object
+  - Added `_getCoordsEl(options)` – helper to resolve the #minimap-coords label element
+  - Added coordinate text rendering on canvas via `ctx.fillText` (guarded for stub envs)
+  - New constants: COORDS_ID='minimap-coords', COLOR_COORDS_TEXT='#94a3b8'
+  - Updated game.html init to call `MinimapCanvas.updatePosition(0, 0)` instead of manual coord update
+  - `updateMinimap(x, y)` in game.html now delegates fully to `MinimapCanvas.updatePosition(x, y)`
+  - 86-test suite (all pass)
+
+- Files changed:
+  - public/js/minimapCanvas.js (extended with updatePosition, getCurrentPosition, _getCoordsEl, fillText label)
+  - tests/minimapCanvas.test.js (added 22 new tests for position tracking, fillText, _getCoordsEl, API surface)
+  - public/game.html (updated minimap init and updateMinimap to use updatePosition)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - MinimapCanvas._position is module-level internal state; always use updatePosition() to change it
+  - ctx.fillText is guarded: if absent (minimal test stub), draw() still returns true
+  - coordsEl can be injected via options.coordsEl for tests; falls back to getElementById(COORDS_ID)
+  - updatePosition(x, y, options) is the single entry point for position changes – handles redraw + label update
+  - Next task: Create explored area renderer (fog of war) – track visited tiles with a Set or Map

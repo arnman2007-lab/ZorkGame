@@ -289,11 +289,116 @@ assert(validCanvas._ctx._ops.length >= totalExpected,              'draw() calls
   assert(allHaveGap,                                                 'draw() renders tiles with 1px gap (w=TILE_SIZE-1, h=TILE_SIZE-1)');
 })();
 
+// draw renders coordinate label using fillText when supported
+(function () {
+  var fillTexts = [];
+  var c = makeCanvas();
+  c._ctx.font = '';
+  c._ctx.textAlign = '';
+  c._ctx.textBaseline = '';
+  c._ctx.fillText = function (text, x, y) {
+    fillTexts.push({ text: text, x: x, y: y, color: c._ctx.fillStyle });
+  };
+  MinimapCanvas.draw({ canvasEl: c, playerX: 7, playerY: 13 });
+  assert(fillTexts.length >= 1,                                     'draw() calls fillText for coordinate label');
+  assert(fillTexts.some(function (ft) { return ft.text === '7, 13'; }), 'draw() fillText renders "playerX, playerY"');
+})();
+
+// draw falls back gracefully when fillText is absent (minimal ctx stub)
+(function () {
+  var c = makeCanvas(); // makeCtx() has no fillText
+  var res = MinimapCanvas.draw({ canvasEl: c, playerX: 3, playerY: 9 });
+  assert(res === true,                                               'draw() returns true even when ctx has no fillText');
+})();
+
+// =========================================================
+console.log('\n=== MinimapCanvas: getCurrentPosition() / updatePosition() ===');
+
+// getCurrentPosition returns {x, y}
+(function () {
+  var pos = MinimapCanvas.getCurrentPosition();
+  assert(pos && typeof pos === 'object',                            'getCurrentPosition() returns an object');
+  assert('x' in pos && 'y' in pos,                                 'getCurrentPosition() has x and y properties');
+})();
+
+// updatePosition stores and retrieves position
+(function () {
+  var c = makeCanvas();
+  MinimapCanvas.updatePosition(42, 99, { canvasEl: c });
+  var pos = MinimapCanvas.getCurrentPosition();
+  assertEqual(pos.x, 42,                                            'updatePosition() stores x');
+  assertEqual(pos.y, 99,                                            'updatePosition() stores y');
+})();
+
+// updatePosition redraws the canvas
+(function () {
+  var c = makeCanvas();
+  var opsBefore = c._ctx._ops.length;
+  MinimapCanvas.updatePosition(1, 2, { canvasEl: c });
+  assert(c._ctx._ops.length > opsBefore,                           'updatePosition() triggers canvas redraw');
+})();
+
+// updatePosition updates coordsEl.textContent
+(function () {
+  var c = makeCanvas();
+  var coordsEl = { textContent: '' };
+  MinimapCanvas.updatePosition(5, 10, { canvasEl: c, coordsEl: coordsEl });
+  assertEqual(coordsEl.textContent, '5, 10',                        'updatePosition() sets coordsEl.textContent to "x, y"');
+})();
+
+// updatePosition handles missing coordsEl gracefully
+(function () {
+  var c = makeCanvas();
+  var res = MinimapCanvas.updatePosition(3, 7, { canvasEl: c, coordsEl: null });
+  assert(res === true,                                               'updatePosition() returns true when coordsEl is null');
+})();
+
+// updatePosition coerces non-numeric input to 0
+(function () {
+  var c = makeCanvas();
+  MinimapCanvas.updatePosition('abc', undefined, { canvasEl: c });
+  var pos = MinimapCanvas.getCurrentPosition();
+  assertEqual(pos.x, 0,                                             'updatePosition() coerces non-numeric x to 0');
+  assertEqual(pos.y, 0,                                             'updatePosition() coerces non-numeric y to 0');
+})();
+
+// _getCoordsEl tests
+console.log('\n=== MinimapCanvas: _getCoordsEl() ===');
+
+(function () {
+  var injected = { id: MinimapCanvas.COORDS_ID, textContent: '' };
+  var r = MinimapCanvas._getCoordsEl({ coordsEl: injected });
+  assert(r === injected,                                             '_getCoordsEl returns injected coordsEl');
+})();
+
+(function () {
+  var el = { textContent: '' };
+  var doc = {
+    getElementById: function (id) {
+      return id === MinimapCanvas.COORDS_ID ? el : null;
+    }
+  };
+  var r = MinimapCanvas._getCoordsEl({ document: doc });
+  assert(r === el,                                                   '_getCoordsEl finds element by id via document');
+})();
+
+(function () {
+  var r = MinimapCanvas._getCoordsEl({ document: makeDoc() });
+  assert(r === null,                                                 '_getCoordsEl returns null when not found');
+})();
+
+// COORDS_ID constant
+assertEqual(MinimapCanvas.COORDS_ID, 'minimap-coords',              'COORDS_ID is minimap-coords');
+
+// COLOR_COORDS_TEXT constant
+assertEqual(typeof MinimapCanvas.COLOR_COORDS_TEXT, 'string',       'COLOR_COORDS_TEXT is a string');
+
 // API surface completeness
 console.log('\n=== MinimapCanvas: API surface ===');
-['CANVAS_ID', 'CONTAINER_ID', 'GRID_SIZE', 'TILE_SIZE',
- 'COLOR_PLAYER', 'COLOR_NEAR', 'COLOR_MEDIUM', 'COLOR_FOG', 'COLOR_BG',
- '_getCanvas', '_getContainer', 'init', 'draw', 'getSize'
+['CANVAS_ID', 'CONTAINER_ID', 'COORDS_ID', 'GRID_SIZE', 'TILE_SIZE',
+ 'COLOR_PLAYER', 'COLOR_NEAR', 'COLOR_MEDIUM', 'COLOR_FOG', 'COLOR_BG', 'COLOR_COORDS_TEXT',
+ '_getCanvas', '_getContainer', '_getCoordsEl', 'init', 'draw',
+ 'updatePosition', 'getCurrentPosition', 'getSize'
 ].forEach(function (key) {
   assert(key in MinimapCanvas, 'exports ' + key);
 });
