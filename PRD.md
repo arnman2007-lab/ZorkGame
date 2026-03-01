@@ -427,7 +427,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create weight/capacity indicator
 
 ### Combat UI
-- [ ] Create combat mode overlay
+- [x] Create combat mode overlay
 - [ ] Add turn indicator (your turn / opponent's turn)
 - [ ] Create action buttons (attack, defend, flee, skill)
 - [ ] Add combat log display (damage dealt, received)

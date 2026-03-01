@@ -9321,3 +9321,117 @@ Total tests: 3299 passing
   - Slot item names shown in amber-300 when equipped, slate-600 italic when empty
   - The 2 pre-existing failing tests (updateHeaderStats hp-text, mp-bar width) are unrelated to this feature
 ---
+
+## Iteration - Create item context menu (use, drop, examine, trade)
+- What was implemented:
+  - Created context menu module: public/js/inventoryContextMenu.js
+  - IIFE pattern matching other frontend modules (tooltip, dragdrop, equipment)
+  - Exports: init(), show(), hide(), handleMenuClick(), attachContextMenu(), buildMenuHtml(), escapeHtml(), MENU_ID, ACTIONS
+  - Menu shows 4 actions: Use, Drop, Examine, Trade (ACTIONS constant)
+  - Right-click (contextmenu event) on slot triggers menu display
+  - Dismiss on outside click or Escape key
+  - Viewport-aware positioning (adjusts left/top when near right/bottom edges)
+  - XSS-safe: item names HTML-escaped before rendering
+  - Callbacks: onUse, onDrop, onExamine, onTrade in options object
+  - Created comprehensive tests: tests/inventoryContextMenu.test.js (65 tests, all pass)
+
+- Files changed:
+  - public/js/inventoryContextMenu.js (new)
+  - tests/inventoryContextMenu.test.js (new)
+  - public/game.html (added script tag for inventoryContextMenu.js)
+  - package.json (added test:inventoryContextMenu script, added to main test run)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Context menu module at public/js/inventoryContextMenu.js
+  - Use options.menuEl for testability (bypasses getElementById)
+  - Use options.document for testability (bypasses global document)
+  - attachContextMenu(slotEl, item, options) - attaches right-click listener; options includes onUse/onDrop/onExamine/onTrade callbacks
+  - handleMenuClick(e, options) - call when menu element is clicked; reads data-action from e.target
+  - Menu element stores current item/callbacks as _ctxItem / _ctxCallbacks properties
+  - Dismiss listeners (click, keydown) are added to document on each contextmenu open and removed after dismiss
+  - The 2 pre-existing failing tests (updateHeaderStats) are unrelated to this feature
+---
+
+## Iteration N - Add inventory filtering/sorting options
+- What was implemented:
+  - Created InventoryFilter module at public/js/inventoryFilter.js (IIFE pattern, module.exports for Node)
+  - Filter types: all, weapon, armor, consumable, accessory, quest
+  - Sort options: none, name_asc, name_desc, type, weight_asc, weight_desc, value_asc, value_desc, equipped
+  - Pure functions: filterItems(items, filterType), sortItems(items, sortBy), applyFilterAndSort(items, filterType, sortBy)
+  - HTML builders: buildFilterBarHtml(currentFilter), buildSortSelectHtml(currentSort), buildControlsHtml()
+  - init(options) - attaches filter/sort UI into a container element; returns controller with getState()
+  - Added script tag for inventoryFilter.js in public/game.html (after inventoryContextMenu.js)
+  - Created 130-test suite in tests/inventoryFilter.test.js (all pass)
+
+- Files changed:
+  - public/js/inventoryFilter.js (new)
+  - tests/inventoryFilter.test.js (new)
+  - public/game.html (added script tag)
+  - package.json (added test:inventoryFilter script, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - InventoryFilter module at public/js/inventoryFilter.js
+  - filterItems() and sortItems() are pure functions - they return new arrays, never mutate input
+  - filterType comparison is case-insensitive (lowercases both filter and item.type)
+  - sortItems('equipped') puts equipped:true items first, then sorts by name within each group
+  - buildFilterBarHtml(activeFilter) marks active filter button with bg-amber-700 styling
+  - buildSortSelectHtml(activeSort) marks the active option with 'selected' attribute
+  - init() prepends wrapper div with id="inv-filter-wrapper" before existing container content
+  - init() returns { getState: fn } controller or null if containerEl/document is missing
+  - All HTML output is XSS-safe via escapeHtml()
+  - Tests use a minimal DOM mock (makeEl, makeDoc) without real querySelector support
+---
+
+## Iteration N - Create weight/capacity indicator
+- What was implemented:
+  - Created public/js/inventoryWeightIndicator.js (IIFE module, module.exports for Node)
+  - Module API: DEFAULT_MAX_WEIGHT, WRAP_ID, TEXT_ID, BAR_ID, calcWeight(items), calcPercent(current, max), getBarColor(percent), buildHtml(current, max), render(containerEl, current, max), update(current, max, options), init(options)
+  - calcWeight() sums item.weight * item.quantity for all items (rounds to 2 decimal places)
+  - Color coding: green < 75%, yellow 75-99%, red >= 100% (overweight)
+  - buildHtml() returns self-contained HTML with stable IDs for targeted update()
+  - update() uses getElementById (or options.textEl/barEl for tests) to update in-place
+  - Bar width capped at 100% when overweight; 'OVER' label appended to text
+  - Added <div id="inv-weight-panel"> to game.html between inventory header and content area
+  - Wired InventoryWeightIndicator.init() + global updateInventoryWeight(current, max) in game.html
+  - Created 82-test suite in tests/inventoryWeightIndicator.test.js (all pass)
+
+- Files changed:
+  - public/js/inventoryWeightIndicator.js (new)
+  - tests/inventoryWeightIndicator.test.js (new)
+  - public/game.html (script tag, inv-weight-panel div, init IIFE, updateInventoryWeight function)
+  - package.json (added test:inventoryWeightIndicator, appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - quantity=0 edge case: use `(typeof q === 'number') ? (q >= 0 ? q : 0) : 1` not `q > 0 ? q : 1`
+  - update() accepts options.textEl/barEl for testability, falls back to getElementById
+  - Color thresholds: green=0-74%, yellow=75-99%, red=100%+
+  - Bar width is capped at 100% but percentage text can exceed 100% for overweight indication
+  - The 2 pre-existing failing tests (updateHeaderStats hp-text, mp-bar width) are unrelated
+---
+
+## Iteration N - Create combat mode overlay
+- What was implemented:
+  - Created public/js/combatOverlay.js - IIFE module with CombatOverlay API
+  - Overlay shows at top-center of screen (position:fixed), hidden by default
+  - Displays: combat header, turn indicator (Your Turn / Enemy Turn), enemy name + HP bar, player HP bar
+  - HP bars are color-coded: red <=30%, yellow 30-60%, green >60%
+  - XSS-safe via _escapeHtml applied to enemy name
+  - Added <script src="/js/combatOverlay.js"> to public/game.html
+  - Created tests/combatOverlay.test.js: 66 passing tests
+
+- Files changed:
+  - public/js/combatOverlay.js (new)
+  - tests/combatOverlay.test.js (new)
+  - public/game.html (added script tag)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - _getOverlayEl must check options.overlayEl BEFORE checking for doc - direct el reference needs no doc
+  - In init(), set style.display = 'none' explicitly AFTER setting cssText (cssText overwrites in mocks)
+  - Mock style objects don't parse cssText into individual properties like real browsers do
+  - CombatOverlay.show/hide/update all accept { overlayEl } directly for testing without a document
+  - Combat overlay uses position:fixed top:8px left:50% transform:translateX(-50%) for centered overlay
+---
