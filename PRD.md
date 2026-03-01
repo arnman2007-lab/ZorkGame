@@ -490,7 +490,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create main island map (1000x1000 grid)
 - [x] Add starting town locations (safe zones)
 - [x] Create forest area with basic encounters
-- [ ] Add mountain region locations
+- [x] Add mountain region locations
 - [ ] Create coastal area locations
 - [ ] Add rivers and bridges (special connections)
 - [ ] Create dungeon entrance locations
