@@ -44,6 +44,7 @@
   <script src="/js/exitMove.js"></script>
   <script src="/js/playerActions.js"></script>
   <script src="/js/gameTooltip.js"></script>
+  <script src="/js/loadingIndicator.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
 
@@ -383,6 +384,9 @@
 
     // Initialize tooltip system (data-tooltip delegation + API for dynamic elements)
     GameTooltip.init();
+
+    // Initialize loading indicator overlay (shows during async game actions)
+    LoadingIndicator.init();
 
     // Initialize NPC dialogue modal
     NpcDialogue.init();
