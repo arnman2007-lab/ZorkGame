@@ -492,7 +492,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create forest area with basic encounters
 - [x] Add mountain region locations
 - [x] Create coastal area locations
-- [ ] Add rivers and bridges (special connections)
+- [x] Add rivers and bridges (special connections)
 - [ ] Create dungeon entrance locations
 
 ### Instanced Maps
