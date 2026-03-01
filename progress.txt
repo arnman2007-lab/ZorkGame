@@ -10484,3 +10484,97 @@ Total tests: 3299 passing
   - Invalid inputs (null, string, 0) return false/[] gracefully - no throws
   - clearAllMutes() is used in test setup; should also be called on server reset
 ---
+
+## Iteration 322 - Create broadcast rate limiting (prevent spam)
+- What was implemented:
+  - Created server/services/broadcastRateLimitService.js
+  - Sliding window algorithm: characterId -> array of timestamps
+  - pruneOld() strips timestamps that have left the window before every check
+  - recordBroadcast(id, limit, windowMs): records event if under limit, returns { allowed, remaining, resetAt }
+  - isRateLimited(id, limit, windowMs): check without recording (read-only)
+  - getBroadcastCount(id, windowMs): messages sent in current window
+  - getRemainingLimit(id, limit, windowMs): slots left in window
+  - clearRateLimitData(id): reset one character
+  - clearAllRateLimitData(): full reset (server restart / testing)
+  - getTrackedCount(): number of characters with active history
+  - DEFAULT_LIMIT = 10, DEFAULT_WINDOW_MS = 10000 (10 per 10 s)
+  - All functions are parameterizable so callers can use tighter or looser limits
+  - Denied broadcasts do NOT get recorded (no double-penalty)
+
+- Files changed:
+  - server/services/broadcastRateLimitService.js (new)
+  - tests/broadcastRateLimitService.test.js (new - 35 tests, all passing)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Rate limiter is at server/services/broadcastRateLimitService.js
+  - Import: const { recordBroadcast, isRateLimited } = require('./broadcastRateLimitService')
+  - Call recordBroadcast() before delivering a message; if .allowed is false, drop the message
+  - isRateLimited() is a non-destructive read; useful for early-exit checks without side effects
+  - Sliding window is maintained lazily (pruneOld on each call) – no background timer needed
+  - Each character's window is independent; muting (broadcastFilterService) is a separate concern
+  - clearAllRateLimitData() should be called on server reset alongside clearAllMutes()
+---
+
+## Iteration 323 - Add broadcast priority queue (important messages first)
+- What was implemented:
+  - Created broadcast priority queue service: server/services/broadcastPriorityQueue.js
+  - Four priority levels: LOW (0), NORMAL (1), HIGH (2), CRITICAL (3)
+  - Higher priority messages are always dequeued before lower priority ones
+  - Within same priority tier, messages are processed FIFO
+  - Core API: enqueue(message, priority), dequeue(), peek(), isEmpty(), size(), sizeAtPriority(priority)
+  - Batch API: drainAll(), drainUpTo(count), flush(handler)
+  - Configuration: configure({ maxSize, logActivity }), getConfig(), reset()
+  - Introspection: getStats(), getPriorityBreakdown()
+  - maxSize enforcement with dropped message tracking
+  - Created comprehensive tests: tests/broadcastPriorityQueue.test.js (56 tests, all pass)
+  - Added test:broadcastPriorityQueue script to package.json
+
+- Files changed:
+  - server/services/broadcastPriorityQueue.js (new)
+  - tests/broadcastPriorityQueue.test.js (new - 56 tests)
+  - package.json (added test script, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Priority queue is at server/services/broadcastPriorityQueue.js
+  - Import: const { enqueue, dequeue, PRIORITY } = require('./services/broadcastPriorityQueue')
+  - PRIORITY constants: LOW=0, NORMAL=1, HIGH=2, CRITICAL=3
+  - Use flush(handler) to process all queued messages via a callback
+  - Use drainUpTo(N) to batch-process a fixed number of messages per tick
+  - Queue is module-level singleton (like other broadcast services in this codebase)
+  - call reset() between tests to isolate state
+---
+
+## Iteration 106 - Create main island map (1000x1000 grid)
+- What was implemented:
+  - Created seed script: database/seeds/mainIslandMap.js
+  - Defines MAP_CONFIG: name "Main Island", 1000x1000, isInstance=false
+  - Defines STARTING_COORDS: (500, 500) - center of the map
+  - Defines TERRAIN_ZONES array with priority-ordered zones:
+    - Starting Town (circle, radius 30 around center, safe zone)
+    - 4 Roads (rect) radiating N/S/E/W from town
+    - River sections (rect) crossing east and west
+    - Northern Mountains (y >= 700)
+    - Eastern Coast (x >= 750, y < 700)
+    - Western Forest (x < 200, y < 700)
+  - Exports getTerrainAt(x, y) → { terrain, isSafeZone }
+  - Exports terrainGenerator(x, y) → terrain string (compatible with mapGenerator.generateGridLocations)
+  - Exports seedMainIslandMap(mapGenerator) → calls mapGenerator.generateMap() to populate DB
+  - Created tests: tests/mainIslandMap.test.js (39 tests, all pass)
+
+- Files changed:
+  - database/seeds/mainIslandMap.js (new)
+  - tests/mainIslandMap.test.js (new - 39 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Seeds live in database/seeds/ directory
+  - Main island map seed is at database/seeds/mainIslandMap.js
+  - Terrain zones are evaluated in priority order (first match wins)
+  - Town zone uses circle type (Euclidean distance from center); other zones use rect type
+  - Default terrain (if no zone matches) is 'plains'
+  - seedMainIslandMap(mapGenerator) takes the mapGenerator utility as arg (avoids circular deps)
+  - Generating 1,000,000 locations requires the batch system in mapGenerator (500 per batch)
+  - Phase 17 next task: "Add starting town locations (safe zones)"
+---
