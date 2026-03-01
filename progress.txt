@@ -10119,3 +10119,312 @@ Total tests: 3299 passing
   - Server-side already handles 'ping' → 'pong' in server/websocket.js handleMessage()
   - Caller must wire onPong() to incoming pong messages from WsConnection
 ---
+
+## Iteration N - Create message queue for offline actions
+- What was implemented:
+  - Created WsMessageQueue module: public/js/wsMessageQueue.js
+  - IIFE module with init/enqueue/flush/getQueue/getLength/clear/_reset API
+  - enqueue(type, data) adds messages to the queue (returns false if maxSize exceeded)
+  - flush({ send }) iterates queue, calls send(type, data) per message, removes successes, keeps failures
+  - flush returns { sent, failed } counts and calls onFlush(sent, failed) callback if configured
+  - maxSize=0 means unlimited; default maxSize=100
+  - getQueue() returns a copy (not a reference) so caller cannot mutate internal queue
+  - Added <script src="/js/wsMessageQueue.js"> to game.html (after wsReconnect.js)
+  - Created tests/wsMessageQueue.test.js with 53 tests (all passing)
+  - Added test:wsMessageQueue shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/wsMessageQueue.js (new)
+  - tests/wsMessageQueue.test.js (new — 53 tests)
+  - public/game.html (added script tag)
+  - package.json (added test:wsMessageQueue + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - WsMessageQueue at public/js/wsMessageQueue.js
+  - Import: const WsMessageQueue = require('./public/js/wsMessageQueue') (for tests)
+  - Key functions: init(options), enqueue(type, data), flush({ send }), getQueue(), getLength(), clear(), _reset()
+  - init({ maxSize, onFlush }) — maxSize=0 means unlimited
+  - flush({ send }) — send(type, data) must return true (success) or false (failure)
+  - Failed messages stay in queue for retry on next flush
+  - Pre-existing gameInterface.test.js failures (7) unchanged
+---
+
+## Iteration - Add connection error handling and retry
+- What was implemented:
+  - Created WsErrorHandler module: public/js/wsErrorHandler.js
+  - ERROR_TYPES constants: NETWORK, TIMEOUT, SERVER_CLOSED, AUTH_FAILED, SERVER_ERROR, RATE_LIMITED, UNKNOWN
+  - CLOSE_CODES constants: standard WebSocket codes (1000-1015) and app-specific (4001, 4003, 4029)
+  - classifyCloseCode(code) - maps close codes to error types
+  - isRetryable(errorType) - AUTH_FAILED and RATE_LIMITED are not retryable
+  - handleError(event, options) - records network error, invokes onRetryable or onThresholdReached callback
+  - handleClose(event, options) - classifies close code, invokes onRetryable/onNonRetryable/onThresholdReached
+  - Error window pruning: errors older than errorWindow ms are pruned on each call
+  - Threshold limiting: stops retrying after maxErrors errors in window
+  - Created 65 tests in tests/wsErrorHandler.test.js (all passing)
+
+- Files changed:
+  - public/js/wsErrorHandler.js (new)
+  - tests/wsErrorHandler.test.js (new — 65 tests)
+  - package.json (appended wsErrorHandler test to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - WsErrorHandler at public/js/wsErrorHandler.js
+  - Key functions: init(options), handleError(event, options), handleClose(event, options), classifyCloseCode(code), isRetryable(errorType), getErrorCount(), getLastError(), reset(), _reset()
+  - init({ maxErrors, errorWindow, onRetryable, onNonRetryable, onThresholdReached })
+  - onRetryable(errorType, event) - called for recoverable errors under threshold
+  - onNonRetryable(errorType, code, event) - called for AUTH_FAILED/RATE_LIMITED close codes
+  - onThresholdReached(errorCount) - called when maxErrors exceeded in errorWindow
+  - handleError/handleClose both accept { now } option to inject timestamps for testing
+  - Distinct from wsReconnect.js: error handler decides WHEN/WHETHER to reconnect; reconnect handles timing/scheduling
+---
+
+## Iteration N - Create player movement broadcaster
+- What was implemented:
+  - Created MovementBroadcaster IIFE module: public/js/movementBroadcaster.js
+  - Handles all 6 movement message types from server's movementBroadcastService: player_arrived, player_departed, player_teleported_in, player_teleported_out, player_used_portal, player_used_connection
+  - appendNotification(text, msgType, options) — creates div in chat-messages with italic style, color-coded by type (cyan=arrived, slate=departed, purple=teleport, amber=portal/connection), prefixed with "* "
+  - handleMessage(msg, options) — returns false for unrecognised types; uses displayText from msg, falls back to characterName, then generic text
+  - onNotification callback (set via init) fired with { type, text, msg } per notification
+  - Injectable document/containerEl for full test isolation
+  - Added <script src="/js/movementBroadcaster.js"> to game.html (after wsMessageQueue.js)
+  - Created tests/movementBroadcaster.test.js with 53 tests (all passing)
+  - Added to main test chain in package.json
+
+- Files changed:
+  - public/js/movementBroadcaster.js (new)
+  - tests/movementBroadcaster.test.js (new — 53 tests)
+  - public/game.html (added script tag)
+  - package.json (appended movementBroadcaster test to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - MovementBroadcaster at public/js/movementBroadcaster.js
+  - Import: const MovementBroadcaster = require('./public/js/movementBroadcaster') (for tests)
+  - Key functions: init(options), handleMessage(msg, options), appendNotification(text, msgType, options), _colorForType(msgType), _reset()
+  - Server-side message shape: { type, characterId, characterName, displayText, direction, ... }
+  - displayText is pre-formatted by movementBroadcastService; use it directly
+  - Mock DOM pattern: makeMockElement() + makeMockDocument(_registerElement) same as wsStatusIndicator pattern
+  - Pre-existing gameInterface.test.js failures (7) unchanged
+---
+
+## Iteration N - Add chat message real-time display
+- What was implemented:
+  - Created ChatBroadcaster IIFE module: public/js/chatBroadcaster.js
+  - Handles server's 'chat_message' WebSocket type (msg.type === 'chat_message')
+  - Sub-type (msg.messageType) determines color: say=slate-100, shout=orange-400, whisper=purple-400, emote=amber-300, global=green-400, party=cyan-400, guild=lime-400, system=red-400, ooc=slate-400
+  - appendMessage(text, chatType, options) — creates div in chat-messages, sets color, auto-scrolls
+  - handleMessage(msg, options) — returns false for non-chat_message types; uses displayText, falls back to characterName+message, then message alone
+  - onMessage callback (set via init) fired with { type, text, msg } per message
+  - Injectable document/containerEl for full test isolation
+  - Added <script src="/js/chatBroadcaster.js"> to game.html (after movementBroadcaster.js)
+  - Created tests/chatBroadcaster.test.js with 62 tests (all passing)
+  - Added test:chatBroadcaster shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/chatBroadcaster.js (new)
+  - tests/chatBroadcaster.test.js (new — 62 tests)
+  - public/game.html (added script tag)
+  - package.json (added test:chatBroadcaster + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - ChatBroadcaster at public/js/chatBroadcaster.js
+  - Import: const ChatBroadcaster = require('./public/js/chatBroadcaster') (for tests)
+  - Key functions: init(options), handleMessage(msg, options), appendMessage(text, chatType, options), _colorForChatType(chatType), _reset()
+  - Server message shape: { type: 'chat_message', messageType, characterId, characterName, message, displayText, locationId, targetCharacterId, targetCharacterName, timestamp }
+  - msg.type is always 'chat_message'; msg.messageType distinguishes say/shout/whisper/etc.
+  - displayText is pre-formatted by chatBroadcastService; use it directly
+  - Mock DOM pattern: makeMockElement() + makeMockDocument(_registerElement) same as movementBroadcaster pattern
+  - Pre-existing gameInterface.test.js failures (7) unchanged
+---
+
+## Iteration N - Create combat action broadcaster
+- What was implemented:
+  - Created CombatBroadcaster IIFE module: public/js/combatBroadcaster.js
+  - Handles all 11 combat message types from server's combatResultBroadcaster: combat_started, combat_ended, attack_result, defend_action, flee_attempt, damage_dealt, health_changed, turn_changed, skill_used, item_used, combat_log_entry
+  - appendEvent(text, msg, options) — creates div in chat-messages with italic style, color-coded by type and sub-type
+  - Color logic: red-400=combat_started/damage, red-500=critical, red-300=hit, slate-400=miss/dodge/block, orange-400=combat_ended/flee_fail, sky-400=defend, green-400=flee_success/heal, yellow-400=turn, purple-400=skill, amber-400=item, slate-300=log
+  - handleMessage(msg, options) — returns false for unrecognised types; uses displayText from msg, falls back to generic text
+  - onAction callback (set via init) fired with { type, text, msg } per event
+  - Injectable document/containerEl for full test isolation
+  - Added <script src="/js/combatBroadcaster.js"> to game.html (after chatBroadcaster.js)
+  - Created tests/combatBroadcaster.test.js with 75 tests (all passing)
+  - Added to main test chain in package.json
+
+- Files changed:
+  - public/js/combatBroadcaster.js (new)
+  - tests/combatBroadcaster.test.js (new — 75 tests)
+  - public/game.html (added script tag)
+  - package.json (appended combatBroadcaster test to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - CombatBroadcaster at public/js/combatBroadcaster.js
+  - Import: const CombatBroadcaster = require('./public/js/combatBroadcaster') (for tests)
+  - Key functions: init(options), handleMessage(msg, options), appendEvent(text, msg, options), _colorForMessage(msg), _reset()
+  - Server message types defined in server/services/combatResultBroadcaster.js MESSAGE_TYPES
+  - _colorForMessage(msg) takes full msg object (not just type) to handle sub-types (hitResult, success, healthChange)
+  - Mock DOM pattern: makeMockElement() + makeMockDocument(registeredIds) same as chatBroadcaster/movementBroadcaster pattern
+  - Pre-existing gameInterface.test.js failures (7) unchanged
+---
+
+## Iteration N - Add player join/leave room notifications
+- What was implemented:
+  - Created server/services/playerPresenceNotifier.js
+  - Provides broadcastPlayerJoined() and broadcastPlayerLeft() functions
+  - Reuses movementBroadcastService for character/location tracking and actual broadcasting
+  - MESSAGE_TYPES: PLAYER_JOINED_ROOM, PLAYER_LEFT_ROOM
+  - broadcastPlayerJoined registers the character in movementBroadcastService before broadcasting
+  - broadcastPlayerLeft broadcasts then unregisters the character
+  - Both functions exclude the joining/leaving player from receiving their own notification
+  - Created tests/playerPresenceNotifier.test.js with 31 tests (all passing)
+
+- Files changed:
+  - server/services/playerPresenceNotifier.js (new)
+  - tests/playerPresenceNotifier.test.js (new)
+  - package.json (added playerPresenceNotifier test to main chain + individual script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - playerPresenceNotifier is distinct from movementBroadcastService (which handles directional movement)
+  - Presence = connect/join vs disconnect/leave; movement = walking between rooms
+  - broadcastPlayerJoined must call registerCharacter BEFORE broadcastToLocation so location tracking is set
+  - broadcastPlayerLeft must broadcastToLocation BEFORE unregisterCharacter (to capture room occupants)
+  - Pre-existing 7 failures in gameInterface/minimap tests are unchanged
+---
+
+## Iteration N - Create item pickup/drop notifications
+- What was implemented:
+  - Created public/js/itemNotificationBroadcaster.js (IIFE module, same pattern as movementBroadcaster/combatBroadcaster)
+  - MESSAGE_TYPES: ITEM_PICKED_UP ('item_picked_up'), ITEM_DROPPED ('item_dropped')
+  - Color-coded: green-400 for pickup, amber-400 for drop, slate-400 default
+  - appendNotification(text, msgType, options) appends styled italic div to chat area with auto-scroll
+  - handleMessage(msg, options) routes recognized message types; returns true/false
+  - init(options) sets optional onNotification callback; _reset() clears state for tests
+  - Created tests/itemNotificationBroadcaster.test.js (47 tests, all passing)
+
+- Files changed:
+  - public/js/itemNotificationBroadcaster.js (new)
+  - tests/itemNotificationBroadcaster.test.js (new)
+  - package.json (added itemNotificationBroadcaster test to main chain + individual script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Frontend broadcaster pattern: IIFE module with MESSAGE_TYPES, NOTIFICATION_COLORS, CHAT_CONTAINER_ID constants
+  - Injectable DOM via options.document / options.containerEl for testability
+  - All broadcaster modules (movement, combat, item) share the same structural pattern
+  - _colorForType uses object lookup (NOTIFICATION_COLORS[msgType] || default) - simpler than switch for small sets
+  - Fallback display text is 'An item event occurred.' when msg.displayText is missing
+---
+
+## Iteration N - Add NPC spawn/despawn notifications
+- What was implemented:
+  - Created public/js/npcNotificationBroadcaster.js (IIFE module, same pattern as itemNotificationBroadcaster)
+  - MESSAGE_TYPES: NPC_SPAWNED ('npc_spawned'), NPC_DESPAWNED ('npc_despawned')
+  - Color-coded: green-400 for spawn, slate-400 for despawn, slate-400 default
+  - appendNotification(text, msgType, options) appends styled italic div to chat area with auto-scroll
+  - handleMessage(msg, options) routes recognized message types; returns true/false
+  - init(options) sets optional onNotification callback; _reset() clears state for tests
+  - Also added missing <script src="/js/itemNotificationBroadcaster.js"> to game.html (was skipped in prior iteration)
+  - Created tests/npcNotificationBroadcaster.test.js (47 tests, all passing)
+
+- Files changed:
+  - public/js/npcNotificationBroadcaster.js (new)
+  - tests/npcNotificationBroadcaster.test.js (new — 47 tests)
+  - public/game.html (added itemNotificationBroadcaster.js and npcNotificationBroadcaster.js script tags)
+  - package.json (added npcNotificationBroadcaster test to main chain + individual script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - NpcNotificationBroadcaster at public/js/npcNotificationBroadcaster.js
+  - Import: const NpcNotificationBroadcaster = require('./public/js/npcNotificationBroadcaster') (for tests)
+  - Key functions: init(options), handleMessage(msg, options), appendNotification(text, msgType, options), _colorForType(msgType), _reset()
+  - Server message shape: { type: 'npc_spawned'|'npc_despawned', npcId, npcName, displayText, locationId }
+  - displayText is pre-formatted by server; falls back to 'An NPC event occurred.'
+  - game.html script order: combatBroadcaster -> itemNotificationBroadcaster -> npcNotificationBroadcaster
+  - Pre-existing 7 failures in gameInterface/minimap tests are unchanged
+---
+
+## Iteration N - Create server announcement display
+- What was implemented:
+  - ServerAnnouncementDisplay IIFE module already existed at public/js/serverAnnouncementDisplay.js (pre-written)
+  - Test file already existed at tests/serverAnnouncementDisplay.test.js (63 tests, all passing)
+  - Added <script src="/js/serverAnnouncementDisplay.js"> to game.html (after npcNotificationBroadcaster.js)
+  - Added #server-announcement-banner div to game.html (fixed position, hidden by default)
+  - Added test:serverAnnouncementDisplay individual script + appended to main test chain in package.json
+
+- Files changed:
+  - public/js/serverAnnouncementDisplay.js (new — pre-existing untracked)
+  - tests/serverAnnouncementDisplay.test.js (new — pre-existing untracked, 63 tests)
+  - public/game.html (script tag + banner element)
+  - package.json (added serverAnnouncementDisplay test to main chain + individual script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - ServerAnnouncementDisplay at public/js/serverAnnouncementDisplay.js
+  - Import: const ServerAnnouncementDisplay = require('./public/js/serverAnnouncementDisplay') (for tests)
+  - Key functions: init(options), handleMessage(msg, options), appendToChat(text, msgType, options), showBanner(text, msgType, options), hideBanner(options), _colorForType(msgType), _reset()
+  - Handles two message types: server_announcement (amber) and server_shutdown (red)
+  - Banner element ID: 'server-announcement-banner'; auto-hides after 8000ms via setTimeout
+  - Injectable: options.document, options.containerEl, options.bannerEl, options.setTimeout, options.clearTimeout
+  - Banner is added as first element inside <body> (fixed-position overlay above header)
+  - Pre-existing 7 failures in gameInterface/minimap tests are unchanged
+---
+
+## Iteration N - Create room broadcast utility (send to all in location)
+- What was implemented:
+  - Created room broadcast service module: server/services/roomBroadcastService.js
+  - Delegates WebSocket delivery to movementBroadcastService (location-to-client mapping already exists there)
+  - MESSAGE_TYPES: ROOM_MESSAGE, ROOM_EVENT, SYSTEM_NOTICE, EMOTE
+  - Core function: broadcastToRoom(locationId, message, options) - general-purpose send to all in room
+  - Convenience functions: broadcastMessage, broadcastSystemNotice, broadcastEmote, broadcastEvent
+  - Room info helpers: getClientCountInRoom, isRoomOccupied (delegate to movementBroadcastService)
+  - Configuration: enabled/disabled toggle, logBroadcasts toggle
+  - Statistics tracking: totalBroadcasts, broadcastsByType, lastBroadcastTime
+  - Created 36 tests: tests/roomBroadcastService.test.js
+
+- Files changed:
+  - server/services/roomBroadcastService.js (new)
+  - tests/roomBroadcastService.test.js (new - 36 tests)
+  - package.json (added test:roomBroadcastService script and to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Room broadcast service is at server/services/roomBroadcastService.js
+  - Import: const roomBroadcastService = require('./services/roomBroadcastService')
+  - Key pattern: delegates to movementBroadcastService.broadcastToLocation() for actual delivery
+  - movementBroadcastService owns the locationToClients Map - room broadcast wraps it
+  - Use broadcastToRoom(locationId, message, { excludeClientId }) for any room message
+  - broadcastMessage, broadcastSystemNotice, broadcastEmote, broadcastEvent are convenience wrappers
+  - Client must be registered via movementBroadcastService.registerCharacter() to be reachable
+  - Returns { broadcasted: true/false, reason, locationId, messageType, timestamp } from broadcastToRoom
+---
+
+## Iteration 319 - Add targeted broadcast utility (send to specific players)
+- What was implemented:
+  - Created server/services/targetedBroadcastService.js
+  - sendToCharacter(characterId, message) - sends to a single connected player
+  - sendToCharacters(characterIds, message) - sends to multiple players, returns per-target results
+  - isCharacterReachable(characterId) - checks if character has active WebSocket connection
+  - Convenience methods: sendDirectMessage, sendPersonalNotice, sendSystemAlert, sendWhisper, sendTradeNotification, sendPartyInvite, sendGuildInvite
+  - Configuration: enabled/disabled toggle, logBroadcasts toggle
+  - Statistics: totalSent, sentByType, failedDeliveries, lastSentTime
+  - Created 33 tests: tests/targetedBroadcastService.test.js
+
+- Files changed:
+  - server/services/targetedBroadcastService.js (new)
+  - tests/targetedBroadcastService.test.js (new - 33 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Targeted broadcast service is at server/services/targetedBroadcastService.js
+  - Import: const targetedBroadcastService = require('./services/targetedBroadcastService')
+  - Key pattern: uses movementBroadcastService.getClientIdForCharacter() + getWebSocketServer() for delivery
+  - movementBroadcastService owns the characterToClient Map - targeted broadcast wraps it
+  - sendToCharacter returns { sent, characterId, clientId, messageType, reason }
+  - sendToCharacters returns { sent, delivered, failed, total, results[] }
+  - Character must be registered via movementBroadcastService.registerCharacter() to be reachable
+  - Unlike room broadcast, targeted broadcast fails silently if character is offline (returns sent=false)
+---
