@@ -10428,3 +10428,59 @@ Total tests: 3299 passing
   - Character must be registered via movementBroadcastService.registerCharacter() to be reachable
   - Unlike room broadcast, targeted broadcast fails silently if character is offline (returns sent=false)
 ---
+
+## Iteration 320 - Create global broadcast utility (server-wide messages)
+- What was implemented:
+  - Added `getAllConnectedClientIds()` to movementBroadcastService (returns Array.from(clientToCharacter.keys()))
+  - Created server/services/globalBroadcastService.js
+  - MESSAGE_TYPES: GLOBAL_ANNOUNCEMENT, SERVER_SHUTDOWN, GLOBAL_EVENT, MAINTENANCE_NOTICE
+  - Core function: broadcastToAll(message, options) - sends to all connected clients via wss.sendToClient
+  - Convenience functions: broadcastAnnouncement, broadcastShutdown, broadcastMaintenance, broadcastEvent
+  - Utility: getConnectedPlayerCount() - returns number of connected clients
+  - Config: enabled/disabled toggle, logBroadcasts toggle
+  - Stats: totalBroadcasts, broadcastsByType, totalDelivered, lastBroadcastTime
+  - Created 31 tests: tests/globalBroadcastService.test.js (all passing)
+
+- Files changed:
+  - server/services/globalBroadcastService.js (new)
+  - tests/globalBroadcastService.test.js (new - 31 tests)
+  - server/services/movementBroadcastService.js (added getAllConnectedClientIds + export)
+  - package.json (added globalBroadcastService to main chain + individual script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Global broadcast service is at server/services/globalBroadcastService.js
+  - Import: const globalBroadcastService = require('./services/globalBroadcastService')
+  - Key pattern: uses movementBroadcastService.getAllConnectedClientIds() + getWebSocketServer() for delivery
+  - getAllConnectedClientIds() returns Array.from(clientToCharacter.keys()) - all registered clients
+  - broadcastToAll returns { broadcasted, delivered, total, messageType, timestamp }
+  - delivered = clients who actually received (total - excluded); total = all registered clients
+  - Use excludeClientId option to skip one client (e.g. the sender)
+  - broadcastShutdown(text, secondsRemaining) - secondsRemaining defaults to null
+  - broadcastEvent(eventName, data, options) - data defaults to {}
+---
+## Iteration N - Add broadcast filtering (ignore muted players)
+- What was implemented:
+  - Created server/services/broadcastFilterService.js
+  - In-memory Set tracks muted character IDs (numbers)
+  - mutePlayer(id): adds to set, returns true if newly muted
+  - unmutePlayer(id): removes from set, returns true if was muted
+  - isPlayerMuted(id): returns boolean
+  - getMutedPlayers(): returns array of all muted IDs
+  - filterRecipients(ids[]): filters out muted players from a recipient list
+  - clearAllMutes(): empties the set (reset/testing)
+  - getMutedCount(): returns set size
+
+- Files changed:
+  - server/services/broadcastFilterService.js (new)
+  - tests/broadcastFilterService.test.js (new - 31 tests, all passing)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - broadcastFilterService is at server/services/broadcastFilterService.js
+  - No external dependencies - pure in-memory Set
+  - Import pattern: const { isPlayerMuted, filterRecipients } = require('./broadcastFilterService')
+  - filterRecipients(characterIds[]) is the main integration point for other broadcast services
+  - Invalid inputs (null, string, 0) return false/[] gracefully - no throws
+  - clearAllMutes() is used in test setup; should also be called on server reset
+---
