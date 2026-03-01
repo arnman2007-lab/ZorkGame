@@ -504,10 +504,10 @@ test('updateLocationExits clears location-exits innerHTML before rendering', () 
   assert(fnSnippet.includes("innerHTML = ''") || fnSnippet.includes('innerHTML=""'), 'updateLocationExits must clear location-exits innerHTML before rendering');
 });
 
-test('updateLocationExits creates button elements for clickable exits', () => {
+test('updateLocationExits delegates to ExitMove module for clickable exits', () => {
   const fnStart = html.indexOf('function updateLocationExits');
   const fnSnippet = html.slice(fnStart, fnStart + 800);
-  assert(fnSnippet.includes("createElement('button')") || fnSnippet.includes('createElement("button")'), 'updateLocationExits must create button elements for each exit direction');
+  assert(fnSnippet.includes('ExitMove.render'), 'updateLocationExits must delegate to ExitMove.render for exit button rendering');
 });
 
 test('updateLocationExits dispatches gameCommand event on exit click', () => {
@@ -520,13 +520,11 @@ test('updateLocationExits dispatches gameCommand event on exit click', () => {
 test('updateLocationExits dispatches direction string as command', () => {
   const fnStart = html.indexOf('function updateLocationExits');
   const fnSnippet = html.slice(fnStart, fnStart + 800);
-  assert(fnSnippet.includes('command: exit') || fnSnippet.includes("command: exit"), 'updateLocationExits must dispatch the direction string as the gameCommand command');
+  assert(fnSnippet.includes('command: dir') || fnSnippet.includes('command: exit'), 'updateLocationExits must dispatch the direction string as the gameCommand command');
 });
 
-test('updateLocationExits uses cyan color for clickable exit directions', () => {
-  const fnStart = html.indexOf('function updateLocationExits');
-  const fnSnippet = html.slice(fnStart, fnStart + 800);
-  assert(fnSnippet.includes('cyan'), 'updateLocationExits must use cyan color class on clickable exit buttons');
+test('exitMove.js is loaded for cyan-styled clickable exit directions', () => {
+  assert(html.includes('exitMove.js'), 'exitMove.js must be included as a script for styled clickable exit buttons');
 });
 
 test('updateLocationExits handles empty exits array gracefully', () => {

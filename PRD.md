@@ -447,7 +447,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Interactive Elements
 - [x] Create clickable NPC names (open dialogue)
 - [x] Add clickable item names (examine/take)
-- [ ] Create clickable exit directions (move)
+- [x] Create clickable exit directions (move)
 - [ ] Add clickable player names (view profile, trade, whisper)
 - [ ] Create tooltip system for all interactive elements
 - [ ] Add loading indicators for actions

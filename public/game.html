@@ -41,6 +41,7 @@
   <script src="/js/minimapCanvas.js"></script>
   <script src="/js/npcDialogue.js"></script>
   <script src="/js/itemActions.js"></script>
+  <script src="/js/exitMove.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
 
@@ -321,23 +322,9 @@
     // Update available exits display in current location
     // exits: array of direction strings (e.g. ['n', 'e', 'sw'])
     function updateLocationExits(exits) {
-      var container = document.getElementById('location-exits');
-      container.innerHTML = '';
-      if (!exits || exits.length === 0) return;
-      var label = document.createElement('span');
-      label.className = 'text-slate-500 text-xs uppercase tracking-wide mr-1';
-      label.textContent = 'Exits:';
-      container.appendChild(label);
-      exits.forEach(function(exit, idx) {
-        var btn = document.createElement('button');
-        btn.className = 'text-cyan-400 hover:text-cyan-300 text-xs underline decoration-dotted transition-colors';
-        btn.textContent = exit;
-        btn.addEventListener('click', function() {
-          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: exit } }));
-        });
-        container.appendChild(btn);
-        if (idx < exits.length - 1) {
-          container.appendChild(document.createTextNode(', '));
+      ExitMove.render(exits, {
+        onCommand: function (dir) {
+          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: dir } }));
         }
       });
     }
@@ -391,6 +378,9 @@
 
     // Initialize NPC dialogue modal
     NpcDialogue.init();
+
+    // Initialize exit move handler
+    ExitMove.init();
 
     // Initialize minimap canvas and set initial player position indicator
     (function () {

@@ -9762,3 +9762,111 @@ Total tests: 3299 passing
   - dot corners: NPC top-left (x+1, y+1), item top-right (x+tz-1-dot, y+1), exit bottom-left (x+1, y+tz-1-dot)
   - Always call clearMarkers() in test cleanup to avoid state pollution across tests
   - getMarkers() returns a deep-ish copy (copies type flags too) to prevent mutation
+
+## Iteration N - Create minimap toggle (show/hide)
+- What was implemented:
+  - Added visibility state (_visible = true) and CONTENT_ID='minimap-content' to MinimapCanvas module
+  - New public API: isVisible(), show(options), hide(options), toggle(options)
+  - New helper: _getContent(options) – resolves #minimap-content element (injectable for tests)
+  - show() sets content.style.display='', _visible=true, returns true
+  - hide() sets content.style.display='none', _visible=false, returns false
+  - toggle() calls hide() when visible, show() when hidden; returns new _visible state
+  - Updated game.html minimap header: added [hide]/[show] button #minimap-toggle next to coords
+  - Added id="minimap-content" to the flex-1 wrapper div below the minimap header
+  - Grouped coords + toggle button in a flex div on the right side of the header
+  - Wired up toggle button in game.html IIFE: calls MinimapCanvas.toggle(), updates button text
+  - Created tests/minimapToggle.test.js (39 tests, all pass)
+  - Added test:minimapToggle shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/minimapCanvas.js (added toggle functions and exports)
+  - public/game.html (added toggle button, minimap-content id, JS wire-up)
+  - tests/minimapToggle.test.js (new – 39 tests)
+  - package.json (added test script + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - CONTENT_ID='minimap-content' is the id on the flex wrapper div below the minimap header
+  - _visible is module-level state; always reset via show()/hide() in tests to avoid contamination
+  - toggle() returns the new visible state (true=shown, false=hidden) – same as show()/hide() return values
+  - All minimap test suites (91+22+39+47+40+39 tests) continue to pass after toggle addition
+  - game.html toggle button uses textContent '[hide]'/'[show]' (same pattern as inventory-toggle)
+---
+
+## Iteration N - Create clickable NPC names (open dialogue)
+- What was implemented:
+  - Created public/js/npcDialogue.js - NPC dialogue modal module
+  - Modal opens centered overlay when clicking NPC name in location display
+  - Shows NPC name, dialogue text, choice buttons, and a Close button
+  - Choices with commands fire them via onCommand callback; default "Talk to NPC" sends 'talk NpcName'
+  - Clicking overlay background or Close button closes the modal
+  - Created tests/npcDialogue.test.js (54 tests, all passing)
+  - Updated game.html: added script tag, NpcDialogue.init() call, and wired updateLocationNpcs to open the modal
+
+- Files changed:
+  - public/js/npcDialogue.js (new)
+  - tests/npcDialogue.test.js (new)
+  - public/game.html (updated: script include, init, updateLocationNpcs handler)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Frontend modules follow the IIFE pattern with module.exports fallback for Node.js testing
+  - Modal state (_npc, _onCommand) is stored directly on the element object (same pattern as InventoryContextMenu)
+  - For testability: use data-* attributes instead of classList for identifying clickable targets
+  - DOM mocks need getAttribute returning null for missing attrs; check `!= null` (not `!== null`) for safety
+  - init() guards against double-init by checking getElementById first
+  - NPC click integration: open dialogue modal, pass onCommand that dispatches 'gameCommand' CustomEvent
+---
+
+## Iteration N - Add clickable item names (examine/take)
+- What was implemented:
+  - Created public/js/itemActions.js — IIFE module following same pattern as npcDialogue.js
+  - Panel shows item name header (amber color) with Examine, Take, and Cancel buttons
+  - handleClick fires "examine <name>" or "take <name>" via onCommand callback, then closes panel
+  - XSS-safe via escapeHtml on all item names
+  - Added <script src="/js/itemActions.js"> to public/game.html
+  - Created tests/itemActions.test.js with 46 tests covering API surface, escapeHtml, buildHtml, init, open, close, handleClick (all actions + null safety)
+
+- Files changed:
+  - public/js/itemActions.js (new)
+  - tests/itemActions.test.js (new)
+  - public/game.html (added script tag)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Item action panels use same IIFE/module.exports pattern as npcDialogue.js
+  - Panel position set via panelEl.style.left/top from x,y coords passed to open()
+  - data-item-action attribute used for action buttons; data-action="close" for cancel
+  - Same DOM mock pattern (makeEl, makeDoc) works across npcDialogue, itemActions tests
+---
+---
+
+## Iteration N - Create clickable exit directions (move)
+- What was implemented:
+  - Created public/js/exitMove.js — IIFE module following same pattern as npcDialogue.js and itemActions.js
+  - Constants: CONTAINER_ID='location-exits', EXIT_ATTR='data-exit-dir'
+  - buildHtml(exits) renders 'Exits:' label + cyan-styled buttons with data-exit-dir attribute
+  - render(exits, options) sets containerEl.innerHTML and stores onCommand callback
+  - handleClick(e, options) reads data-exit-dir from target, fires onCommand(direction)
+  - init(options) attaches event delegation click listener to container, returns it
+  - XSS-safe via escapeHtml on all direction strings
+  - Updated game.html: added <script src="/js/exitMove.js">, ExitMove.init() call, replaced updateLocationExits to delegate to ExitMove.render()
+  - Updated tests/gameInterface.test.js: updated 3 exit-related tests to reflect ExitMove delegation
+  - Created tests/exitMove.test.js with 48 tests (all pass)
+  - Added test:exitMove shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/exitMove.js (new)
+  - tests/exitMove.test.js (new – 48 tests)
+  - public/game.html (added script tag, ExitMove.init(), replaced updateLocationExits)
+  - tests/gameInterface.test.js (updated 3 exit tests to match ExitMove architecture)
+  - package.json (added test:exitMove + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - ExitMove follows exact same IIFE/module.exports pattern as npcDialogue.js and itemActions.js
+  - Event delegation on container: init() attaches one click listener, handleClick reads data-exit-dir
+  - render() stores onCommand on containerEl._onCommand for handleClick to use
+  - gameInterface.test.js checks raw game.html source within 800-char function snippet — when refactoring to delegate to a module, update these static checks to match new pattern
+  - The inline implementation was replaced: updateLocationExits now calls ExitMove.render() with onCommand that dispatches gameCommand CustomEvent
+  - Pre-existing gameInterface test failures (7 total) are unrelated to exits: minimap-grid, updateLocationNpcs (2), updateHeaderStats (2)
