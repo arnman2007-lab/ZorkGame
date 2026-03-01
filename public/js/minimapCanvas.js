@@ -4,8 +4,8 @@ var MinimapCanvas = (function () {
   var CANVAS_ID    = 'minimap-canvas';
   var CONTAINER_ID = 'minimap-canvas-container';
   var COORDS_ID    = 'minimap-coords';
-  var GRID_SIZE    = 9;   // visible tiles per dimension (odd → player centered)
-  var TILE_SIZE    = 16;  // pixels per tile on the canvas
+  var GRID_SIZE    = 9;   // default visible tiles per dimension (odd → player centered)
+  var TILE_SIZE    = 16;  // default pixels per tile on the canvas
 
   // Tile colors
   var COLOR_BG            = '#0f172a'; // slate-900 background fill
@@ -16,6 +16,45 @@ var MinimapCanvas = (function () {
   var COLOR_EXPLORED      = '#162032'; // very dim   (Chebyshev dist >= 4, explored)
   var COLOR_FOG           = '#0f172a'; // slate-900  (unexplored – identical to BG)
   var COLOR_COORDS_TEXT   = '#94a3b8'; // slate-400 – coordinate label text
+
+  // Zoom level configuration: each entry has gridSize (must be odd) and tileSize.
+  // Level 1 = most zoomed out (many tiles, small pixels).
+  // Level 2 = default.
+  // Level 3 = most zoomed in (few tiles, large pixels).
+  var ZOOM_LEVELS = [
+    { gridSize: 13, tileSize: 11 }, // level 1: zoomed out
+    { gridSize: 9,  tileSize: 16 }, // level 2: default
+    { gridSize: 5,  tileSize: 28 }  // level 3: zoomed in
+  ];
+  var MIN_ZOOM     = 1;
+  var MAX_ZOOM     = 3;
+  var DEFAULT_ZOOM = 2;
+
+  var _zoomLevel = DEFAULT_ZOOM;
+
+  // _getGridSize: returns current effective grid size based on zoom level
+  function _getGridSize() {
+    return ZOOM_LEVELS[_zoomLevel - 1].gridSize;
+  }
+
+  // _getTileSize: returns current effective tile size based on zoom level
+  function _getTileSize() {
+    return ZOOM_LEVELS[_zoomLevel - 1].tileSize;
+  }
+
+  // getZoomLevel: returns current zoom level (1–MAX_ZOOM)
+  function getZoomLevel() {
+    return _zoomLevel;
+  }
+
+  // setZoomLevel: sets zoom level, clamped to [MIN_ZOOM, MAX_ZOOM].
+  // Returns the new effective zoom level.
+  function setZoomLevel(level) {
+    var n = Number(level);
+    if (!isFinite(n)) n = DEFAULT_ZOOM;
+    _zoomLevel = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(n)));
+    return _zoomLevel;
+  }
 
   // Internal position state
   var _position = { x: 0, y: 0 };
@@ -83,7 +122,9 @@ var MinimapCanvas = (function () {
 
     var canvas = doc.createElement('canvas');
     canvas.id = CANVAS_ID;
-    var px = GRID_SIZE * TILE_SIZE;
+    var gz = _getGridSize();
+    var tz = _getTileSize();
+    var px = gz * tz;
     canvas.width  = px;
     canvas.height = px;
     canvas.style.cssText = 'display:block;image-rendering:pixelated;border-radius:2px;';
@@ -122,18 +163,26 @@ var MinimapCanvas = (function () {
     var ctx = canvas.getContext ? canvas.getContext('2d') : null;
     if (!ctx) return false;
 
+    var gz = _getGridSize();
+    var tz = _getTileSize();
+    var canvasSize = gz * tz;
+
+    // Resize canvas if dimensions changed (e.g. after a zoom level change)
+    if (canvas.width  !== canvasSize) canvas.width  = canvasSize;
+    if (canvas.height !== canvasSize) canvas.height = canvasSize;
+
     var px = (options && options.playerX != null) ? Number(options.playerX) : _position.x;
     var py = (options && options.playerY != null) ? Number(options.playerY) : _position.y;
-    var center = Math.floor(GRID_SIZE / 2);
-    var tw = TILE_SIZE;
-    var th = TILE_SIZE;
+    var center = Math.floor(gz / 2);
+    var tw = tz;
+    var th = tz;
 
     // Background fill
     ctx.fillStyle = COLOR_BG;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-    for (var row = 0; row < GRID_SIZE; row++) {
-      for (var col = 0; col < GRID_SIZE; col++) {
+    for (var row = 0; row < gz; row++) {
+      for (var col = 0; col < gz; col++) {
         var isCenter = col === center && row === center;
         var worldX = px + (col - center);
         var worldY = py + (row - center);
@@ -176,7 +225,7 @@ var MinimapCanvas = (function () {
     // Guard against ctx implementations that lack text support.
     if (ctx.fillText) {
       var label = px + ', ' + py;
-      var fontSize = Math.max(8, Math.floor(tw * 0.6));
+      var fontSize = Math.max(8, Math.floor(tz * 0.6));
       ctx.font = fontSize + 'px monospace';
       ctx.fillStyle = COLOR_COORDS_TEXT;
       ctx.textAlign = 'center';
@@ -185,6 +234,24 @@ var MinimapCanvas = (function () {
     }
 
     return true;
+  }
+
+  // zoomIn: increase zoom level by 1 and redraw canvas.
+  // options: same as draw()
+  // Returns true if redraw succeeded, false if already at MAX_ZOOM or canvas unavailable.
+  function zoomIn(options) {
+    if (_zoomLevel >= MAX_ZOOM) return false;
+    _zoomLevel++;
+    return draw(options);
+  }
+
+  // zoomOut: decrease zoom level by 1 and redraw canvas.
+  // options: same as draw()
+  // Returns true if redraw succeeded, false if already at MIN_ZOOM or canvas unavailable.
+  function zoomOut(options) {
+    if (_zoomLevel <= MIN_ZOOM) return false;
+    _zoomLevel--;
+    return draw(options);
   }
 
   // updatePosition: store player world coordinates, mark viewport as explored,
@@ -196,7 +263,7 @@ var MinimapCanvas = (function () {
     _position.y = Number(y) || 0;
 
     // Mark all tiles currently visible in the viewport as explored
-    var half = Math.floor(GRID_SIZE / 2);
+    var half = Math.floor(_getGridSize() / 2);
     for (var dy = -half; dy <= half; dy++) {
       for (var dx = -half; dx <= half; dx++) {
         markExplored(_position.x + dx, _position.y + dy);
@@ -217,9 +284,9 @@ var MinimapCanvas = (function () {
     return { x: _position.x, y: _position.y };
   }
 
-  // getSize: returns the canvas pixel dimensions.
+  // getSize: returns the canvas pixel dimensions at the current zoom level.
   function getSize() {
-    return { width: GRID_SIZE * TILE_SIZE, height: GRID_SIZE * TILE_SIZE };
+    return { width: _getGridSize() * _getTileSize(), height: _getGridSize() * _getTileSize() };
   }
 
   // Internal reference to the attached click listener (for cleanup)
@@ -228,12 +295,14 @@ var MinimapCanvas = (function () {
   // _tileClickToDirection: converts canvas pixel coordinates to a movement direction.
   // Returns one of 'n','s','e','w','ne','nw','se','sw', or null for the center tile.
   function _tileClickToDirection(pixelX, pixelY) {
-    var col = Math.floor(pixelX / TILE_SIZE);
-    var row = Math.floor(pixelY / TILE_SIZE);
+    var tz = _getTileSize();
+    var gz = _getGridSize();
+    var col = Math.floor(pixelX / tz);
+    var row = Math.floor(pixelY / tz);
     // Clamp to valid grid range
-    col = Math.max(0, Math.min(GRID_SIZE - 1, col));
-    row = Math.max(0, Math.min(GRID_SIZE - 1, row));
-    var center = Math.floor(GRID_SIZE / 2);
+    col = Math.max(0, Math.min(gz - 1, col));
+    row = Math.max(0, Math.min(gz - 1, row));
+    var center = Math.floor(gz / 2);
     var dx = col - center;
     var dy = row - center;
     if (dx === 0 && dy === 0) return null;
@@ -295,6 +364,10 @@ var MinimapCanvas = (function () {
     COORDS_ID:            COORDS_ID,
     GRID_SIZE:            GRID_SIZE,
     TILE_SIZE:            TILE_SIZE,
+    ZOOM_LEVELS:          ZOOM_LEVELS,
+    MIN_ZOOM:             MIN_ZOOM,
+    MAX_ZOOM:             MAX_ZOOM,
+    DEFAULT_ZOOM:         DEFAULT_ZOOM,
     COLOR_PLAYER:         COLOR_PLAYER,
     COLOR_PLAYER_MARKER:  COLOR_PLAYER_MARKER,
     COLOR_NEAR:           COLOR_NEAR,
@@ -314,6 +387,10 @@ var MinimapCanvas = (function () {
     updatePosition:           updatePosition,
     getCurrentPosition:       getCurrentPosition,
     getSize:                  getSize,
+    getZoomLevel:             getZoomLevel,
+    setZoomLevel:             setZoomLevel,
+    zoomIn:                   zoomIn,
+    zoomOut:                  zoomOut,
     _tileClickToDirection:    _tileClickToDirection,
     attachClickHandler:       attachClickHandler,
     detachClickHandler:       detachClickHandler
