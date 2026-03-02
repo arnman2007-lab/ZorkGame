@@ -10578,3 +10578,190 @@ Total tests: 3299 passing
   - Generating 1,000,000 locations requires the batch system in mapGenerator (500 per batch)
   - Phase 17 next task: "Add starting town locations (safe zones)"
 ---
+
+## Iteration 324 - Add starting town locations (safe zones)
+- What was implemented:
+  - Created database/seeds/startingTownLocations.js
+  - 12 named locations within the Starting Town safe zone (circle radius 30 at 500,500):
+    - Town Square (plaza, center hub at 500,500)
+    - The Rusty Flagon Inn (inn)
+    - Ironforge Blacksmith (shop)
+    - General Goods Store (shop)
+    - Town Well (landmark)
+    - Chapel of the Light (chapel)
+    - Town Market (market)
+    - Guard Barracks (barracks)
+    - North/South/East/West Town Gates (gate x4)
+  - Exports: TOWN_LOCATIONS, TOWN_CENTER, TOWN_RADIUS, isInTownSafeZone(), getTownLocationAt(), getTownLocationsByType(), seedStartingTownLocations()
+  - seedStartingTownLocations(db, mapId) uses ON DUPLICATE KEY UPDATE for idempotent seeding
+  - Created tests/startingTownLocations.test.js (44 tests, all passing)
+  - Added test scripts to package.json (also added missing mainIslandMap test script)
+
+- Files changed:
+  - database/seeds/startingTownLocations.js (new)
+  - tests/startingTownLocations.test.js (new - 44 tests)
+  - package.json (added test scripts, added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Town seed is at database/seeds/startingTownLocations.js
+  - TOWN_RADIUS = 30, TOWN_CENTER = {x:500, y:500} (matches mainIslandMap.js town zone)
+  - Import: const { TOWN_LOCATIONS, isInTownSafeZone } = require('./startingTownLocations')
+  - seedStartingTownLocations(db, mapId) requires the Main Island mapId as second arg
+  - ON DUPLICATE KEY UPDATE used so seed is safe to run multiple times
+  - Phase 17 next task: "Create forest area with basic encounters"
+---
+
+## Iteration N - Create forest area with basic encounters
+- What was implemented:
+  - Created database/seeds/forestArea.js with 15 named forest locations
+  - Locations cover the Western Forest zone (x: 0-199, y: 0-699)
+  - Each location has: title, description, isSafeZone: false, locationType, encounterTable
+  - FOREST_ENCOUNTERS defines 10 enemy types (level 1-6, difficulties: easy/medium/hard)
+  - Helper functions: isInForestBounds, getForestLocationAt, getForestLocationsByType, getForestLocationsByEncounter
+  - seedForestArea(db, mapId) uses ON DUPLICATE KEY UPDATE like startingTownLocations.js
+  - Created tests/forestArea.test.js with 53 tests (all passing)
+  - Added test:forestArea script and forestArea.test.js to main test chain in package.json
+
+- Files changed:
+  - database/seeds/forestArea.js (new)
+  - tests/forestArea.test.js (new)
+  - package.json (added test:forestArea script, added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Forest zone in mainIslandMap.js is x: 0-199, y: 0-699 (x2=199, y2=699)
+  - Seed pattern: named locations array + helper functions + seed function accepting (db, mapId)
+  - ON DUPLICATE KEY UPDATE: affectedRows=1 for insert, affectedRows=2 for update
+  - For mountain/coastal/dungeon areas: follow same pattern as forestArea.js
+  - encounterTable is metadata on the location object (not stored in DB schema)
+  - Tests run without DB connection by using fakeDb objects with mock query()
+---
+
+## Iteration N+1 - Add mountain region locations
+- What was implemented:
+  - Created database/seeds/mountainRegion.js with 15 named mountain locations
+  - Locations cover the Northern Mountains zone (x: 0-999, y: 700-999)
+  - Each location has: title, description, isSafeZone: false, locationType, encounterTable
+  - MOUNTAIN_ENCOUNTERS defines 10 enemy types (level 3-12, difficulties: easy/medium/hard)
+  - Helper functions: isInMountainBounds, getMountainLocationAt, getMountainLocationsByType, getMountainLocationsByEncounter
+  - seedMountainRegion(db, mapId) uses ON DUPLICATE KEY UPDATE like forestArea.js
+  - Created tests/mountainRegion.test.js with 44 tests (all passing)
+  - Added test:mountainRegion script and mountainRegion.test.js to main test chain in package.json
+
+- Files changed:
+  - database/seeds/mountainRegion.js (new)
+  - tests/mountainRegion.test.js (new - 44 tests)
+  - package.json (added test:mountainRegion script, added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Mountain zone in mainIslandMap.js is x: 0-999, y: 700-999
+  - Seed pattern identical to forestArea.js - follow same structure for coastalArea.js
+  - Mountain encounters range from level 3 (Mountain Goat, easy) to level 12 (Stone Giant, hard)
+  - Location types used: foothills, pass, ruins, scar, cliffs, lake, bridge, aerie, landmark, plateau, slope, cave, peak
+  - Phase 17 next task: "Create coastal area locations"
+---
+
+## Iteration N+2 - Create coastal area locations
+- What was implemented:
+  - Created database/seeds/coastalArea.js with 15 named coastal locations
+  - Locations cover the Eastern Coast zone (x: 750-999, y: 0-699)
+  - Each location has: title, description, isSafeZone: false, locationType, encounterTable
+  - COASTAL_ENCOUNTERS defines 10 enemy types (level 2-10, difficulties: easy/medium/hard)
+  - Location types used: beach, reef, marsh, cove, wreck, lighthouse, harbor, channel, dock, cave, cliff
+  - Enemies: Sea Serpent, Pirate Raider, Pirate Captain, Giant Crab, Sand Shark, Seagull Swarm, Saltwater Croc, Smuggler, Ghost Sailor, Tide Elemental
+  - Helper functions: isInCoastalBounds, getCoastalLocationAt, getCoastalLocationsByType, getCoastalLocationsByEncounter
+  - seedCoastalArea(db, mapId) uses ON DUPLICATE KEY UPDATE like forestArea.js and mountainRegion.js
+  - Created tests/coastalArea.test.js with 44 tests (all passing)
+  - Added test:coastalArea script and coastalArea.test.js to main test chain in package.json
+
+- Files changed:
+  - database/seeds/coastalArea.js (new)
+  - tests/coastalArea.test.js (new - 44 tests)
+  - package.json (added test:coastalArea script, added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Coastal zone in mainIslandMap.js is x: 750-999, y: 0-699
+  - Seed pattern identical to forestArea.js and mountainRegion.js - same structure for all area seeds
+  - Phase 17 next task: "Add rivers and bridges (special connections)"
+---
+
+## Iteration N+3 - Add rivers and bridges (special connections)
+- What was implemented:
+  - Created database/seeds/riversAndBridges.js with 15 named river/bridge locations
+  - Western River (x: 150-470, y: 498-503): 7 locations
+  - Eastern River (x: 530-750, y: 498-503): 8 locations
+  - RIVER_ENCOUNTERS: 10 water-based enemy types (level 1-8, easy/medium/hard)
+  - Location types used: headwaters, ruins, bridge, shallows, ford, bend, stream, crossing, narrows, swamp, estuary
+  - BRIDGE_CONNECTIONS: 4 entries (Old Stone Bridge, Farmer's Ford, Merchant's Bridge, Eastern Trade Bridge)
+  - Each bridge connection defines bridgeCoord + southCoord (y:497) + northCoord (y:504) for N/S crossings
+  - getBridgeConnections() helper returns bridge connection data for special connection system
+  - seedRiversAndBridges(db, mapId) returns { total, inserted, updated, bridgeConnections } 
+  - Created tests/riversAndBridges.test.js with 68 tests (all passing)
+  - Added test:riversAndBridges script and riversAndBridges.test.js to main test chain in package.json
+
+- Files changed:
+  - database/seeds/riversAndBridges.js (new)
+  - tests/riversAndBridges.test.js (new - 68 tests)
+  - package.json (added test:riversAndBridges script, added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - River bounds from mainIslandMap.js: Western x:150-470 y:498-503, Eastern x:530-750 y:498-503
+  - BRIDGE_CONNECTIONS links each bridge to its south (y:497) and north (y:504) crossing coords
+  - isInRiverBounds checks EITHER western OR eastern band (rivers are not contiguous)
+  - Fords (locationType: 'ford') differ from bridges (locationType: 'bridge') - both are crossings
+  - Phase 17 next task: "Create dungeon entrance locations"
+---
+
+## Iteration N+4 - Create dungeon entrance locations
+- What was implemented:
+  - Created database/seeds/dungeonEntrances.js with 15 named dungeon entrance locations
+  - Locations span all four terrain zones: forest (2), mountain (4), coastal (2), plains (7)
+  - DUNGEON_ENCOUNTERS defines 15 enemy types (level 1-15, difficulties: easy/medium/hard)
+  - Each entrance has: x, y, title, description, isSafeZone: false, locationType, zone, dungeonName, encounterTable
+  - Location types: cave_entrance, crypt_entrance, mine_entrance, ruins_entrance, sewer_entrance, fortress_entrance
+  - Helper functions: isDungeonEntranceLocation, getDungeonEntranceAt, getDungeonEntrancesByZone, getDungeonEntrancesByEncounter
+  - seedDungeonEntrances(db, mapId) returns { total, inserted, updated } (same pattern as other area seeds)
+  - Extra field 'dungeonName' records the instanced dungeon the entrance connects to (for future portal system)
+  - Extra field 'zone' allows filtering by terrain area
+  - Created tests/dungeonEntrances.test.js with 48 tests (all passing)
+  - Added test:dungeonEntrances script and dungeonEntrances.test.js to main test chain in package.json
+
+- Files changed:
+  - database/seeds/dungeonEntrances.js (new)
+  - tests/dungeonEntrances.test.js (new - 48 tests)
+  - package.json (added test:dungeonEntrances script, added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Dungeon entrances scattered across all map zones (no single bounding box; use isDungeonEntranceLocation for point check)
+  - forest: x<200, y<700 | mountain: y>=700 | coastal: x>=750, y<700 | plains: everything else
+  - Starting town is circle at (500,500) radius 30 - avoid coords within r=30 of town
+  - dungeonName field links entrance to future instanced dungeon maps (Instanced Maps tasks in Phase 17)
+  - Phase 17 next task: "Create house interior template (10x10 grid)" (Instanced Maps section)
+---
+
+## Iteration N - Create house interior template (10x10 grid)
+- What was implemented:
+  - database/seeds/houseInterior.js already existed but had 3 syntax errors (unescaped apostrophes in single-quoted strings)
+  - Fixed 3 strings by converting to double-quoted strings: Vanity Table, Toy Chest, Water Barrel descriptions
+  - Created tests/houseInterior.test.js with 59 tests covering all exported functions (all passing)
+
+- Files changed:
+  - database/seeds/houseInterior.js (fixed 3 syntax errors: unescaped apostrophes)
+  - tests/houseInterior.test.js (new - 59 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - houseInterior.js is a 10x10 instanced map (isInstance: true) — all 100 cells are safe zones
+  - Room layout: Entry Hall, Dining Room, Living Room, Kitchen, Hallway, Master Bedroom, Second Bedroom, Bathroom
+  - Special locations override generic room descriptions at specific (x,y) coordinates
+  - seedHouseInterior(db) takes only a db arg (no mapId) — it inserts the map itself and returns { mapId, total, inserted, updated }
+  - getRoomAt(x,y) returns null for coordinates outside all defined room zones (wall/corner cells)
+  - generateAllLocations() returns 100 entries covering every coordinate in the 10x10 grid
+  - Instanced map seeds pass only a db argument to seed function (vs world-map seeds that also pass mapId)
+  - Watch for unescaped apostrophes when single-quoted JS strings contain possessives (e.g. "mirror's", "room's", "barrel's")
+---

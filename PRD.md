@@ -496,7 +496,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create dungeon entrance locations
 
 ### Instanced Maps
-- [ ] Create house interior template (10x10 grid)
+- [x] Create house interior template (10x10 grid)
 - [ ] Add shop interior layouts
 - [ ] Create inn/tavern interiors
 - [ ] Add castle interior maps
