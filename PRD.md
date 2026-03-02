@@ -502,7 +502,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add castle interior maps
 - [x] Create dungeon level 1 layout
 - [x] Add cave system maps
-- [ ] Create teleport hub map
+- [x] Create teleport hub map
 
 ### Starting Content
 - [ ] Create 5 playable races with descriptions and bonuses
