@@ -501,7 +501,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create inn/tavern interiors
 - [x] Add castle interior maps
 - [x] Create dungeon level 1 layout
-- [ ] Add cave system maps
+- [x] Add cave system maps
 - [ ] Create teleport hub map
 
 ### Starting Content

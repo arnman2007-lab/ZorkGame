@@ -10765,3 +10765,130 @@ Total tests: 3299 passing
   - Instanced map seeds pass only a db argument to seed function (vs world-map seeds that also pass mapId)
   - Watch for unescaped apostrophes when single-quoted JS strings contain possessives (e.g. "mirror's", "room's", "barrel's")
 ---
+
+## Iteration N - Add shop interior layouts
+- What was implemented:
+  - Created database/seeds/shopInterior.js — 10x10 instanced map for merchant shop
+  - 5 room zones: Shopfront (y 0-1), Main Floor (y 2-5), Service Counter (y 6), Storage Room (x 0-4, y 7-9), Owner's Office (x 5-9, y 7-9)
+  - All 100 cells covered by ROOM_ZONES (no wall/unassigned cells, unlike house interior)
+  - 19 special locations: Shop Entrance, Display Window, Shop Sign Post, Notice Board, Bargain Bin, Weapon Rack, Armour Stand, Display Case, Potion Shelf, Scroll Rack, General Goods Shelf, Tool Rack, Customer Counter, Back Counter, Crate Stack, Supply Shelves, Back Door, Shopkeeper's Desk, Strongbox Vault
+  - seedShopInterior(db) takes only db arg (same pattern as houseInterior.js)
+  - Created tests/shopInterior.test.js with 70 tests (all passing)
+  - Added test:shopInterior script and added to main test chain in package.json
+
+- Files changed:
+  - database/seeds/shopInterior.js (new)
+  - tests/shopInterior.test.js (new - 70 tests)
+  - package.json (added test:shopInterior script, added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Shop interior covers all 100 cells (vs house interior which has "wall" cells not in any zone)
+  - When ROOM_ZONES covers all cells, getRoomAt never returns null — no fallback description needed
+  - Instanced map seeds pass only db to seed function (no mapId); seed function creates map record itself
+  - Test for "ROOM_ZONES cover all 100 cells" is unique to shop (not in houseInterior tests) — add it when all cells are in defined rooms
+  - Tool Rack description with apostrophe in "Thieves' tools" is inside double-quoted string, no escaping needed
+  - Phase 17 Instanced Maps next task: "Create inn/tavern interiors"
+---
+
+## Iteration 333 - Create inn/tavern interiors
+- What was implemented:
+  - Created seed file: database/seeds/innInterior.js
+  - 10x10 instanced map with 8 room zones (priority-ordered)
+  - Room zones: Entrance, Bar Counter Area, Kitchen, Common Room, Upper Hallway, Guest Room 1-3
+  - 17 special locations: Tavern Entrance, Common Hearth, Notice Board, Travellers' Tables, Staircase, Bar Counter, Barkeeper's Station, Tap Handles, Spirits Shelf, Cooking Hearth, Kitchen Worktop, Pantry Corner, Upper Landing, 3x Guest Beds
+  - Bar Counter Area and Kitchen use priority ordering to override the Common Room catch-all zone
+  - generateAllLocations() produces all 100 grid cells
+  - seedInnInterior(db) inserts/updates map and locations with ON DUPLICATE KEY UPDATE
+  - Created tests: tests/innInterior.test.js (67 tests, all passing)
+
+- Files changed:
+  - database/seeds/innInterior.js (new)
+  - tests/innInterior.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Inn/tavern instanced map follows exact same pattern as houseInterior.js and shopInterior.js
+  - Priority zone ordering: specific sub-zones (Bar Counter Area, Kitchen) must be listed BEFORE the catch-all zone (Common Room) that covers the same y-range
+  - The wall/fallback description applies to corners and edges not covered by any zone (e.g., (0,0), (9,6))
+  - getRoomAt returns null for unzoned coordinates; isSafeAt defaults to true for these
+  - All inn locations are safe zones — inns are non-combat areas
+  - Test pattern is identical to houseInterior.test.js and shopInterior.test.js for consistency
+---
+
+## Iteration 334 - Add castle interior maps
+- What was implemented:
+  - Created database/seeds/castleInterior.js — 10x10 instanced castle interior map
+  - 9 room zones (priority-ordered): Gatehouse, West Tower, East Tower, Throne Room (checked before Great Hall), Great Hall (catch-all y=1-5), Corridor, Lord's Chamber, Chapel, Barracks
+  - Wall cells (not in any zone): y=0 x=0-2,7-9 and y=6 x=0,9 (8 cells total)
+  - 22 special locations: Castle Gate, Portcullis Mechanism, Gatehouse Guard Post, Great Hall Fireplace, Great Hall Banquet Table, Trophy Wall, Castle Armoury Alcove, West Tower Base, West Tower Staircase, East Tower Base, East Tower Staircase, Royal Throne, Royal Dais, Throne Room Approach, Corridor Alcove, Lord's Bed, Lord's Desk, Chapel Altar, Chapel Pews, Barracks Bunks, Barracks Weapon Rack, Barracks Training Post
+  - All 100 cells are safe zones (combat triggered by player choice, not zone)
+  - seedCastleInterior(db) follows identical pattern to other interior seeds
+  - Created tests/castleInterior.test.js with 83 tests (all passing)
+  - Also added missing innInterior.test.js to main test chain in package.json
+  - Added test:innInterior and test:castleInterior scripts to package.json
+
+- Files changed:
+  - database/seeds/castleInterior.js (new)
+  - tests/castleInterior.test.js (new — 83 tests)
+  - package.json (added innInterior and castleInterior to main test chain and as individual scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Castle has priority sub-zones inside Great Hall catch-all: West Tower, East Tower, Throne Room all appear before Great Hall
+  - Castle zone order: Gatehouse → West Tower → East Tower → Throne Room → Great Hall → Corridor → Lord's Chamber → Chapel → Barracks
+  - Wall cells (outside all zones): 8 cells — y=0 x=0,1,2,7,8,9 and (0,6) and (9,6)
+  - Lord's Chamber key uses curly apostrophe in object key string — must match exactly when accessing ROOM_DESCRIPTIONS["Lord's Chamber"]
+  - innInterior.test.js was NOT in the main test chain (omitted in previous iteration) — fixed here
+  - Phase 17 Instanced Maps next task: "Create dungeon level 1 layout"
+---
+
+## Iteration N - Create dungeon level 1 layout
+- What was implemented:
+  - Created 15x15 instanced dungeon map: database/seeds/dungeonLevel1.js
+  - 11 named zones: Entrance Tunnel, Entry Chamber, Guard Post West, Guard Post East, Main Corridor, Barracks, Storage Room, Underground Pool, Boss Chamber, Tunnels West, Tunnels East
+  - 23 special locations (key dungeon landmarks: stairway, chief's throne, pool, traps, hidden passage, stairway down to level 2)
+  - All 225 cells have isSafeZone=false (dungeon is a full combat zone — unlike castle interiors)
+  - generateAllLocations() returns 225 entries (vs 100 for 10x10 maps)
+  - Created tests/dungeonLevel1.test.js with 59 tests — all pass
+
+- Files changed:
+  - database/seeds/dungeonLevel1.js (new)
+  - tests/dungeonLevel1.test.js (new — 59 tests)
+  - package.json (added dungeonLevel1 to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Dungeon maps differ from other instanced maps: isSafeZone=false everywhere (including solid rock fallback)
+  - 15x15 grid chosen for dungeons to feel larger than 10x10 house/shop/inn/castle templates
+  - Zone priority order matters: smaller specific zones (Guard Posts) placed before larger catch-all zones in ROOM_ZONES array
+  - Test for "no special location at coordinate" must use a coordinate confirmed to have no special location
+  - Test coordinate (6,2) is a safe "no special location" test coord for Entry Chamber area
+  - Dungeon seed function signature: seedDungeonLevel1(db) — no separate mapId param (unlike dungeonEntrances which takes mapId)
+  - Next instanced maps: cave system, teleport hub
+---
+
+## Iteration 336 - Add cave system maps
+- What was implemented:
+  - Created cave system instanced map seed: database/seeds/caveSystem.js
+  - 20x15 grid (300 cells total) — larger than dungeon (15x15)
+  - 8 zones: Cave Entrance, Entry Grotto (safe!), West Tunnels, East Tunnels, Crystal Cavern, Mushroom Grove, Subterranean Lake, Deep Fissures
+  - 25 special locations (key landmarks: Cave Mouth, Grotto Spring, Symbol Wall, Crystal Heart, Mushroom Patriarch, Flooded Ruin, Deep Fissure, Cave System Exit)
+  - Entry Grotto is a safe zone — only instanced map with a mixed safe/combat layout
+  - All other areas are isSafeZone=false (combat zones)
+  - Created tests/caveSystem.test.js with 63 tests — all pass
+
+- Files changed:
+  - database/seeds/caveSystem.js (new)
+  - tests/caveSystem.test.js (new — 63 tests)
+  - package.json (added caveSystem to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Cave system is first instanced map with a mixed safe/unsafe layout — Entry Grotto (y=1-3) is safe, rest is combat
+  - Test for "all isSafeZone=false" must be scoped to non-grotto coords when a safe zone exists in the map
+  - 20x15 grid generates 300 locations (vs 225 for 15x15 dungeons, 100 for 10x10 interiors)
+  - Grotto safe zone special locations have isSafeZone=true; verify this in tests explicitly
+  - Fissure region uses different rock type (basalt) vs limestone for upper cave — gives lore variety
+  - Next instanced map: teleport hub
+---
