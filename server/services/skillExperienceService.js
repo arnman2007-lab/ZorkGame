@@ -75,9 +75,21 @@ const SKILL_TYPES = {
 
 // Base experience curve (exponential)
 const EXP_CURVE = {
-  baseExp: 100,        // Base exp for level 2
-  multiplier: 1.15,    // Each level requires 15% more exp than previous
+  baseExp: 150,        // Base exp for level 2
+  multiplier: 1.13,    // Each level requires 13% more exp than previous
   maxLevel: 100        // Maximum skill level
+};
+
+// Category-specific exp multipliers - adjusts how fast each skill type levels
+// Combat/magic: 1.0 (frequent use keeps exp per action lower)
+// Crafting/gathering: 1.1 (moderate frequency bonus)
+// Utility: 1.25 (rare use, so each successful use grants more exp)
+const CATEGORY_EXP_MULTIPLIERS = {
+  [SKILL_CATEGORIES.COMBAT]: 1.0,
+  [SKILL_CATEGORIES.CRAFTING]: 1.1,
+  [SKILL_CATEGORIES.GATHERING]: 1.1,
+  [SKILL_CATEGORIES.MAGIC]: 1.0,
+  [SKILL_CATEGORIES.UTILITY]: 1.25
 };
 
 // Activity type base experience values
@@ -249,6 +261,7 @@ function getRankDisplayName(rank) {
  * @param {number} [options.targetLevel=1] - Level of target/recipe/resource
  * @param {number} [options.bonusMultiplier=1] - Additional multiplier (equipment, buffs, etc.)
  * @param {boolean} [options.firstTime=false] - First time completing this activity
+ * @param {string} [options.skillCategory] - Skill category for category-specific multiplier
  * @returns {Object} Experience gain result
  */
 function calculateExpGain(options = {}) {
@@ -257,7 +270,8 @@ function calculateExpGain(options = {}) {
     skillLevel = 1,
     targetLevel = 1,
     bonusMultiplier = 1,
-    firstTime = false
+    firstTime = false,
+    skillCategory = null
   } = options;
 
   // Get base exp for activity
@@ -290,9 +304,14 @@ function calculateExpGain(options = {}) {
   // Apply first time bonus
   const firstTimeMultiplier = firstTime ? 2.0 : 1.0;
 
+  // Apply category-specific multiplier
+  const categoryMultiplier = skillCategory
+    ? (CATEGORY_EXP_MULTIPLIERS[skillCategory] || 1.0)
+    : 1.0;
+
   // Calculate final experience
   let expGained = Math.floor(
-    baseExp * difficultyMod * bonusMultiplier * firstTimeMultiplier
+    baseExp * difficultyMod * bonusMultiplier * firstTimeMultiplier * categoryMultiplier
   );
 
   // Minimum experience gain is 1 (unless trivial gives 0)
@@ -311,6 +330,7 @@ function calculateExpGain(options = {}) {
     difficultyMod,
     bonusMultiplier,
     firstTimeMultiplier,
+    categoryMultiplier,
     expGained,
     skillLevel,
     targetLevel
@@ -1113,6 +1133,7 @@ module.exports = {
   ACTIVITY_EXP,
   DIFFICULTY_MODIFIERS,
   SKILL_RANKS,
+  CATEGORY_EXP_MULTIPLIERS,
 
   // Experience curve functions
   getExpForLevel,
