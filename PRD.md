@@ -518,7 +518,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 18: Game Balance & Testing
 
 ### Stat Balancing
-- [ ] Balance race stat bonuses for fairness
+- [x] Balance race stat bonuses for fairness
 - [ ] Adjust class starting stats for viability
 - [ ] Create experience curve testing (level 1-50)
 - [ ] Balance combat damage formulas

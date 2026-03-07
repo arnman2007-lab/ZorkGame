@@ -229,6 +229,35 @@ async function runTests() {
     assertTrue(orc.availableClasses.includes('Warrior'), 'Orc should be able to play Warrior');
   });
 
+  // --- Balance check ---
+  console.log('\nBalance check');
+  const PRIMARY_STATS = ['strength', 'agility', 'intelligence', 'wisdom', 'constitution', 'charisma'];
+  test('each non-Human race has a net primary stat bonus of exactly +2', () => {
+    const nonHuman = RACES.filter(r => r.name !== 'Human');
+    for (const race of nonHuman) {
+      const net = PRIMARY_STATS.reduce((sum, stat) => sum + (race.statBonuses[stat] || 0), 0);
+      if (net !== 2) {
+        throw new Error(`Race "${race.name}" has net primary stat bonus of ${net}, expected 2`);
+      }
+    }
+  });
+  test('each non-Human race has at least one negative primary stat (trade-off)', () => {
+    const nonHuman = RACES.filter(r => r.name !== 'Human');
+    for (const race of nonHuman) {
+      const hasNegative = PRIMARY_STATS.some(stat => (race.statBonuses[stat] || 0) < 0);
+      if (!hasNegative) {
+        throw new Error(`Race "${race.name}" has no negative primary stat penalties`);
+      }
+    }
+  });
+  test('Human has no stat bonuses (neutral baseline)', () => {
+    const human = RACES.find(r => r.name === 'Human');
+    const totalBonus = Object.values(human.statBonuses).reduce((s, v) => s + v, 0);
+    if (totalBonus !== 0) {
+      throw new Error(`Human should have 0 total bonus but has ${totalBonus}`);
+    }
+  });
+
   // --- getRaceByName ---
   console.log('\ngetRaceByName');
   test('getRaceByName returns Human by exact name', () => {

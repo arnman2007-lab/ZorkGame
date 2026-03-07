@@ -22,7 +22,8 @@ const RACES = [
       agility: 2,
       intelligence: 2,
       wisdom: 1,
-      constitution: -1
+      constitution: -2,
+      strength: -1
     },
     availableClasses: ['Mage', 'Ranger', 'Rogue', 'Cleric', 'Bard']
   },
@@ -31,9 +32,10 @@ const RACES = [
     description: 'Stocky and unyielding, dwarves are renowned for their toughness and craftsmanship. Their dense, powerful builds make them fearsome warriors and master artisans, though their stout frames limit their speed.',
     statBonuses: {
       strength: 2,
-      constitution: 3,
+      constitution: 2,
       wisdom: 1,
-      agility: -2
+      agility: -2,
+      charisma: -1
     },
     availableClasses: ['Warrior', 'Cleric', 'Paladin', 'Ranger']
   },
@@ -43,7 +45,8 @@ const RACES = [
     statBonuses: {
       agility: 3,
       charisma: 2,
-      strength: -2
+      strength: -2,
+      constitution: -1
     },
     availableClasses: ['Rogue', 'Bard', 'Ranger', 'Mage']
   },
@@ -52,10 +55,10 @@ const RACES = [
     description: 'Powerful and fierce, orcs are among the most physically imposing races on the island. Their thick hides and tremendous strength make them fearsome combatants, though their blunt nature can hinder more subtle pursuits.',
     statBonuses: {
       strength: 4,
-      constitution: 2,
-      health: 20,
+      constitution: 1,
+      health: 10,
       intelligence: -2,
-      charisma: -2
+      charisma: -1
     },
     availableClasses: ['Warrior', 'Berserker', 'Shaman', 'Paladin']
   }
