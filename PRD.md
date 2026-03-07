@@ -510,7 +510,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create 20 basic items (weapons, armor, consumables)
 - [x] Add 10 starter NPCs (quest givers, merchants)
 - [x] Create 5 beginner quests
-- [ ] Add 10 basic enemies for combat
+- [x] Add 10 basic enemies for combat
 - [ ] Create 5 crafting recipes (basic potions, simple weapons)
 
 ---
