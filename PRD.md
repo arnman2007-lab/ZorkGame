@@ -524,7 +524,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Balance combat damage formulas
 - [x] Adjust skill level-up requirements
 - [x] Balance currency drop rates
-- [ ] Test inventory weight limits
+- [x] Test inventory weight limits
 
 ### Combat Testing
 - [ ] Test combat vs low-level enemies

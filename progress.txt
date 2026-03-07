@@ -10892,3 +10892,374 @@ Total tests: 3299 passing
   - Fissure region uses different rock type (basalt) vs limestone for upper cave — gives lore variety
   - Next instanced map: teleport hub
 ---
+
+## Iteration 337 - Create teleport hub map
+- What was implemented:
+  - Created teleport hub instanced map seed: database/seeds/teleportHub.js
+  - 20x15 grid (300 cells total)
+  - 7 zones: Arrival Gate, Welcome Hall, West Portal Wing, East Portal Wing, Central Nexus, South Hall, Exit Gate
+  - All zones are isSafeZone=true — entire hub is combat-free (unique among instanced maps)
+  - 26 special locations (key landmarks: World Gate, Registrar's Desk, Notice Board, Restoration Shrine, Token Exchange, Nexus Stone, portals for Forest/Mountain/Dungeon/Coastal/Town/Castle, West/East Obelisks and Portal Arches, Departure Stone, Token Merchant, Map Vendor, World Exit)
+  - Arcane Void (null rooms) forms the boundary walls — isSafeZone=false
+  - Created tests/teleportHub.test.js with 72 tests — all pass
+
+- Files changed:
+  - database/seeds/teleportHub.js (new)
+  - tests/teleportHub.test.js (new — 72 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Teleport hub is the only instanced map where ALL zones are isSafeZone=true
+  - "Arcane Void" is the null-room fallback (vs "Cave Wall" for caves) — gives each map thematic boundary
+  - Hub has portals named after world regions: Forest, Mountain, Dungeon, Coastal, Town, Castle
+  - This completes Phase 17 Instanced Maps section — next tasks are Starting Content (races, classes, items, NPCs, quests, enemies, recipes)
+---
+
+---
+
+## Iteration 338 - Create 5 playable races with descriptions and bonuses
+- What was implemented:
+  - database/seeds/races.js already existed (untracked) with 5 races: Human, Elf, Dwarf, Halfling, Orc
+  - tests/races.test.js already existed (untracked) with 45 tests — all passing
+  - races.test.js was already in the main test chain (added by previous iteration without committing)
+  - Fixed missing teleportHub.test.js from main test chain (omitted in iteration 337)
+  - Added individual test scripts: test:teleportHub, test:dungeonLevel1, test:races
+
+- Files changed:
+  - database/seeds/races.js (new — committed)
+  - tests/races.test.js (new — 45 tests, committed)
+  - package.json (added teleportHub to chain, added 3 individual scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Human: no stat bonuses, no class restrictions (all classes available)
+  - Elf: +2 agility, +2 intelligence, +1 wisdom, -1 constitution; classes: Mage/Ranger/Rogue/Cleric/Bard
+  - Dwarf: +2 strength, +3 constitution, +1 wisdom, -2 agility; classes: Warrior/Cleric/Paladin/Ranger
+  - Halfling: +3 agility, +2 charisma, -2 strength; classes: Rogue/Bard/Ranger/Mage
+  - Orc: +4 strength, +2 constitution, +20 health, -2 intelligence, -2 charisma; classes: Warrior/Berserker/Shaman/Paladin
+  - seedRaces(db) takes only db (no mapId) — same pattern as interior instanced map seeds
+  - Valid stat bonus keys: strength, agility, intelligence, wisdom, constitution, charisma, health, mana, stamina
+  - Empty availableClasses array means no class restriction (all classes open)
+  - Phase 17 Starting Content next task: "Add 8 playable classes with starting stats"
+---
+
+## Iteration 339 - Add 8 playable classes with starting stats
+- What was implemented:
+  - database/seeds/classes.js already existed (untracked) with 9 classes: Warrior, Mage, Ranger, Rogue, Cleric, Paladin, Bard, Berserker, Shaman
+  - tests/classes.test.js already existed (untracked) with 60 tests — all passing
+  - Added classes.test.js to main test chain in package.json (after races.test.js)
+  - Added individual test:classes script to package.json
+
+- Files changed:
+  - database/seeds/classes.js (new — committed)
+  - tests/classes.test.js (new — 60 tests, committed)
+  - package.json (added classes to main test chain and individual script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - 9 classes total (exceeds the 8 required): Warrior, Mage, Ranger, Rogue, Cleric, Paladin, Bard, Berserker, Shaman
+  - Warrior: str 15, con 13, agi 9; Mage: int 16, wis 13, agi 11 (low health); Ranger: agi 14, str 12
+  - Rogue: highest agility (16); Bard: highest charisma (16); Berserker: highest str (17), highest health (150), 0 mana
+  - seedClasses(db) takes only db (same pattern as seedRaces)
+  - Phase 17 Starting Content next task: "Create 20 basic items (weapons, armor, consumables)"
+---
+
+## Iteration - Create 20 basic items (weapons, armor, consumables)
+- What was implemented:
+  - Created database/seeds/items.js with 20 basic items
+  - 7 weapons: Rusty Sword, Wooden Club, Iron Dagger, Shortbow, Oak Staff, Iron Mace, Hand Axe
+  - 7 armor pieces: Leather Tunic, Iron Chainmail, Leather Boots, Iron Helmet, Leather Gloves, Wooden Shield, Iron Buckler
+  - 6 consumables: Small/Medium Health Potion, Small/Medium Mana Potion, Antidote, Bread
+  - Each item has: name, description, type, weight (kg), value_copper, stats object
+  - Weapon stats: damage_min, damage_max, speed, required_strength
+  - Armor stats: defense, slot, type (light/medium/heavy)
+  - Consumable stats: effect, amount
+  - seedItems(db) function with ON DUPLICATE KEY UPDATE
+  - getItemByName(name) - case-insensitive lookup
+  - getItemsByType(type) - filter by weapon/armor/consumable
+  - Created tests/items.test.js with 51 tests (all pass)
+  - Added items test to main test chain and individual test:items script in package.json
+
+- Files changed:
+  - database/seeds/items.js (new)
+  - tests/items.test.js (new — 51 tests)
+  - package.json (added items to main test chain and individual script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Items seed follows same pattern as races.js and classes.js seeds
+  - Items table columns: name, description, type, weight, value_copper, stats_json
+  - stats_json stores weapon/armor/consumable-specific stats as a plain object
+  - value_copper uses integer pricing (Rusty Sword = 50, Iron Chainmail = 400)
+  - Armor slot values: chest, feet, head, hands, offhand
+  - Consumable effects: heal, restore_mana, cure_poison, heal_slow
+  - Next task: "Add 10 starter NPCs (quest givers, merchants)"
+---
+
+## Iteration 341 - Add 10 starter NPCs (quest givers, merchants)
+- What was implemented:
+  - Created database/seeds/starterNpcs.js with 10 starter NPCs
+  - 3 quest givers: Elder Marcus (town square), Captain Sylara (guard post), Brother Aldric (temple)
+  - 4 merchants: Gareth the Smith (blacksmith), Mira Brightleaf (alchemist), Old Tobias (general store), Innkeeper Helga (inn)
+  - 2 trainers: Sergeant Burr (training yard), Librarian Orin (library)
+  - 1 neutral: Stable Master Colt (stables)
+  - Each NPC has: name, description, npc_type, location_hint, is_hostile, dialogue (tree), shop_inventory (or null)
+  - Merchants/innkeeper have shop_inventory with items and prices
+  - Quest givers/trainers/neutral have null shop_inventory
+  - Dialogue uses { rootNodeId, nodes: { [id]: { text, choices: [{id, text, nextNodeId}], isEnd } } } format
+  - seedNpcs(db, locationIdMap) resolves location_hint to numeric IDs; defaults to 1 if hint missing
+  - Created tests/starterNpcs.test.js with 59 tests — all passing
+
+- Files changed:
+  - database/seeds/starterNpcs.js (new)
+  - tests/starterNpcs.test.js (new — 59 tests)
+  - package.json (added starterNpcs to main test chain and individual script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - NPC seed differs from items/races/classes: needs locationIdMap parameter because location_id is NOT NULL FK
+  - location_hint is a string key in NPC data (e.g. 'town_square', 'guard_post') resolved at seed time
+  - seedNpcs(db, locationIdMap={}) — defaults location_id to 1 when hint missing (safe for testing)
+  - Dialogue JSON format: { rootNodeId: string, nodes: { [nodeId]: { text, choices: [...], isEnd } } }
+  - Choice nextNodeId is null for terminal choices (ends conversation or triggers action)
+  - quest_giver NPCs: no shop_inventory; merchant/innkeeper NPCs: shop_inventory.items array
+  - shop_inventory item fields: name (references items seed), quantity, price_copper
+  - Phase 17 Starting Content next task: "Create 5 beginner quests"
+---
+
+## Iteration - Create 5 beginner quests
+- What was implemented:
+  - Created database/seeds/beginnerQuests.js with 5 beginner quests:
+    1. The Healing Herbs (collect) - Brother Aldric, level 1, collect 5 silverleaf herbs
+    2. Wolf Hunt (kill) - Captain Sylara, level 1, kill 3 wolves
+    3. Bread Delivery (deliver) - Old Tobias -> Innkeeper Helga, level 1
+    4. Explore Thornwick (explore) - Elder Marcus, level 1, visit 3 locations
+    5. Bandit Bounty (kill) - Captain Sylara, level 2, requires Wolf Hunt, kill 3 bandits
+  - Created tests/beginnerQuests.test.js with 68 tests — all passing
+  - Added test:beginnerQuests script to package.json and appended to main test chain
+
+- Files changed:
+  - database/seeds/beginnerQuests.js (new)
+  - tests/beginnerQuests.test.js (new — 68 tests)
+  - package.json (added beginnerQuests to main test chain and individual script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Quest seed follows same pattern as NPC seed: data array + seed function with mock-DB-friendly interface
+  - seedQuests(db, npcIdMap={}) resolves giverNpcHint/completionNpcHint to numeric NPC IDs
+  - requirements_json stores: type, objectives, minLevel, maxLevel, prerequisiteQuestNames, giverNpcId, completionNpcId, sortOrder
+  - rewards_json stores: experience, currency {copper, silver, gold}, items [{name, quantity}]
+  - prerequisiteQuestNames uses quest titles (strings) since DB IDs are unknown at seed definition time
+  - Next Phase 17 task: "Add 10 basic enemies for combat"
+---
+---
+
+## Iteration - Add 10 basic enemies for combat
+- What was implemented:
+  - Created enemy seed file: database/seeds/enemies.js
+  - 10 enemies across 3 types: beast (5), humanoid (4), undead (1)
+  - Enemies stored in npcs table with is_hostile=true
+  - Combat stats (health, maxHealth, attack, defense, speed) stored in dialogue_json.combatStats
+  - XP reward, currency reward, and loot table also stored in dialogue_json
+  - Loot table uses itemName strings resolved to IDs via itemIdMap at seed time
+  - Created 65-test file: tests/enemies.test.js (all pass)
+
+- Files changed:
+  - database/seeds/enemies.js (new)
+  - tests/enemies.test.js (new — 65 tests)
+  - package.json (added enemies.test.js to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Enemies use the npcs table (no separate table) with is_hostile=1
+  - combatInitiationService.js reads combatStats from dialogue_json.combatStats (falls back to defaults if missing)
+  - loot_table entries use itemName (string) hints + itemId (resolved at seed time via itemIdMap)
+  - Currency reward is { min, max } in copper; XP reward is experience_reward (integer)
+  - enemy_type field (beast/humanoid/undead) is stored in the seed JS but NOT in the DB — it lives in dialogue_json
+  - Seed pattern: seedEnemies(db, locationIdMap={}, itemIdMap={}) mirrors starterNpcs.js seedNpcs pattern
+  - Next Phase 17 task: "Create 5 crafting recipes (basic potions, simple weapons)"
+---
+
+## Iteration - Create 5 crafting recipes (basic potions, simple weapons)
+- What was implemented:
+  - Created database/seeds/craftingRecipes.js with 5 basic crafting recipes
+  - 3 alchemy recipes: Brew Small Health Potion (lvl 1), Brew Small Mana Potion (lvl 3), Brew Medium Health Potion (lvl 5)
+  - 1 blacksmithing recipe: Forge Iron Dagger (lvl 1)
+  - 1 woodworking recipe: Carve Wooden Club (lvl 1)
+  - Each recipe has: name, skill_required, skill_level_required, outputItemName, output_quantity, materials[], description
+  - seedRecipes(db, itemIdMap={}) resolves output item names and material item names to IDs via itemIdMap
+  - getRecipeByName(name) - case-insensitive lookup; getRecipesBySkill(skill) - filter by skill name
+  - Created tests/craftingRecipes.test.js with 60 tests — all pass
+  - Added craftingRecipes to main test chain and individual test:craftingRecipes script in package.json
+
+- Files changed:
+  - database/seeds/craftingRecipes.js (new)
+  - tests/craftingRecipes.test.js (new — 60 tests)
+  - package.json (added craftingRecipes to main test chain and individual script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Recipes seed follows same pattern as items.js and enemies.js: data array + seed function with mock-DB-friendly interface
+  - recipes table columns: name, skill_required, materials_json, output_item_id, output_quantity
+  - materials_json is a JSON array of { itemName, quantity, itemId } — itemId resolved via itemIdMap at seed time
+  - output_item_id references items(id); defaults to 1 when outputItemName not found in itemIdMap
+  - Skill names used: 'alchemy', 'blacksmithing', 'woodworking' (from skillExperienceService.js)
+  - Medium Health Potion recipe uses Small Health Potion as a material (references existing items seed item)
+  - Phase 17 is now fully complete — next tasks are Phase 18 (Stat Balancing & Testing)
+---
+
+## Iteration N - Balance race stat bonuses for fairness
+- What was implemented:
+  - Established a point-buy balance system: each non-Human race gets net +2 in primary stats
+  - Primary stats: strength, agility, intelligence, wisdom, constitution, charisma
+  - Elf: agility+2, intelligence+2, wisdom+1, constitution-2, strength-1 (was: con-1 only → net was +4)
+  - Dwarf: strength+2, constitution+2, wisdom+1, agility-2, charisma-1 (was: con+3, no charisma penalty → net was +4)
+  - Halfling: agility+3, charisma+2, strength-2, constitution-1 (was: no con penalty → net was +3)
+  - Orc: strength+4, constitution+1, health+10, intelligence-2, charisma-1 (was: con+2, health+20, charisma-2 → primary net was +2 but health was disproportionate)
+  - Added 3 balance tests to tests/races.test.js: net primary stat = +2, has negative, Human = 0
+
+- Files changed:
+  - database/seeds/races.js (updated stat bonuses for Elf, Dwarf, Halfling, Orc)
+  - tests/races.test.js (added Balance check section with 3 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Balance principle: primary stat net = +2 for all non-Human races (5 pos, 3 neg)
+  - health/mana/stamina are excluded from the primary stat balance calculation (different scale)
+  - Orc health bonus reduced from +20 to +10 to be less dominant
+  - Tests in tests/races.test.js enforce this balance — don't break without updating both
+  - Human has 0 stat bonuses; compensated by having no class restrictions
+---
+
+## Iteration N - Adjust class starting stats for viability
+- What was implemented:
+  - Bumped Mage health 70→80, stamina 70→75 (was dying to first hits)
+  - Bumped Rogue constitution 9→10, health 90→95 (constitution 9 was below floor)
+  - Bumped Paladin strength 13→14, wisdom 12→13 (hybrid class needs edge in both roles)
+  - Added Bard constitution: 10, health 90→95 (support class needs to stay alive)
+  - Bumped Berserker agility 8→9 (acting last every round too punishing)
+  - Bumped Shaman constitution 11→12, health 100→105 (fragile for a melee-adjacent caster)
+  - Added 5 viability tests to tests/classes.test.js
+
+- Files changed:
+  - database/seeds/classes.js (stat adjustments for 6 classes)
+  - tests/classes.test.js (new viability test block: health/stamina min, constitution floor, hybrid/Mage checks)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Test file at tests/classes.test.js has hard constraints: Rogue must have highest agility, Berserker highest strength+health and 0 mana, Bard highest charisma - keep these invariants when rebalancing
+  - Constitution 9 is effectively unplayable; treat 10 as the floor for all classes
+  - Health < 80 means a class can be two-shot by early enemies - always verify minimums
+  - Stat adjustments in database/seeds/classes.js take effect on next DB seed run
+---
+
+## Iteration N - Create experience curve testing (level 1-50)
+- What was implemented:
+  - Created tests/experienceCurveBalance.test.js with 26 balance tests
+  - Tests cover: monotonic growth, per-level growth ratio bounds (1.0x-1.5x), milestone exp ranges (levels 5/10/20/25/50), combat kills-per-level at checkpoints, curve preset ordering, full level 1-50 inverse lookup validation
+  - Uses both levelRequirementCurve and calculateCombatExperience together to verify gameplay feasibility
+  - Added test:experienceCurveBalance script and appended to main test chain in package.json
+
+- Files changed:
+  - tests/experienceCurveBalance.test.js (new — 26 tests)
+  - package.json (added test:experienceCurveBalance script + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Standard curve actual values: level 10 total = ~2027 exp, level 20 = ~8821, level 25 = ~18416, level 50 = ~627540
+  - Combat kills-per-level: level 1 = 4 kills, level 5-10 = ~2 kills (NPC exp scales faster), level 25 = 5 kills, level 50 = 75 kills
+  - Early game (levels 1-10): NPC exp per kill grows faster than level requirements, so kills-per-level actually dips before climbing — this is intentional
+  - Growth ratio between consecutive levels is exactly ~1.15 (the growthFactor), well within the 1.0-1.5 design bound
+  - The 7 gameInterface.test.js failures are pre-existing and unrelated to this work
+  - Balance test pattern: test both curve math AND integration with experienceGainService for real gameplay numbers
+  - Next task: "Balance combat damage formulas"
+---
+
+## Iteration N - Balance combat damage formulas
+- What was implemented:
+  - Replaced flat defense subtraction (damage - defense * 0.5) with a percentage-based diminishing-returns formula
+  - New formula: reduction = defense / (defense + K) where K=50
+  - This ensures defense is always meaningful but never hits 100% reduction
+  - Raised crit multiplier from 1.5x to 2.0x for more impactful crits
+  - Lowered glancing blow from 50% to 40% damage
+  - Removed defenseReductionFactor, added defenseScalingConstant to DAMAGE_CONFIG
+  - Created tests/combatDamageBalance.test.js with 20 balance tests
+
+- Files changed:
+  - server/services/damageCalculationService.js (updated applyDefenseReduction + DAMAGE_CONFIG)
+  - tests/combatDamageBalance.test.js (new — 20 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Defense scaling values: def=7 -> -12%, def=25 -> -33%, def=50 -> -50%, def=125 -> -71%
+  - K=50 provides a good balance — defense feels meaningful at all levels
+  - Old flat formula (damage - defense * 0.5) would make defense irrelevant at high levels
+  - New formula keeps defense relevant but never breaks combat (min 1 damage always applies)
+  - Existing attackCommand.test.js (89 tests) all still pass after the formula change
+  - Balance test pattern: use 50-trial loops for stochastic assertions to avoid flaky tests
+---
+
+## Iteration - Adjust skill level-up requirements
+- What was implemented:
+  - Adjusted EXP_CURVE: baseExp 100->150, multiplier 1.15->1.13 (gentler high-level curve)
+  - Added CATEGORY_EXP_MULTIPLIERS: combat/magic x1.0, crafting/gathering x1.10, utility x1.25
+  - Updated calculateExpGain() to accept skillCategory and apply category multiplier
+  - Exported CATEGORY_EXP_MULTIPLIERS from module
+  - Created tests/skillLevelRequirements.test.js (35 tests) validating curve shape and milestones
+  - Curve milestones: Apprentice(10) ~2,300 | Journeyman(25) ~20,500 | Expert(50) ~459K | Grandmaster(100) ~207M
+
+- Files changed:
+  - server/services/skillExperienceService.js (adjusted EXP_CURVE, added CATEGORY_EXP_MULTIPLIERS, updated calculateExpGain)
+  - tests/skillLevelRequirements.test.js (new — 35 tests)
+  - package.json (added test:skillLevelRequirements script, added to main test command)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - skillExperienceService.js has CATEGORY_EXP_MULTIPLIERS keyed by SKILL_CATEGORIES values
+  - Pass skillCategory option to calculateExpGain() to get category-specific exp rates
+  - Utility skills give 25% more exp per use — intended since they're rarely used
+  - Multiplier 1.13 vs old 1.15: saves ~85% of total exp needed for Grandmaster
+  - getExpForLevel(level) returns exp for a single level-up, getTotalExpForLevel(level) returns cumulative
+---
+
+## Iteration N - Balance currency drop rates
+- What was implemented:
+  - Reduced LEVEL_SCALING: copperPerLevel 5→3, maxCopperPerLevel 15→10
+  - Lowered dropChanceBase 75→60 (enemies shouldn't always guarantee coin)
+  - Slowed drop chance ramp: dropChancePerLevel 1.0→0.5 (was 100% at level 25)
+  - Capped maxDropChance 100→90% (always some uncertainty in drops)
+  - Added NPC_TYPE_MODIFIERS: beast (x0.5 copper, -15% chance), undead (x0.75, -5%), humanoid (x1.0, 0%), boss (x5.0, +20%)
+  - Updated generateLevelScaledConfig() to accept npcType parameter
+  - Updated generateCurrencyLoot() to pass npcType from npcData.enemy_type
+  - Created tests/currencyDropRateBalance.test.js (20 tests)
+
+- Files changed:
+  - server/services/currencyLootService.js (updated constants + functions, exported NPC_TYPE_MODIFIERS)
+  - tests/currencyLootService.test.js (fixed copperPerLevel assertion 5→3)
+  - tests/currencyDropRateBalance.test.js (new — 20 tests)
+  - package.json (added test:currencyDropRateBalance, appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - NPC_TYPE_MODIFIERS keyed by 'beast', 'humanoid', 'undead', 'boss' — unknown types default to humanoid
+  - Level 1 humanoid fallback: 3-10 copper at ~60% drop chance (calibrated against Rusty Sword = 50 copper)
+  - Level 1 beast fallback: 2-5 copper at ~45% drop chance (rats/bats rarely carry coin)
+  - Drop chance caps at 90% — never guaranteed, even for level 100 bosses
+  - Pass enemy_type via npcData.enemy_type or options.npcType to get type-based scaling
+  - Economy calibration: 3 humanoid kills ~= 1 basic item (feels fair for starter zone)
+---
+
+## Iteration N - Test inventory weight limits
+- What was implemented:
+  - Ran existing tests/inventoryWeight.test.js (39 tests covering weight limits)
+  - Tests verified: DEFAULT_MAX_CARRY_WEIGHT=100, getInventoryWeight, canCarryItem, canCarryItemById, getWeightBreakdown exports
+  - All weight math verified: rounding, percentages, overweight detection, remaining capacity, quantity multiplication, excess weight, edge cases
+
+- Files changed:
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - inventoryService.js already has full weight system with DEFAULT_MAX_CARRY_WEIGHT=100 at line 372
+  - Weight functions exported: getInventoryWeight, canCarryItem, canCarryItemById, getWeightBreakdown
+  - Test file tests/inventoryWeight.test.js already existed and was complete - just needed to run it
+---
