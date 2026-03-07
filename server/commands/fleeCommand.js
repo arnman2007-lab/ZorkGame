@@ -34,11 +34,11 @@ const FLEE_PREFIXES = [
 
 // Flee configuration
 const FLEE_CONFIG = {
-  baseSuccessChance: 50,    // 50% base chance to flee
+  baseSuccessChance: 55,    // 55% base chance to flee
   agilityBonus: 2,          // +2% per agility point above enemy
-  levelPenalty: 5,          // -5% per level below enemy
+  levelPenalty: 3,          // -3% per level below enemy
   healthBonus: 10,          // +10% if health > 50%
-  healthPenalty: 15,        // -15% if health < 25%
+  healthPenalty: 10,        // -10% if health < 25%
   minSuccessChance: 10,     // Minimum 10% chance to flee
   maxSuccessChance: 90,     // Maximum 90% chance to flee
   failureDamagePercent: 10  // Take 10% of max health as damage on failed flee

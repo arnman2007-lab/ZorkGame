@@ -124,11 +124,11 @@ test('exports FLEE_CONFIG constant', () => {
 
 test('FLEE_CONFIG has correct default values', () => {
   const config = fleeCommand.FLEE_CONFIG;
-  assertEqual(config.baseSuccessChance, 50);
+  assertEqual(config.baseSuccessChance, 55);
   assertEqual(config.agilityBonus, 2);
-  assertEqual(config.levelPenalty, 5);
+  assertEqual(config.levelPenalty, 3);
   assertEqual(config.healthBonus, 10);
-  assertEqual(config.healthPenalty, 15);
+  assertEqual(config.healthPenalty, 10);
   assertEqual(config.minSuccessChance, 10);
   assertEqual(config.maxSuccessChance, 90);
   assertEqual(config.failureDamagePercent, 10);
@@ -268,9 +268,9 @@ test('calculateFleeChance returns base chance for equal stats', () => {
   const result = fleeCommand.calculateFleeChance(mockCombat);
   assertDefined(result);
   assertDefined(result.finalChance);
-  // Base 50 + 10 (healthy bonus) = 60
-  assertEqual(result.baseChance, 50);
-  assertGreaterThan(result.finalChance, 50); // Should have health bonus
+  // Base 55 + 10 (healthy bonus) = 65
+  assertEqual(result.baseChance, 55);
+  assertGreaterThan(result.finalChance, 55); // Should have health bonus
 });
 
 test('calculateFleeChance increases with higher agility', () => {
@@ -680,10 +680,10 @@ test('addFleePrefix adds new prefix with space', () => {
 test('getFleeConfig returns copy of config', () => {
   const config = fleeCommand.getFleeConfig();
   assertDefined(config);
-  assertEqual(config.baseSuccessChance, 50);
+  assertEqual(config.baseSuccessChance, 55);
   // Modify returned config shouldn't affect original
   config.baseSuccessChance = 100;
-  assertEqual(fleeCommand.FLEE_CONFIG.baseSuccessChance, 50);
+  assertEqual(fleeCommand.FLEE_CONFIG.baseSuccessChance, 55);
 });
 
 // ============================================
