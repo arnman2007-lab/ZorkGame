@@ -507,7 +507,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Starting Content
 - [x] Create 5 playable races with descriptions and bonuses
 - [x] Add 8 playable classes with starting stats
-- [ ] Create 20 basic items (weapons, armor, consumables)
+- [x] Create 20 basic items (weapons, armor, consumables)
 - [ ] Add 10 starter NPCs (quest givers, merchants)
 - [ ] Create 5 beginner quests
 - [ ] Add 10 basic enemies for combat
