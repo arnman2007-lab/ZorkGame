@@ -533,7 +533,7 @@ const tests = [
 
     // Config should be restored
     const config = service.getLevelScaling();
-    assert.strictEqual(config.copperPerLevel, 5);
+    assert.strictEqual(config.copperPerLevel, 3);
   }),
 
   // ============================================

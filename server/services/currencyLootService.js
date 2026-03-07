@@ -35,17 +35,25 @@ const awardedCombats = new Set();
 // Default currency loot config for NPCs without explicit config
 const DEFAULT_CURRENCY_CONFIG = {
   minCopper: 1,
-  maxCopper: 10,
-  dropChance: 75
+  maxCopper: 5,
+  dropChance: 60
 };
 
 // NPC level scaling factor for currency drops
 const LEVEL_SCALING = {
-  copperPerLevel: 5,
-  maxCopperPerLevel: 15,
-  dropChanceBase: 75,
-  dropChancePerLevel: 1, // +1% per level, capped at 100
-  maxDropChance: 100
+  copperPerLevel: 3,        // min copper = level * copperPerLevel * typeMult
+  maxCopperPerLevel: 10,    // max copper = level * maxCopperPerLevel * typeMult
+  dropChanceBase: 60,       // base drop chance (not all enemies guaranteed to drop)
+  dropChancePerLevel: 0.5,  // +0.5% per level, slower ramp than before
+  maxDropChance: 90         // always some uncertainty; never guaranteed
+};
+
+// Multipliers by NPC type — beasts rarely carry coin, bosses always do
+const NPC_TYPE_MODIFIERS = {
+  beast:    { copperMultiplier: 0.5,  dropChanceBonus: -15 },
+  humanoid: { copperMultiplier: 1.0,  dropChanceBonus: 0   },
+  undead:   { copperMultiplier: 0.75, dropChanceBonus: -5  },
+  boss:     { copperMultiplier: 5.0,  dropChanceBonus: 20  }
 };
 
 // ============================================
@@ -56,16 +64,18 @@ const LEVEL_SCALING = {
  * Generate a level-scaled currency config for an NPC
  * Used when NPC has no explicit currency loot config
  * @param {number} npcLevel - NPC level
+ * @param {string} [npcType] - NPC type: 'beast', 'humanoid', 'undead', 'boss' (defaults to 'humanoid')
  * @returns {Object} Currency config { minCopper, maxCopper, dropChance }
  */
-function generateLevelScaledConfig(npcLevel) {
+function generateLevelScaledConfig(npcLevel, npcType) {
   const level = Math.max(1, npcLevel || 1);
+  const typeModifier = NPC_TYPE_MODIFIERS[npcType] || NPC_TYPE_MODIFIERS.humanoid;
 
-  const minCopper = Math.max(1, level * LEVEL_SCALING.copperPerLevel);
-  const maxCopper = Math.max(minCopper, level * LEVEL_SCALING.maxCopperPerLevel);
+  const minCopper = Math.max(1, Math.round(level * LEVEL_SCALING.copperPerLevel * typeModifier.copperMultiplier));
+  const maxCopper = Math.max(minCopper, Math.round(level * LEVEL_SCALING.maxCopperPerLevel * typeModifier.copperMultiplier));
   const dropChance = Math.min(
     LEVEL_SCALING.maxDropChance,
-    LEVEL_SCALING.dropChanceBase + (level * LEVEL_SCALING.dropChancePerLevel)
+    Math.max(0, LEVEL_SCALING.dropChanceBase + typeModifier.dropChanceBonus + (level * LEVEL_SCALING.dropChancePerLevel))
   );
 
   return { minCopper, maxCopper, dropChance };
@@ -119,7 +129,8 @@ async function generateCurrencyLoot(npcId, options = {}) {
   // Fall back to level-scaled config if no explicit config
   if (!currencyConfig) {
     const npcLevel = options.npcLevel || options.npcData?.level || 1;
-    currencyConfig = generateLevelScaledConfig(npcLevel);
+    const npcType = options.npcType || options.npcData?.enemy_type;
+    currencyConfig = generateLevelScaledConfig(npcLevel, npcType);
   }
 
   // Generate the currency drop
@@ -387,11 +398,11 @@ function getDefaultConfig() {
 function reset() {
   awardedCombats.clear();
   Object.assign(LEVEL_SCALING, {
-    copperPerLevel: 5,
-    maxCopperPerLevel: 15,
-    dropChanceBase: 75,
-    dropChancePerLevel: 1,
-    maxDropChance: 100
+    copperPerLevel: 3,
+    maxCopperPerLevel: 10,
+    dropChanceBase: 60,
+    dropChancePerLevel: 0.5,
+    maxDropChance: 90
   });
 }
 
@@ -404,6 +415,7 @@ module.exports = {
   CURRENCY_LOOT_RESULT_CODES,
   DEFAULT_CURRENCY_CONFIG,
   LEVEL_SCALING,
+  NPC_TYPE_MODIFIERS,
 
   // Core functions
   generateLevelScaledConfig,
