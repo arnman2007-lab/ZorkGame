@@ -59,14 +59,14 @@ const DEFAULT_STATS = {
 
 // Damage calculation config
 const DAMAGE_CONFIG = {
-  baseVariance: 0.1,         // +/- 10% base damage variance
-  minDamage: 1,              // Minimum damage dealt (non-zero)
-  maxDamage: 9999,           // Maximum damage cap
-  defenseReductionFactor: 0.5, // How much defense reduces damage
-  levelDifferenceBonus: 0.05,  // 5% damage per level difference
-  maxLevelBonus: 0.5,        // Max 50% bonus/penalty from level difference
-  glancingDamageMultiplier: 0.5, // 50% damage on glancing blow
-  criticalDamageMultiplier: 1.5  // 150% damage on critical hit
+  baseVariance: 0.1,              // +/- 10% base damage variance
+  minDamage: 1,                   // Minimum damage dealt (non-zero)
+  maxDamage: 9999,                // Maximum damage cap
+  defenseScalingConstant: 50,     // Defense diminishing returns constant (D / (D + K))
+  levelDifferenceBonus: 0.05,     // 5% damage per level difference
+  maxLevelBonus: 0.5,             // Max 50% bonus/penalty from level difference
+  glancingDamageMultiplier: 0.4,  // 40% damage on glancing blow
+  criticalDamageMultiplier: 2.0   // 200% damage on critical hit
 };
 
 // ============================================
@@ -346,26 +346,28 @@ function calculateBaseDamage(attacker, options = {}) {
 }
 
 /**
- * Calculate damage after defense reduction
+ * Calculate damage after defense reduction using diminishing-returns formula.
+ * Reduction = defense / (defense + K), so defense always matters but never
+ * reaches 100%. At K=50: def=7 -> -12%, def=25 -> -33%, def=50 -> -50%,
+ * def=100 -> -67%.
  * @param {number} baseDamage - Base damage
  * @param {Object} defender - Defender data with stats
  * @param {Object} options - Options
  * @returns {number} Damage after defense
  */
 function applyDefenseReduction(baseDamage, defender, options = {}) {
+  // True damage bypasses defense
+  if (options.damageType === DAMAGE_TYPES.TRUE) {
+    return Math.max(DAMAGE_CONFIG.minDamage, Math.floor(baseDamage));
+  }
+
   const defenderStats = defender.stats || defender;
   const effectiveDefense = getEffectiveDefense(defenderStats, options);
 
-  // Damage reduction = defense * factor
-  const reduction = effectiveDefense * DAMAGE_CONFIG.defenseReductionFactor;
-
-  // Final damage = base - reduction (minimum 1)
-  let finalDamage = baseDamage - reduction;
-
-  // True damage bypasses defense
-  if (options.damageType === DAMAGE_TYPES.TRUE) {
-    finalDamage = baseDamage;
-  }
+  // Percentage-based reduction with diminishing returns
+  const K = DAMAGE_CONFIG.defenseScalingConstant;
+  const reductionPercent = effectiveDefense / (effectiveDefense + K);
+  const finalDamage = baseDamage * (1 - reductionPercent);
 
   return Math.max(DAMAGE_CONFIG.minDamage, Math.floor(finalDamage));
 }

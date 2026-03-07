@@ -521,7 +521,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Balance race stat bonuses for fairness
 - [x] Adjust class starting stats for viability
 - [x] Create experience curve testing (level 1-50)
-- [ ] Balance combat damage formulas
+- [x] Balance combat damage formulas
 - [ ] Adjust skill level-up requirements
 - [ ] Balance currency drop rates
 - [ ] Test inventory weight limits
