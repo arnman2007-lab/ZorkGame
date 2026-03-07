@@ -531,7 +531,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Balance boss encounter difficulty
 - [x] Test party combat dynamics
 - [x] Adjust flee success rates
-- [ ] Test skill damage scaling
+- [x] Test skill damage scaling
 - [ ] Balance healing item effectiveness
 - [ ] Test death/respawn mechanics
 
