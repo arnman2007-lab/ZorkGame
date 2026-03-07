@@ -285,6 +285,44 @@ async function runTests() {
     assertTrue(shaman.startingSkills.includes('Spirit Call'), 'Shaman should have Spirit Call skill');
   });
 
+  // --- Viability checks ---
+  console.log('\nViability checks');
+  test('all classes have health >= 70 (minimum early-game survivability)', () => {
+    for (const cls of CLASSES) {
+      const hp = cls.startingStats.health || 0;
+      if (hp < 70) {
+        throw new Error(`Class "${cls.name}" health ${hp} is below minimum viable threshold of 70`);
+      }
+    }
+  });
+  test('all classes have stamina >= 70', () => {
+    for (const cls of CLASSES) {
+      const sta = cls.startingStats.stamina || 0;
+      if (sta < 70) {
+        throw new Error(`Class "${cls.name}" stamina ${sta} is below minimum viable threshold of 70`);
+      }
+    }
+  });
+  test('all classes have constitution >= 10 (or rely on mana/agility as primary)', () => {
+    const manaClasses = new Set(['Mage', 'Shaman']); // low-con casters are acceptable only if they have high mana
+    for (const cls of CLASSES) {
+      const con = cls.startingStats.constitution || 0;
+      if (con > 0 && con < 10 && !manaClasses.has(cls.name)) {
+        throw new Error(`Class "${cls.name}" constitution ${con} is below minimum viable threshold of 10`);
+      }
+    }
+  });
+  test('Paladin has decent strength AND wisdom (hybrid viability)', () => {
+    const paladin = CLASSES.find(c => c.name === 'Paladin');
+    assertTrue(paladin.startingStats.strength >= 13, 'Paladin strength should be >= 13 for hybrid viability');
+    assertTrue(paladin.startingStats.wisdom >= 12, 'Paladin wisdom should be >= 12 for hybrid viability');
+  });
+  test('Mage health is below 100 but above 70 (fragile but viable)', () => {
+    const mage = CLASSES.find(c => c.name === 'Mage');
+    assertTrue(mage.startingStats.health >= 70, 'Mage health should be >= 70 for early viability');
+    assertTrue(mage.startingStats.health < 100, 'Mage should remain fragile (health < 100)');
+  });
+
   // --- getClassByName ---
   console.log('\ngetClassByName');
   test('getClassByName returns Warrior by exact name', () => {

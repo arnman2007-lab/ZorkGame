@@ -29,9 +29,9 @@ const CLASSES = [
       intelligence: 16,
       wisdom: 13,
       agility: 11,
-      health: 70,
+      health: 80,
       mana: 150,
-      stamina: 70
+      stamina: 75
     },
     startingSkills: ['Arcane Bolt', 'Mana Shield', 'Spellcraft']
   },
@@ -56,8 +56,8 @@ const CLASSES = [
       agility: 16,
       intelligence: 12,
       charisma: 11,
-      constitution: 9,
-      health: 90,
+      constitution: 10,
+      health: 95,
       mana: 30,
       stamina: 120
     },
@@ -80,9 +80,9 @@ const CLASSES = [
     name: 'Paladin',
     description: 'Holy warriors who blend martial prowess with divine magic, paladins are steadfast defenders of the weak. Their sacred oaths grant them both the strength to face evil in direct combat and the divine favour to bolster their companions.',
     startingStats: {
-      strength: 13,
+      strength: 14,
       constitution: 13,
-      wisdom: 12,
+      wisdom: 13,
       health: 120,
       mana: 80,
       stamina: 100
@@ -96,7 +96,8 @@ const CLASSES = [
       charisma: 16,
       agility: 12,
       intelligence: 12,
-      health: 90,
+      constitution: 10,
+      health: 95,
       mana: 100,
       stamina: 100
     },
@@ -108,7 +109,7 @@ const CLASSES = [
     startingStats: {
       strength: 17,
       constitution: 14,
-      agility: 8,
+      agility: 9,
       health: 150,
       mana: 0,
       stamina: 130
@@ -121,8 +122,8 @@ const CLASSES = [
     startingStats: {
       wisdom: 14,
       intelligence: 13,
-      constitution: 11,
-      health: 100,
+      constitution: 12,
+      health: 105,
       mana: 130,
       stamina: 90
     },
