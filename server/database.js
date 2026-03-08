@@ -4,6 +4,7 @@
  */
 
 const mysql = require('mysql2/promise');
+const queryPerformanceMonitor = require('./utils/queryPerformanceMonitor');
 
 // Pool tuning parameters from environment variables
 const poolTuning = {
@@ -87,18 +88,23 @@ async function query(sql, params = []) {
   const db = getPool();
   const acquireStart = Date.now();
   poolMetrics.totalQueries++;
+  let success = true;
   try {
     const [results] = await db.execute(sql, params);
     poolMetrics.totalAcquireTime += Date.now() - acquireStart;
     poolMetrics.acquireCount++;
     return results;
   } catch (err) {
+    success = false;
     poolMetrics.failedQueries++;
     const error = new Error(`Database query failed: ${err.message}`);
     error.code = err.code;
     error.sqlState = err.sqlState;
     error.sqlMessage = err.sqlMessage;
     throw error;
+  } finally {
+    const durationMs = Date.now() - acquireStart;
+    queryPerformanceMonitor.recordQuery(sql, durationMs, success);
   }
 }
 
@@ -286,5 +292,6 @@ module.exports = {
   getPoolHealth,
   resetPoolMetrics,
   closePool,
-  resetPool
+  resetPool,
+  queryPerformanceMonitor
 };

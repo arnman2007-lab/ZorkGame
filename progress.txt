@@ -11751,3 +11751,32 @@ Total tests: 3299 passing
   - batchGetLocationsByIds deduplicates input ids to avoid redundant placeholders in IN clause
   - Call invalidateLocationCache() after any INSERT/UPDATE/DELETE on the locations table
 ---
+
+## Iteration 372 - Add query performance monitoring
+- What was implemented:
+  - Created server/utils/queryPerformanceMonitor.js with full query tracking
+  - Features: recordQuery(), getStats(), getSlowQueries(), getTopSlowPatterns(), getTopPatternsByCount(), getRecentHistory(), wrapQuery(), configure(), reset(), normalizeSql()
+  - normalizeSql() groups similar queries by replacing literals with ? placeholders
+  - Slow query detection with configurable threshold (default 100ms)
+  - Bounded history buffer (default 1000 entries) with LRU eviction
+  - Per-pattern aggregates: count, totalMs, avgMs, slowCount, failedCount, maxMs
+  - Integrated into server/database.js query() function via recordQuery() in finally block
+  - Exported queryPerformanceMonitor from database.js for external access
+  - Created 29 tests in tests/queryPerformanceMonitor.test.js
+
+- Files changed:
+  - server/utils/queryPerformanceMonitor.js (new)
+  - server/database.js (added import and recordQuery call in query(), added export)
+  - tests/queryPerformanceMonitor.test.js (new)
+  - package.json (added test:queryPerformanceMonitor and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - queryPerformanceMonitor is at server/utils/queryPerformanceMonitor.js
+  - Import: const monitor = require('./utils/queryPerformanceMonitor')
+  - Accessible via db.queryPerformanceMonitor after requiring database.js
+  - Async test isolation: when 3 asyncTests run concurrently, don't rely on global count deltas; filter getRecentHistory() by unique SQL string instead
+  - normalizeSql() uppercases and replaces numeric/string literals and collapses whitespace
+  - configure() supports: slowQueryThreshold (ms), maxHistory (count), enabled (bool)
+  - reset() clears all stats, history, and pattern aggregates, and resets config to defaults
+---
