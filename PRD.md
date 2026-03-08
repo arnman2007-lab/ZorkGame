@@ -536,7 +536,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Test death/respawn mechanics
 
 ### Economy Testing
-- [ ] Test currency conversion rates
+- [x] Test currency conversion rates
 - [ ] Balance shop prices (buy/sell ratios)
 - [ ] Test auction house functionality
 - [ ] Balance crafting material costs
