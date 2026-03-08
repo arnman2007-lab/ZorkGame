@@ -55,6 +55,33 @@
       #mobile-inv-btn {
         display: inline-flex !important;
       }
+      /* Touch-friendly button sizes: 44x44px minimum (WCAG / Apple HIG standard) */
+      button,
+      [role="button"],
+      input[type="button"],
+      input[type="submit"] {
+        min-height: 44px;
+        min-width: 44px;
+      }
+      /* Chat tabs: full-height touch targets */
+      #chat-tabs .chat-tab,
+      #chat-tabs button {
+        padding-top: 10px;
+        padding-bottom: 10px;
+      }
+      /* Room action buttons */
+      #location-actions button {
+        padding: 10px 14px;
+      }
+      /* Send button */
+      #game-send-btn {
+        padding-top: 10px;
+        padding-bottom: 10px;
+      }
+      /* Command input: tall enough for easy tapping */
+      #game-input {
+        min-height: 44px;
+      }
     }
   </style>
 </head>
