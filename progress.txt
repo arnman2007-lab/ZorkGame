@@ -11700,3 +11700,54 @@ Total tests: 3299 passing
   - Pool utilization = totalConnections / connectionLimit * 100
   - acquireTimeout is tracked in poolTuning for documentation but not passed to mysql2
 ---
+
+## Iteration 370 - Create archived tables for old chat logs
+- What was implemented:
+  - Created migration: database/migrations/043_create_chat_log_archive_table.sql
+  - chat_log_archive table mirrors chat_log schema but adds an archived_at TIMESTAMP column
+  - No foreign keys on archive table (archived records must outlive deleted characters/locations)
+  - Includes archive_old_chat_logs(days_to_keep INT) stored procedure for moving old messages
+  - Procedure inserts old rows into archive with INSERT IGNORE then deletes from chat_log
+
+- Files changed:
+  - database/migrations/043_create_chat_log_archive_table.sql (new)
+  - tests/schema.test.js (added testChatLogArchiveMigrationFileExists, testChatLogArchiveTableSchema)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Archive tables should NOT have foreign keys - archived data should survive deletion of source records
+  - Use INSERT IGNORE into archive before DELETE from source to avoid duplicates on re-run
+  - archived_at column tracks when the record was moved (not when it was originally created)
+  - Stored procedure: CALL archive_old_chat_logs(30) archives messages older than 30 days
+  - Pre-existing failures in skillExperienceService.test.js (DB connection) are unrelated to this task
+---
+
+## Iteration 371 - Optimize location lookup queries
+- What was implemented:
+  - Created server/services/locationLookupOptimizer.js with four optimized functions:
+    1. getLocationByCoords(mapId, x, y) - cached coordinate lookup (hot path: every player movement)
+    2. getLocationById(locationId) - cached primary-key lookup
+    3. getLocationWithExits(locationId) - single LEFT JOIN query returning location + all exits,
+       replacing the two-query pattern (one for location, one for exits)
+    4. batchGetLocationsByIds(ids[]) - single IN-list query for loading many locations at once,
+       eliminating N+1 patterns in room/movement rendering code
+  - invalidateLocationCache() helper for write-through cache busting after mutations
+  - Module-level QueryCache instance (30-second TTL, max 2000 entries)
+  - Created tests/locationLookupOptimizer.test.js with 32 tests (all pass without DB connection)
+
+- Files changed:
+  - server/services/locationLookupOptimizer.js (new)
+  - tests/locationLookupOptimizer.test.js (new - 32 tests)
+  - package.json (added locationLookupOptimizer.test.js to test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - locationLookupOptimizer uses a module-level QueryCache (not the shared defaultCache)
+    so its entries don't pollute the global cache namespace
+  - Import: const { getLocationByCoords, getLocationById, getLocationWithExits, batchGetLocationsByIds, invalidateLocationCache } = require('./services/locationLookupOptimizer')
+  - Tests must run SEQUENTIALLY (not Promise.all) when mocking dbModule properties,
+    because concurrent tests race on the same mock reference; use a single async IIFE with await per test
+  - getLocationWithExits filters rows where exit_id is null (LEFT JOIN with no matching exit)
+  - batchGetLocationsByIds deduplicates input ids to avoid redundant placeholders in IN clause
+  - Call invalidateLocationCache() after any INSERT/UPDATE/DELETE on the locations table
+---
