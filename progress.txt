@@ -12023,3 +12023,61 @@ Total tests: 3299 passing
   - DOM mock needs nodeType:1 for observeOne() element check, plus getAttribute/removeAttribute/classList.add
   - Use destroy() in tests between runs to reset _loadedCount and _observer state
 ---
+
+## Iteration N+1 - Create virtual scrolling for long lists (chat, inventory)
+- What was implemented:
+  - Created public/js/virtualScroll.js - IIFE virtual scroll module
+  - VirtualScroll.create(options) returns a scroller instance
+  - Renders only items in the visible viewport + configurable buffer (default 5)
+  - Spacer div with full total height keeps scroll position accurate
+  - Rendered items are absolutely positioned at correct pixel offsets (index * itemHeight)
+  - Skips re-render when visible range hasn't changed (range caching)
+  - API: render(), setItems(arr), getItems(), scrollToBottom(), destroy(), getRenderedRange()
+  - scrollToBottom() useful for chat (append-only scroll-to-latest)
+  - destroy() removes scroll listener and detaches spacer from DOM
+  - Created tests/virtualScroll.test.js (33 tests, all passing)
+
+- Files changed:
+  - public/js/virtualScroll.js (new)
+  - tests/virtualScroll.test.js (new)
+  - package.json (added test:virtualScroll, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Virtual scroll relies on ownerDocument.createElement from the container element for mock compatibility
+  - Setting innerHTML='' is used to clear spacer children; mock needs Object.defineProperty setter that clears _children array
+  - Container needs clientHeight for visible range calculation; falls back to DEFAULT_ITEM_HEIGHT*10
+  - bufferSize:0 in tests gives predictable range assertions
+  - range caching: _renderedStart/_renderedEnd = -1 forces re-render after setItems()
+---
+---
+
+## Iteration - Optimize WebSocket message handling
+- What was implemented:
+  - Created public/js/wsMessageHandler.js - optimized dispatch-table based message router
+  - Features:
+    - O(1) message type lookup via JS object dispatch table (vs if/else chains)
+    - Multiple handlers per type (handler array per type key)
+    - Deduplication via optional seqId field (per-type last-seen tracking)
+    - Batching support: setBatched(type) coalesces rapid-fire messages, only last is dispatched
+    - Batch flush via flushBatches() or scheduled via setTimeout/requestAnimationFrame
+    - Error isolation: handler exceptions swallowed so other handlers still fire
+    - Stats tracking: dispatched, batched, deduplicated, dropped counts
+  - Created tests/wsMessageHandler.test.js (51 tests, all pass)
+
+- Files changed:
+  - public/js/wsMessageHandler.js (new)
+  - tests/wsMessageHandler.test.js (new - 51 tests)
+  - package.json (added test:wsMessageHandler, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - WsMessageHandler uses dispatch table pattern: _handlers[type] = [fn, fn, ...]
+  - register(type, fn) / unregister(type, fn) for individual handler management
+  - registerBatch(typesArray, fn) to register one handler for multiple types at once
+  - handle(message) dispatches; message.type is required; message.seqId optional for dedup
+  - setBatched('position') marks a type to coalesce rapid updates (useful for position/minimap)
+  - flushBatches() dispatches only the latest queued message per batched type
+  - Batch scheduling: useRaf:true uses requestAnimationFrame, else setTimeout at flushInterval ms
+  - getStats() returns { dispatched, batched, deduplicated, dropped }
+  - Pattern: import WsMessageHandler, call init(), register handlers by type, wire to wsConnection onMessage
