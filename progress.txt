@@ -12081,3 +12081,92 @@ Total tests: 3299 passing
   - Batch scheduling: useRaf:true uses requestAnimationFrame, else setTimeout at flushInterval ms
   - getStats() returns { dispatched, batched, deduplicated, dropped }
   - Pattern: import WsMessageHandler, call init(), register handlers by type, wire to wsConnection onMessage
+---
+
+## Iteration N - Add client-side caching for static data
+- What was implemented:
+  - Created public/js/staticDataCache.js: in-memory client-side cache with optional sessionStorage persistence
+  - Supports set/get with TTL, has, invalidate, clear, getOrFetch, getEntries
+  - getOrFetch(key, fetchFn, ttlMs): returns cached value or calls fetchFn and caches result (single-fetch guarantee)
+  - DEFAULT_TTL_MS = 10 minutes; TTL=0 means never expires
+  - sessionStorage persistence: data survives JS module re-evaluation within same browser session
+  - Isomorphic: works in browser and Node.js for testing
+  - Created tests/staticDataCache.test.js (22 tests, all pass)
+
+- Files changed:
+  - public/js/staticDataCache.js (new)
+  - tests/staticDataCache.test.js (new - 22 tests)
+  - package.json (added test:staticDataCache, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Client-side static data cache is at public/js/staticDataCache.js
+  - Use getOrFetch('races', async () => api.getRaces(), ttlMs) to deduplicate fetches
+  - sessionStorage keys are prefixed with 'sdc_' to avoid collisions
+  - Server-side static data cache is at server/services/staticDataCacheService.js (separate concern)
+  - Both are already tested and in the test suite
+---
+
+## Iteration N - Minimize CSS with Tailwind purge
+- What was implemented:
+  - Installed tailwindcss v4 and @tailwindcss/cli as devDependencies
+  - Created tailwind.config.js (v4 style, with content paths for public/**/*.html and public/**/*.js)
+  - Created src/styles.css using Tailwind v4 @import syntax, @theme for custom colors, @layer components for admin sidebar styles
+  - Built minified CSS: public/css/tailwind.min.css (30KB)
+  - Replaced all cdn.tailwindcss.com script tags with <link rel="stylesheet" href="/css/tailwind.min.css" /> in all HTML files
+  - Moved game.html scrollbar styles and admin @apply styles into src/styles.css
+  - Added build:css script to package.json
+  - Created 20-test suite at tests/tailwindPurge.test.js
+
+- Files changed:
+  - tailwind.config.js (new)
+  - src/styles.css (new)
+  - public/css/tailwind.min.css (new - built output, 30KB)
+  - public/game.html (replaced CDN + inline config + style block with local CSS link)
+  - public/login.html, register.html, characters.html, character-create.html (replaced CDN)
+  - public/admin/index.html (replaced CDN, removed @apply style block)
+  - tests/tailwindPurge.test.js (new - 20 tests)
+  - package.json (added build:css script, test:tailwindPurge)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Tailwind v4 uses @import "tailwindcss" instead of @tailwind base/components/utilities
+  - Tailwind v4 uses @theme { --color-X: value } for custom colors, not theme.extend in JS
+  - Tailwind v4 CLI is @tailwindcss/cli package, binary name is still tailwindcss
+  - npm scripts auto-add node_modules/.bin to PATH, so just use 'tailwindcss' in script
+  - public/css/tailwind.min.css must be regenerated with npm run build:css after adding new Tailwind classes
+  - Admin sidebar .sidebar-link and .sidebar-link.active are now in src/styles.css as @layer components
+  - Game scrollbar styles are now in src/styles.css (no longer inline in game.html)
+  - All HTML files use absolute path /css/tailwind.min.css (works from admin/ subdirectory too via server routing)
+---
+---
+
+## Iteration N+1 - Create service worker for offline support
+- What was implemented:
+  - Created service worker: public/sw.js
+  - Install event: caches all static assets (HTML, CSS, JS bundles)
+  - Activate event: cleans up old caches, claims clients
+  - Fetch event: network-first for /api/ routes, cache-first for static assets
+  - Offline fallback: API returns 503 JSON, navigation falls back to login.html
+  - Skips non-GET requests and WebSocket connections
+  - Registered sw.js in all 5 HTML pages (login, register, characters, character-create, game)
+  - Created 14-test suite at tests/serviceWorker.test.js (all passing)
+
+- Files changed:
+  - public/sw.js (new)
+  - public/login.html (added SW registration)
+  - public/register.html (added SW registration)
+  - public/characters.html (added SW registration)
+  - public/character-create.html (added SW registration)
+  - public/game.html (added SW registration)
+  - tests/serviceWorker.test.js (new - 14 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Service worker lives at public/sw.js (served at /sw.js root scope)
+  - Registration snippet: if ('serviceWorker' in navigator) { navigator.serviceWorker.register('/sw.js').catch(() => {}); }
+  - CACHE_NAME pattern: 'zork-mmorpg-v1' - bump version to force cache invalidation
+  - WebSocket protocol check: url.protocol === 'ws:' || url.protocol === 'wss:'
+  - Tests validate SW file structure and that all HTML pages include the registration
+  - Service workers require HTTPS in production (localhost works without HTTPS for dev)
+---

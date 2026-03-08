@@ -572,8 +572,8 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create virtual scrolling for long lists (chat, inventory)
 - [x] Optimize WebSocket message handling
 - [x] Add client-side caching for static data
-- [ ] Minimize CSS with Tailwind purge
-- [ ] Create service worker for offline support
+- [x] Minimize CSS with Tailwind purge
+- [x] Create service worker for offline support
 
 ---
 
