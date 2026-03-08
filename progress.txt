@@ -11780,3 +11780,35 @@ Total tests: 3299 passing
   - configure() supports: slowQueryThreshold (ms), maxHistory (count), enabled (bool)
   - reset() clears all stats, history, and pattern aggregates, and resets config to defaults
 ---
+
+## Iteration N - Implement Redis for session management
+- What was implemented:
+  - Created server/services/redisSessionService.js - Redis-backed session storage
+  - Supports same interface as playerSessionManager but async (all functions return Promises)
+  - Falls back gracefully when Redis is unavailable (returns null/false/empty arrays)
+  - Uses ioredis package with lazyConnect + retryStrategy: () => null (fail fast, no retries)
+  - Supports injectable mock client for testing (pass pre-built client to connect())
+  - Sessions stored as JSON with TTL (default 1 hour) using Redis SET key EX seconds
+  - Indexes: char_session:{charId} → userId, client_session:{clientId} → userId
+  - Active session set: active_sessions (Redis Set of userIds)
+  - Created tests/redisSessionService.test.js (52 tests, 0 failures)
+  - Added ioredis to package.json dependencies
+
+- Files changed:
+  - server/services/redisSessionService.js (new)
+  - tests/redisSessionService.test.js (new)
+  - package.json (added ioredis dep, test script, test:redisSessionService script)
+  - package-lock.json (updated)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Redis service is at server/services/redisSessionService.js
+  - Import: const { connect, createSession, getSession, ... } = require('./services/redisSessionService')
+  - Must call connect(options) first - accepts either config object or pre-built client (for mocks)
+  - isConnected() returns true after successful connect()
+  - All session operations are async (await them)
+  - reset() uses srem (not del) to clear active_sessions set - del only removes from store Map
+  - Test pattern: createMockRedis() returns in-memory client with store Map + sets Map + pipeline
+  - Sequential test runner required when tests call disconnect() - use test queue + async runner
+  - Pre-existing 3 failures in skillExperienceService.test.js (unrelated to this work)
+---
