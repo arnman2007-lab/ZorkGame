@@ -4,26 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Zork MMORPG — Play</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            'slate-850': 'rgb(18 24 38)'
-          }
-        }
-      }
-    }
-  </script>
-  <style>
-    /* Dark scrollbars for all scrollable game panels */
-    ::-webkit-scrollbar { width: 6px; }
-    ::-webkit-scrollbar-track { background: rgb(15 23 42); }
-    ::-webkit-scrollbar-thumb { background: rgb(51 65 85); border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: rgb(71 85 105); }
-  </style>
+  <link rel="stylesheet" href="/css/tailwind.min.css" />
   <script src="/js/dist/game.bundle.min.js"></script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
