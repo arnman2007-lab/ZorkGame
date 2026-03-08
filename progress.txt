@@ -11904,3 +11904,122 @@ Total tests: 3299 passing
   - `broadcastQueue.splice(0)` atomically drains the queue before iterating clients
   - excludeClientId is per-message so different messages in the same batch can exclude different clients
 ---
+
+## Iteration N - Add rate limiting for API endpoints
+- What was implemented:
+  - Created server/middleware/rateLimiter.js with 3 express-rate-limit limiters:
+    - generalLimiter: 100 req/min per IP (applied to most API routes)
+    - authLimiter: 10 req/15min per IP (applied to /api/auth - stricter to prevent brute force)
+    - adminLimiter: 30 req/min per IP (applied to /api/admin)
+  - Applied limiters in server/index.js before each route group
+  - Installed express-rate-limit npm package
+  - Created tests/rateLimiter.test.js (8 tests, all passing)
+
+- Files changed:
+  - server/middleware/rateLimiter.js (new)
+  - server/index.js (import + apply rate limiters per route)
+  - tests/rateLimiter.test.js (new - 8 tests)
+  - package.json (added express-rate-limit dep, added test:rateLimiter script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - express-rate-limit v7+ uses standardHeaders:true, legacyHeaders:false (RateLimit-* not X-RateLimit-*)
+  - Mock req/res doesn't work well for rate limit testing - use a real express app + http.createServer
+  - Rate limiter is applied as middleware before the route handler: app.use('/api/auth', authLimiter, authRoutes)
+  - 3 tiers: auth (strictest), admin (medium), general (most permissive)
+---
+
+## Iteration - Create lazy loading for large datasets
+- What was implemented:
+  - Created server/services/lazyLoadService.js with two pagination strategies and a batch loader
+  - Offset paginator: classic page-number pagination (nextPage, getPage, reset, isDone, totalFetched)
+  - Cursor paginator: keyset pagination using last-seen column value (stable across concurrent writes)
+  - loadAllInBatches: processes every row of a large dataset in configurable chunks, calls optional onBatch callback, supports maxRows cap
+  - Page size clamped between 1 and 500 (MAX_PAGE_SIZE) to prevent memory spikes
+  - Created tests/lazyLoadService.test.js (33 tests, all passing)
+
+- Files changed:
+  - server/services/lazyLoadService.js (new)
+  - tests/lazyLoadService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Offset paginator suited for random-access (getPage) and simple sequential reads
+  - Cursor paginator suited for real-time feeds (chat logs) - no drift when rows inserted mid-read
+  - loadAllInBatches useful for background jobs (archiving, bulk updates) that must walk every row
+  - Loader functions receive (offset, limit) for offset pager and (cursor, limit) for cursor pager
+  - Pattern: loaders are injected functions, service stays storage-agnostic (works with any DB or mock)
+---
+
+## Iteration N - Optimize JSON serialization/deserialization
+- What was implemented:
+  - Created server/utils/jsonSerializer.js with four exports:
+    - SerializeCache: LRU cache (Map insertion-order trick) for serialized strings
+    - safeParse(str, fallback): JSON.parse wrapped with try/catch + type/empty guard
+    - safeStringify(value, fallback): JSON.stringify wrapped with try/catch; handles undefined → fallback
+    - createSchemaSerializer(keys): generates a fast serializer for fixed-shape objects by pre-computing '"key":' fragments and concatenating values via JSON.stringify (avoids full reflection overhead)
+    - memoizeSerializer(fn, keyFn, maxSize): wraps any serializer with SerializeCache keyed by caller-supplied function
+  - Pre-built serializers for common message shapes: serializeWebSocketMessage, serializeChatMessage, serializeMovementMessage
+  - Created tests/jsonSerializer.test.js with 37 tests (all passing)
+
+- Files changed:
+  - server/utils/jsonSerializer.js (new)
+  - tests/jsonSerializer.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - LRU via Map: delete+re-insert on get() moves key to end; evict first key on overflow
+  - JSON.stringify(undefined) returns undefined (not a string) - safeStringify handles this edge case
+  - Schema serializer pre-computes key fragments ('"key":') to avoid string allocation in the hot path
+  - memoizeSerializer is ideal for static game data (items, skills) sent to many clients
+  - safeParse guards: typeof str === 'string' && str.length > 0 before calling JSON.parse
+---
+
+## Iteration N - Minimize JavaScript bundle size
+- What was implemented:
+  - Created build.js: manifest-driven bundler using Node.js (no external deps)
+  - Minification strips JSDoc/block comments and standalone // comment lines
+  - Generates 5 page-specific bundles in public/js/dist/ (21% size reduction overall)
+  - game.html changed from 32 individual script tags to 1 bundle (216KB → 134KB)
+  - Updated gameInterface.test.js: 3 assertions now accept bundle OR individual file reference
+  - Created tests/jsBundleMinimizer.test.js (11 tests, all passing)
+
+- Files changed:
+  - build.js (new)
+  - public/js/dist/*.bundle.min.js (generated)
+  - public/game.html (bundle reference)
+  - tests/gameInterface.test.js (3 assertions updated)
+  - tests/jsBundleMinimizer.test.js (new)
+  - package.json (added build script and test:jsBundleMinimizer)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Minification uses regex on individual file content before concatenation; section markers /* === file === */ are added AFTER minification so they survive stripping
+  - game.html tests check html.includes('/js/...') for specific files; updating tests to `includes(file) || includes(bundle)` is the safest approach without breaking old behavior
+  - The 7 pre-existing failures in gameInterface.test.js are about minimap-grid vs canvas-container and NPC command names - not related to bundle work
+  - build.js uses a hardcoded manifest (BUNDLES object) rather than reading HTML; this avoids chicken-and-egg problem when HTML already references the bundle
+  - Run `npm run build` to regenerate bundles after modifying source JS files
+---
+---
+
+## Iteration N - Add lazy loading for images
+- What was implemented:
+  - Created public/js/imageLazyLoad.js - frontend IIFE module for deferred image loading
+  - Uses IntersectionObserver when available; falls back to immediate load in unsupported environments
+  - Supports data-src and data-srcset attributes; removes them after loading
+  - Adds LOADED_CLASS ('lazy-loaded') to each image once loaded
+  - API: init(options), observeOne(img), loadAll(options), destroy(), getLoadedCount()
+  - rootMargin defaults to '200px' so images pre-load before entering the viewport
+  - Created tests/imageLazyLoad.test.js with minimal DOM mock (21 tests, all passing)
+
+- Files changed:
+  - public/js/imageLazyLoad.js (new)
+  - tests/imageLazyLoad.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Frontend modules use IIFE pattern + module.exports guard for Node.js test compatibility
+  - IntersectionObserver is undefined in Node.js so tests automatically exercise the fallback path
+  - DOM mock needs nodeType:1 for observeOne() element check, plus getAttribute/removeAttribute/classList.add
+  - Use destroy() in tests between runs to reset _loadedCount and _observer state
+---
