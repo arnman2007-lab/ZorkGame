@@ -2232,6 +2232,43 @@ function testGuildChatLogTableSchema() {
     console.log('  - INDEX on timestamp: PASSED');
 }
 
+function testPerformanceIndexesMigrationFileExists() {
+    console.log('Testing performance indexes migration file exists...');
+    const filePath = path.join(migrationsDir, '042_add_performance_indexes.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('042_add_performance_indexes.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testPerformanceIndexesSchema() {
+    console.log('Testing performance indexes migration schema...');
+    const filePath = path.join(migrationsDir, '042_add_performance_indexes.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+
+    const requiredIndexes = [
+        { name: 'idx_inventory_character_equipped', pattern: /idx_inventory_character_equipped/i },
+        { name: 'idx_character_quests_character_status', pattern: /idx_character_quests_character_status/i },
+        { name: 'idx_chat_log_location_timestamp', pattern: /idx_chat_log_location_timestamp/i },
+        { name: 'idx_location_items_location_expires', pattern: /idx_location_items_location_expires/i },
+        { name: 'idx_auction_status_expires', pattern: /idx_auction_status_expires/i },
+        { name: 'idx_skills_character_name', pattern: /idx_skills_character_name/i },
+        { name: 'idx_characters_user_id_id', pattern: /idx_characters_user_id_id/i }
+    ];
+
+    for (const idx of requiredIndexes) {
+        if (!idx.pattern.test(sql)) {
+            throw new Error(`Missing performance index: ${idx.name}`);
+        }
+    }
+    console.log('  - All required composite indexes present: PASSED');
+
+    if (!sql.includes('create index')) {
+        throw new Error('Migration should use CREATE INDEX statements');
+    }
+    console.log('  - Uses CREATE INDEX statements: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -2302,6 +2339,8 @@ function runTests() {
         testGuildInvitationsTableSchema();
         testGuildChatLogMigrationFileExists();
         testGuildChatLogTableSchema();
+        testPerformanceIndexesMigrationFileExists();
+        testPerformanceIndexesSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
