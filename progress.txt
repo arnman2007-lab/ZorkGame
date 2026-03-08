@@ -11549,3 +11549,154 @@ Total tests: 3299 passing
   - Empty trade check controlled by requireNonEmptyTrade config option
   - setupPassingProviders() pattern useful for focusing on specific validation failures
 ---
+
+## Iteration N - Balance quest reward amounts
+- What was implemented:
+  - Created server/services/questRewardBalancingService.js with balance thresholds and validation
+  - BALANCE_THRESHOLDS: xpPerKill (15-45), xpPerCollect (5-20), xpForDeliver (25-75), xpPerExploreLocation (10-25)
+  - Currency/XP ratio check: 0.30-1.20 (ensures rewards feel proportional)
+  - Item value cap: 150 copper for level 1 quests, 250 copper for level 2 quests
+  - All 5 beginner quests verified balanced (Healing Herbs, Wolf Hunt, Bread Delivery, Explore Thornwick, Bandit Bounty)
+  - Created tests/questRewardBalancing.test.js (66 tests, all passing)
+
+- Files changed:
+  - server/services/questRewardBalancingService.js (new)
+  - tests/questRewardBalancing.test.js (new - 66 tests)
+  - package.json (added test:questRewardBalancing script and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Quest reward balance: currency/XP ratio should be 0.30-1.20 (30-120% of XP value in copper)
+  - Kill quest XP: 15-45 per enemy; collect: 5-20 per item; deliver: 25-75 flat; explore: 10-25 per location
+  - Item reward value is capped by minLevel (higher level quests can give more valuable items)
+  - All 5 beginner quests already within bounds - no seed data changes needed
+  - calculateItemRewardValue(items, itemValues) sums quantity * value_copper for each reward item
+---
+
+## Iteration N - Test currency inflation over time
+- What was implemented:
+  - Created server/services/currencyInflationService.js — deterministic economy simulation
+    - DAILY_INFLOW_PER_PLAYER: combatLoot (40-120), questRewards (20-60), npcSales (10-40)
+    - DAILY_OUTFLOW_PER_PLAYER: shopPurchases (30-100), auctionFees (0-20), craftingMats (10-40)
+    - INFLATION_THRESHOLDS: maxAvgDailyInflationRate=8%, minSinkRatio=40%, maxSinkRatio=120%, maxNetPerPlayer=80c
+    - deterministicInRange(min, max, seed) — reproducible without Math.random()
+    - simulatePlayerDay(daySeed) — one player's inflow/outflow/net for a day
+    - simulateInflation({playerCount, durationDays, initialSupply}) — full simulation with daily snapshots
+    - validateInflation(result) — checks avg daily rate, sink ratio, net copper/player/day
+    - calculateExpectedRanges(playerCount) — theoretical min/max bounds for verification
+  - Created tests/currencyInflationOverTime.test.js — 110 tests, all passing
+  - Tested at 3 scales: small (5 players, 7 days), balanced (30 players, 30 days), large (100 players, 90 days)
+
+- Files changed:
+  - server/services/currencyInflationService.js (new)
+  - tests/currencyInflationOverTime.test.js (new — 110 tests)
+  - package.json (added test:currencyInflationOverTime script, added to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Key insight: in game economies, total supply growth is intentional (player progress) — track avg daily rate and net/player/day, NOT total inflation over long runs
+  - Daily inflation rate spikes early when supply pool is small relative to net inflow; avg over many days is stable
+  - With avg net 45 copper/player/day and sink ratio ~69%, economy is healthy
+  - deterministicInRange uses seed % (range+1) — produces values in [min, max] deterministically
+  - "Test X over time" tasks: create a simulation service, run multiple scenarios, validate thresholds
+  - Phase 18 Economy Testing is now COMPLETE — next: Phase 19 Performance & Optimization
+---
+---
+
+## Iteration N - Add indexes on frequently queried columns (user_id, character_id, location_id)
+- What was implemented:
+  - Created SQL migration file: database/migrations/042_add_performance_indexes.sql
+  - Added 7 composite indexes for common query patterns:
+    - idx_inventory_character_equipped (character_id, equipped) — load equipped items
+    - idx_character_quests_character_status (character_id, status) — find active quests
+    - idx_chat_log_location_timestamp (location_id, timestamp) — chat history by location
+    - idx_location_items_location_expires (location_id, expires_at) — unexpired items in room
+    - idx_auction_status_expires (status, expires_at) — browse active auctions
+    - idx_skills_character_name (character_id, skill_name) — fast skill lookup per character
+    - idx_characters_user_id_id (user_id, id) — list a user's characters efficiently
+
+- Files changed:
+  - database/migrations/042_add_performance_indexes.sql (new)
+  - tests/schema.test.js (added testPerformanceIndexesMigrationFileExists, testPerformanceIndexesSchema)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Single-column indexes already existed on user_id/character_id/location_id in individual tables
+  - Phase 19 optimization adds composite indexes for JOIN patterns (more impactful than single-column)
+  - Composite index column order matters: put equality columns first, range/sort columns last
+  - skills table already had UNIQUE(character_id, skill_name) — composite index still useful for reads
+  - 3 pre-existing test failures in other test files (not schema tests) — schema tests all pass
+---
+
+## Iteration N - Create database query caching layer
+- What was implemented:
+  - Created server/utils/queryCache.js with QueryCache class and cachedQuery helper
+  - QueryCache: in-memory Map-based cache with TTL, LRU eviction, pattern invalidation, stats
+  - cachedQuery(): wraps any db query function transparently, uses singleton defaultCache
+  - Created tests/queryCache.test.js with 23 passing tests (all unit, no DB needed)
+
+- Files changed:
+  - server/utils/queryCache.js (new)
+  - tests/queryCache.test.js (new)
+  - PRD.md (task marked complete)
+
+- Learnings for future iterations:
+  - Tests use the project's custom test runner (test/asyncTest functions, process.exit(1) on failure)
+  - QueryCache key = sql + '|' + JSON.stringify(params) - deterministic, handles arrays
+  - invalidateByPattern(tableName) useful for write-through cache invalidation after mutations
+  - cachedQuery() accepts optional { cache, ttl } options for flexibility
+  - Spinning (busy-wait) used in tests to reliably simulate TTL expiry without async sleeps
+---
+
+## Iteration N - Optimize JOIN queries for inventory/character data
+- What was implemented:
+  - Created server/services/inventoryQueryOptimizer.js with single-query versions of key inventory reads
+  - getInventoryOptimized: combines character ownership check + full inventory into one LEFT JOIN query
+  - getEquippedItemsOptimized: combines character check + equipped items into one query
+  - getInventoryByTypeOptimized: combines character check + type-filtered items into one query
+  - getCharacterInventorySummary: lightweight aggregate query (counts + weight) for HUD use-cases
+  - Created tests/inventoryQueryOptimizer.test.js with 24 tests using DB mocking pattern
+  - Added test:inventoryQueryOptimizer script to package.json and main test chain
+
+- Files changed:
+  - server/services/inventoryQueryOptimizer.js (new)
+  - tests/inventoryQueryOptimizer.test.js (new - 24 tests)
+  - package.json (added test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Previous pattern: 2 queries per read (character ownership check + inventory JOIN)
+  - Optimized pattern: 1 LEFT JOIN query that includes characters table, halves round-trips
+  - LEFT JOIN inventory + items on characters table: character row always returned even with empty inventory
+  - Empty inventory detected by: rows.length > 0 but rows[0].inventory_id === null
+  - DB mocking: override require.cache[resolvedPath] and purge optimizer from cache between tests
+  - Optimizer imports parseInventoryItem + calculateInventoryStats from inventoryService (no duplication)
+  - getCharacterInventorySummary uses GROUP BY aggregate to avoid fetching all item rows for summary data
+  - inventoryQueryOptimizer is at server/services/inventoryQueryOptimizer.js
+---
+
+## Iteration N - Add database connection pooling tuning
+- What was implemented:
+  - Added pool tuning parameters read from environment variables: DB_POOL_CONNECTION_LIMIT, DB_POOL_QUEUE_LIMIT, DB_POOL_CONNECT_TIMEOUT, DB_POOL_ACQUIRE_TIMEOUT, DB_POOL_IDLE_TIMEOUT, DB_POOL_MAX_IDLE
+  - Updated defaultConfig to use tuning params so pool is configured from env at startup
+  - Added poolMetrics object to track totalQueries, failedQueries, totalAcquireTime, acquireCount, peakConnections
+  - Updated query() to record timing and increment metrics counters
+  - Added getPoolTuning() to return current tuning configuration
+  - Added getPoolHealth() to return combined pool stats + tuning + metrics with utilizationPct
+  - Added resetPoolMetrics() for resetting counters (useful for testing)
+  - Removed acquireTimeout from pool config (not valid for mysql2, kept in poolTuning for reference)
+  - Added 8 new tests to tests/database.test.js (total now 33 passing)
+
+- Files changed:
+  - server/database.js (updated with poolTuning, poolMetrics, new functions)
+  - tests/database.test.js (added 8 tests for new functions)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - mysql2 does NOT support acquireTimeout as a pool option (use connectTimeout instead)
+  - mysql2 pool tuning options: connectionLimit, queueLimit, connectTimeout, idleTimeout, maxIdle
+  - Pool metrics can be tracked by wrapping query() with timing code
+  - getPoolHealth() combines stats + tuning + metrics into one health report
+  - Pool utilization = totalConnections / connectionLimit * 100
+  - acquireTimeout is tracked in poolTuning for documentation but not passed to mysql2
+---

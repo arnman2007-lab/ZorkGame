@@ -5,6 +5,16 @@
 
 const mysql = require('mysql2/promise');
 
+// Pool tuning parameters from environment variables
+const poolTuning = {
+  connectionLimit: parseInt(process.env.DB_POOL_CONNECTION_LIMIT || '10', 10),
+  queueLimit: parseInt(process.env.DB_POOL_QUEUE_LIMIT || '0', 10),
+  connectTimeout: parseInt(process.env.DB_POOL_CONNECT_TIMEOUT || '10000', 10),
+  acquireTimeout: parseInt(process.env.DB_POOL_ACQUIRE_TIMEOUT || '10000', 10),
+  idleTimeout: parseInt(process.env.DB_POOL_IDLE_TIMEOUT || '60000', 10),
+  maxIdle: parseInt(process.env.DB_POOL_MAX_IDLE || '10', 10)
+};
+
 // Default configuration (can be overridden by environment variables)
 const defaultConfig = {
   host: process.env.DB_HOST || 'localhost',
@@ -12,10 +22,22 @@ const defaultConfig = {
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'zork_mmorpg',
   waitForConnections: true,
-  connectionLimit: 10,
-  queueLimit: 0,
+  connectionLimit: poolTuning.connectionLimit,
+  queueLimit: poolTuning.queueLimit,
+  connectTimeout: poolTuning.connectTimeout,
+  idleTimeout: poolTuning.idleTimeout,
+  maxIdle: poolTuning.maxIdle,
   enableKeepAlive: true,
   keepAliveInitialDelay: 0
+};
+
+// Pool metrics tracking
+const poolMetrics = {
+  totalQueries: 0,
+  failedQueries: 0,
+  totalAcquireTime: 0,
+  acquireCount: 0,
+  peakConnections: 0
 };
 
 let pool = null;
@@ -63,10 +85,15 @@ function getPool() {
  */
 async function query(sql, params = []) {
   const db = getPool();
+  const acquireStart = Date.now();
+  poolMetrics.totalQueries++;
   try {
     const [results] = await db.execute(sql, params);
+    poolMetrics.totalAcquireTime += Date.now() - acquireStart;
+    poolMetrics.acquireCount++;
     return results;
   } catch (err) {
+    poolMetrics.failedQueries++;
     const error = new Error(`Database query failed: ${err.message}`);
     error.code = err.code;
     error.sqlState = err.sqlState;
@@ -155,6 +182,55 @@ async function testConnection() {
 }
 
 /**
+ * Gets current pool tuning configuration
+ * @returns {Object} - Pool tuning parameters
+ */
+function getPoolTuning() {
+  return { ...poolTuning };
+}
+
+/**
+ * Gets pool health metrics including utilization and query stats
+ * @returns {Object} - Pool health report
+ */
+function getPoolHealth() {
+  const stats = getPoolStats();
+  const avgAcquireTime = poolMetrics.acquireCount > 0
+    ? Math.round(poolMetrics.totalAcquireTime / poolMetrics.acquireCount)
+    : 0;
+  const utilizationPct = poolTuning.connectionLimit > 0
+    ? Math.round((stats.totalConnections / poolTuning.connectionLimit) * 100)
+    : 0;
+
+  if (stats.totalConnections > poolMetrics.peakConnections) {
+    poolMetrics.peakConnections = stats.totalConnections;
+  }
+
+  return {
+    pool: stats,
+    tuning: poolTuning,
+    metrics: {
+      totalQueries: poolMetrics.totalQueries,
+      failedQueries: poolMetrics.failedQueries,
+      avgAcquireTimeMs: avgAcquireTime,
+      peakConnections: poolMetrics.peakConnections,
+      utilizationPct
+    }
+  };
+}
+
+/**
+ * Resets pool metrics counters
+ */
+function resetPoolMetrics() {
+  poolMetrics.totalQueries = 0;
+  poolMetrics.failedQueries = 0;
+  poolMetrics.totalAcquireTime = 0;
+  poolMetrics.acquireCount = 0;
+  poolMetrics.peakConnections = 0;
+}
+
+/**
  * Gets database connection statistics
  * @returns {Object} - Pool statistics
  */
@@ -206,6 +282,9 @@ module.exports = {
   transaction,
   testConnection,
   getPoolStats,
+  getPoolTuning,
+  getPoolHealth,
+  resetPoolMetrics,
   closePool,
   resetPool
 };

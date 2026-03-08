@@ -109,6 +109,18 @@ test('exports resetPool function', () => {
   assertType(db.resetPool, 'function', 'resetPool');
 });
 
+test('exports getPoolTuning function', () => {
+  assertType(db.getPoolTuning, 'function', 'getPoolTuning');
+});
+
+test('exports getPoolHealth function', () => {
+  assertType(db.getPoolHealth, 'function', 'getPoolHealth');
+});
+
+test('exports resetPoolMetrics function', () => {
+  assertType(db.resetPoolMetrics, 'function', 'resetPoolMetrics');
+});
+
 console.log('\nPool Stats Tests (before initialization):');
 
 test('getPoolStats returns object with initialized=false before pool creation', () => {
@@ -158,6 +170,54 @@ test('getPoolStats returns initialized=true after pool creation', () => {
   assertType(stats.totalConnections, 'number', 'totalConnections should be number');
   assertType(stats.freeConnections, 'number', 'freeConnections should be number');
   assertType(stats.pendingRequests, 'number', 'pendingRequests should be number');
+});
+
+console.log('\nPool Tuning Tests:');
+
+test('getPoolTuning returns object with connectionLimit', () => {
+  const tuning = db.getPoolTuning();
+  assertType(tuning.connectionLimit, 'number', 'connectionLimit should be number');
+  assertType(tuning.queueLimit, 'number', 'queueLimit should be number');
+  assertType(tuning.connectTimeout, 'number', 'connectTimeout should be number');
+  assertType(tuning.acquireTimeout, 'number', 'acquireTimeout should be number');
+  assertType(tuning.idleTimeout, 'number', 'idleTimeout should be number');
+  assertType(tuning.maxIdle, 'number', 'maxIdle should be number');
+});
+
+test('getPoolTuning defaults are sensible values', () => {
+  const tuning = db.getPoolTuning();
+  if (tuning.connectionLimit <= 0) throw new Error('connectionLimit should be positive');
+  if (tuning.connectTimeout <= 0) throw new Error('connectTimeout should be positive');
+  if (tuning.idleTimeout <= 0) throw new Error('idleTimeout should be positive');
+});
+
+test('getPoolHealth returns pool, tuning, and metrics sections', () => {
+  db.resetPool();
+  db.createPool();
+  const health = db.getPoolHealth();
+  assertExists(health.pool, 'pool section should exist');
+  assertExists(health.tuning, 'tuning section should exist');
+  assertExists(health.metrics, 'metrics section should exist');
+});
+
+test('getPoolHealth metrics contain expected fields', () => {
+  db.resetPool();
+  db.createPool();
+  db.resetPoolMetrics();
+  const health = db.getPoolHealth();
+  assertType(health.metrics.totalQueries, 'number', 'totalQueries');
+  assertType(health.metrics.failedQueries, 'number', 'failedQueries');
+  assertType(health.metrics.avgAcquireTimeMs, 'number', 'avgAcquireTimeMs');
+  assertType(health.metrics.peakConnections, 'number', 'peakConnections');
+  assertType(health.metrics.utilizationPct, 'number', 'utilizationPct');
+});
+
+test('resetPoolMetrics resets counters to zero', () => {
+  db.resetPoolMetrics();
+  const health = db.getPoolHealth();
+  assertEqual(health.metrics.totalQueries, 0, 'totalQueries should be 0 after reset');
+  assertEqual(health.metrics.failedQueries, 0, 'failedQueries should be 0 after reset');
+  assertEqual(health.metrics.avgAcquireTimeMs, 0, 'avgAcquireTimeMs should be 0 after reset');
 });
 
 console.log('\nError Handling Tests:');
