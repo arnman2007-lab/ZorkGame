@@ -6,6 +6,57 @@
   <title>Zork MMORPG — Play</title>
   <link rel="stylesheet" href="/css/tailwind.min.css" />
   <script src="/js/dist/game.bundle.min.js"></script>
+  <style>
+    /* Mobile responsive layout (max-width: 640px) */
+    @media (max-width: 640px) {
+      /* Wrap header stats so they don't overflow on small screens */
+      #header-stats {
+        flex-wrap: wrap;
+        gap: 4px !important;
+      }
+      #header-stats .w-20 {
+        width: 48px;
+      }
+      /* Single-column stacked game grid on mobile */
+      #game-layout {
+        grid-template-columns: 1fr !important;
+        grid-template-rows: 1fr auto auto !important;
+      }
+      /* Sidebar hidden by default on mobile; shown when toggled */
+      #game-sidebar {
+        display: none;
+        grid-column: 1;
+        max-height: 50vh;
+        overflow-y: auto;
+      }
+      #game-sidebar.mobile-visible {
+        display: flex;
+        flex-direction: column;
+      }
+      /* Minimap hidden on mobile */
+      #game-minimap {
+        display: none !important;
+      }
+      /* Main content: full width */
+      #game-main {
+        border-right: none !important;
+        grid-column: 1;
+      }
+      /* Chat: constrained height on mobile */
+      #game-chat {
+        grid-column: 1;
+        max-height: 140px;
+      }
+      /* Input always full width on mobile */
+      #game-input-area {
+        grid-column: 1 !important;
+      }
+      /* Show mobile inventory button in header */
+      #mobile-inv-btn {
+        display: inline-flex !important;
+      }
+    }
+  </style>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
 
@@ -54,6 +105,8 @@
           <span id="ws-status-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background-color:rgb(239,68,68);flex-shrink:0;"></span>
           <span id="ws-status-label" style="font-size:11px;color:rgb(252,165,165);">Offline</span>
         </div>
+        <!-- Mobile inventory toggle (hidden on desktop, shown on mobile via CSS) -->
+        <button id="mobile-inv-btn" style="display:none;" class="text-slate-400 hover:text-slate-200 text-xs transition-colors border border-slate-600 rounded px-2 py-0.5">Inv</button>
         <button id="logout-btn" class="text-slate-400 hover:text-slate-200 text-xs transition-colors">Logout</button>
       </div>
     </div>
@@ -714,20 +767,52 @@
     // Inventory sidebar collapse/expand toggle
     (function () {
       var toggleBtn = document.getElementById('inventory-toggle');
+      var mobileInvBtn = document.getElementById('mobile-inv-btn');
+      var sidebar = document.getElementById('game-sidebar');
       var inventoryContent = document.getElementById('inventory-content');
       var gameLayout = document.getElementById('game-layout');
       var inventoryVisible = true;
 
-      toggleBtn.addEventListener('click', function () {
+      function isMobile() {
+        return window.innerWidth <= 640;
+      }
+
+      function toggleSidebar() {
         inventoryVisible = !inventoryVisible;
-        if (inventoryVisible) {
-          inventoryContent.style.display = '';
-          gameLayout.style.gridTemplateColumns = '1fr 240px';
-          toggleBtn.textContent = '[hide]';
+        if (isMobile()) {
+          if (inventoryVisible) {
+            sidebar.classList.add('mobile-visible');
+            toggleBtn.textContent = '[hide]';
+          } else {
+            sidebar.classList.remove('mobile-visible');
+            toggleBtn.textContent = '[show]';
+          }
         } else {
-          inventoryContent.style.display = 'none';
-          gameLayout.style.gridTemplateColumns = '1fr 32px';
-          toggleBtn.textContent = '[show]';
+          if (inventoryVisible) {
+            inventoryContent.style.display = '';
+            gameLayout.style.gridTemplateColumns = '1fr 240px';
+            toggleBtn.textContent = '[hide]';
+          } else {
+            inventoryContent.style.display = 'none';
+            gameLayout.style.gridTemplateColumns = '1fr 32px';
+            toggleBtn.textContent = '[show]';
+          }
+        }
+      }
+
+      toggleBtn.addEventListener('click', toggleSidebar);
+      if (mobileInvBtn) {
+        mobileInvBtn.addEventListener('click', toggleSidebar);
+      }
+
+      // On resize, reset sidebar state to match layout mode
+      window.addEventListener('resize', function () {
+        if (!isMobile()) {
+          sidebar.classList.remove('mobile-visible');
+          if (inventoryVisible) {
+            inventoryContent.style.display = '';
+            gameLayout.style.gridTemplateColumns = '1fr 240px';
+          }
         }
       });
     })();
