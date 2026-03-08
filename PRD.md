@@ -539,7 +539,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Test currency conversion rates
 - [x] Balance shop prices (buy/sell ratios)
 - [x] Test auction house functionality
-- [ ] Balance crafting material costs
+- [x] Balance crafting material costs
 - [ ] Test trade limits and validation
 - [ ] Balance quest reward amounts
 - [ ] Test currency inflation over time
