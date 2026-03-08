@@ -21,6 +21,37 @@ function createWebSocketServer(server, options = {}) {
   // Track connected clients
   const clients = new Map();
 
+  // Batch broadcast queue: array of { message, excludeClientId }
+  const broadcastQueue = [];
+  let flushScheduled = false;
+
+  /**
+   * Flush the broadcast queue: send all queued messages to each client in one pass
+   */
+  function flushBroadcastQueue() {
+    flushScheduled = false;
+    if (broadcastQueue.length === 0) return;
+
+    const queued = broadcastQueue.splice(0);
+
+    clients.forEach((client, clientId) => {
+      if (client.ws.readyState !== WebSocket.OPEN) return;
+
+      // Collect messages intended for this client
+      const messages = queued
+        .filter(item => item.excludeClientId !== clientId)
+        .map(item => item.message);
+
+      if (messages.length === 0) return;
+
+      if (messages.length === 1) {
+        client.ws.send(JSON.stringify(messages[0]));
+      } else {
+        client.ws.send(JSON.stringify({ type: 'batch', messages }));
+      }
+    });
+  }
+
   wss.on('connection', (ws, req) => {
     const clientId = generateClientId();
     clients.set(clientId, {
@@ -71,7 +102,7 @@ function createWebSocketServer(server, options = {}) {
   wss.getClientCount = () => clients.size;
 
   /**
-   * Broadcast message to all connected clients
+   * Broadcast message to all connected clients (immediate, unbatched)
    * @param {object} message - Message to broadcast
    * @param {string|null} excludeClientId - Optional client ID to exclude from broadcast
    */
@@ -83,6 +114,23 @@ function createWebSocketServer(server, options = {}) {
       }
     });
   };
+
+  /**
+   * Queue a broadcast message for batched delivery on the next event loop tick.
+   * Multiple calls within the same tick are coalesced into a single batch send.
+   * @param {object} message - Message to broadcast
+   * @param {string|null} excludeClientId - Optional client ID to exclude
+   */
+  wss.queueBroadcast = (message, excludeClientId = null) => {
+    broadcastQueue.push({ message, excludeClientId });
+    if (!flushScheduled) {
+      flushScheduled = true;
+      setImmediate(flushBroadcastQueue);
+    }
+  };
+
+  // Expose flush function for testing
+  wss._flushBroadcastQueue = flushBroadcastQueue;
 
   /**
    * Send message to a specific client

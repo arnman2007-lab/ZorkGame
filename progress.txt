@@ -11812,3 +11812,95 @@ Total tests: 3299 passing
   - Sequential test runner required when tests call disconnect() - use test queue + async runner
   - Pre-existing 3 failures in skillExperienceService.test.js (unrelated to this work)
 ---
+
+## Iteration 373 - Add memory caching for static game data (items, skills)
+- What was implemented:
+  - Created server/services/staticDataCacheService.js - in-memory cache for static game data
+  - Items cache: loadItems, getItem, getAllItems, getItemsByType, invalidateItem, upsertItem, refreshItems
+  - Skills cache: loadSkills, getSkill, getAllSkills, getSkillsByCategory, invalidateSkill, upsertSkill, refreshSkills
+  - Combined: loadAll (parallel load), clear, startAutoRefresh/stopAutoRefresh
+  - Stats tracking: hits, misses, hitRate, loads per data type
+  - EventEmitter for: ITEMS_LOADED, SKILLS_LOADED, ITEMS_REFRESHED, SKILLS_REFRESHED, ITEM_INVALIDATED, SKILL_INVALIDATED, CACHE_CLEARED, ERROR
+  - Configurable: autoRefreshInterval, logActivity
+  - Both loaders accept either DB connection (has .query()) or async function () => rows[]
+  - 47 tests in tests/staticDataCacheService.test.js (all passing)
+  - Added test:staticDataCacheService script and appended to main test chain in package.json
+
+- Files changed:
+  - server/services/staticDataCacheService.js (new)
+  - tests/staticDataCacheService.test.js (new - 47 tests)
+  - package.json (updated - test scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Static data cache service is at server/services/staticDataCacheService.js
+  - Import: const cache = require('./services/staticDataCacheService')
+  - Key functions:
+    - loadItems(dbOrLoader) -> Promise<count> - loads all items into Map<id, item>
+    - loadSkills(dbOrLoader) -> Promise<count> - loads all skill defs into Map<skillName, skill>
+    - loadAll({ items: dbOrLoader, skills: dbOrLoader }) -> Promise<{ items, skills }>
+    - getItem(id) -> item or null (accepts numeric or string id)
+    - getSkill(skillName) -> skill def or null
+    - getAllItems() / getAllSkills() -> array copies
+    - getItemsByType(type) / getSkillsByCategory(category) -> filtered arrays
+    - invalidateItem(id) / invalidateSkill(skillName) -> write-through cache busting
+    - upsertItem(item) / upsertSkill(skill) -> add/update single entry
+    - refreshItems/refreshSkills -> reload + emit REFRESHED event
+    - startAutoRefresh(loaders, intervalMs) / stopAutoRefresh()
+  - loadItems DB query: SELECT id, name, description, type, weight, value_copper, stats_json FROM items
+  - loadSkills DB fallback: SELECT DISTINCT skill_name FROM skills (for skill defs from DB)
+  - Preferred: inject loader async functions to avoid live DB dependency
+  - stats_json is parsed from string to object automatically; null -> {}
+  - displayName for skills auto-generated from skill_name via snake_case -> Title Case
+  - reset() stops timer, clears all state/stats/config/listeners (use in tests)
+  - CACHE_EVENTS constants exported for listener registration
+  - Next task: "Create connection pooling for WebSocket"
+---
+
+## Iteration N - Create connection pooling for WebSocket
+- What was implemented:
+  - Created server/services/websocketConnectionPool.js
+  - Pool supports: maxConnections (global), maxConnectionsPerIp, connectionTimeoutMs
+  - acquire(clientId, ws, ip) -> { accepted, reason? } - adds connection or rejects with reason
+  - release(clientId) - removes connection and cleans up IP index
+  - touch(clientId) - updates lastActivity timestamp for idle eviction
+  - evictIdle() - terminates+removes connections idle beyond connectionTimeoutMs
+  - getStats() - returns { total, byIp, maxConnections, maxConnectionsPerIp }
+  - has(clientId) and getClientIds() for inspection
+  - Created tests/websocketConnectionPool.test.js with 9 test cases (all passing)
+
+- Files changed:
+  - server/services/websocketConnectionPool.js (new)
+  - tests/websocketConnectionPool.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Connection pooling is implemented as a standalone service (not embedded in websocket.js)
+  - Consumers call acquire() on connection, release() on disconnect, touch() on message activity
+  - IP index uses Map<ip, Set<clientId>> for O(1) per-IP count lookups
+  - ws.terminate() used (not close()) for forceful eviction of idle connections
+  - connectionTimeoutMs=0 disables idle eviction entirely
+  - Tests use stub ws objects with { readyState, terminate() } to avoid real network connections
+---
+
+## Iteration 376 - Optimize broadcast message batching
+- What was implemented:
+  - Added `wss.queueBroadcast(message, excludeClientId)` method to server/websocket.js
+  - Uses existing `broadcastQueue` + `flushScheduled` infrastructure (was already scaffolded)
+  - Schedules flush with `setImmediate` so multiple synchronous calls coalesce into one frame
+  - Single queued message sent as plain JSON; multiple messages sent as `{ type: 'batch', messages: [...] }`
+  - Exposed `wss._flushBroadcastQueue` for direct testing
+  - `wss.broadcast` remains unchanged for backward compatibility (immediate, unbatched)
+
+- Files changed:
+  - server/websocket.js (added queueBroadcast method, wired flushScheduled with setImmediate)
+  - tests/websocket.test.js (added testQueueBroadcast with 4 assertions)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Batch broadcast sends `{ type: 'batch', messages: [] }` for 2+ messages; single messages sent unwrapped
+  - Clients should handle both plain messages and batch frames
+  - `setImmediate` fires after I/O events but before `setTimeout(fn, 0)` - ideal for coalescing same-tick broadcasts
+  - `broadcastQueue.splice(0)` atomically drains the queue before iterating clients
+  - excludeClientId is per-message so different messages in the same batch can exclude different clients
+---

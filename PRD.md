@@ -561,7 +561,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Implement Redis for session management
 - [x] Add memory caching for static game data (items, skills)
 - [x] Create connection pooling for WebSocket
-- [ ] Optimize broadcast message batching
+- [x] Optimize broadcast message batching
 - [ ] Add rate limiting for API endpoints
 - [ ] Create lazy loading for large datasets
 - [ ] Optimize JSON serialization/deserialization

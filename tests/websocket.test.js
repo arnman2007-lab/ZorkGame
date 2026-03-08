@@ -282,6 +282,93 @@ async function testGenerateClientId() {
   console.log('  - Client IDs are unique: PASSED');
 }
 
+async function testQueueBroadcast() {
+  console.log('Testing queueBroadcast batching...');
+
+  const { ws: ws1 } = await createClientWithWelcome();
+  const { ws: ws2 } = await createClientWithWelcome();
+
+  // Collect all messages received within a time window
+  function collectMessages(ws, count, timeout = 1000) {
+    return new Promise((resolve, reject) => {
+      const msgs = [];
+      const timer = setTimeout(() => {
+        ws.removeAllListeners('message');
+        resolve(msgs);
+      }, timeout);
+
+      ws.on('message', (data) => {
+        try {
+          msgs.push(JSON.parse(data.toString()));
+        } catch (e) {
+          msgs.push(data.toString());
+        }
+        if (msgs.length >= count) {
+          clearTimeout(timer);
+          ws.removeAllListeners('message');
+          resolve(msgs);
+        }
+      });
+    });
+  }
+
+  // Queue multiple messages synchronously — they should be batched into one send
+  const collect1 = collectMessages(ws1, 1);
+  const collect2 = collectMessages(ws2, 1);
+
+  wss.queueBroadcast({ type: 'batch_test', seq: 1 });
+  wss.queueBroadcast({ type: 'batch_test', seq: 2 });
+  wss.queueBroadcast({ type: 'batch_test', seq: 3 });
+
+  const msgs1 = await collect1;
+  const msgs2 = await collect2;
+
+  // Both clients should receive exactly one WebSocket frame containing a batch
+  if (msgs1.length !== 1) {
+    throw new Error(`Expected 1 batched frame for ws1, got ${msgs1.length}`);
+  }
+  if (msgs2.length !== 1) {
+    throw new Error(`Expected 1 batched frame for ws2, got ${msgs2.length}`);
+  }
+  console.log('  - Multiple queued messages coalesced into one frame: PASSED');
+
+  const batch1 = msgs1[0];
+  if (batch1.type !== 'batch' || !Array.isArray(batch1.messages) || batch1.messages.length !== 3) {
+    throw new Error(`Expected batch with 3 messages, got: ${JSON.stringify(batch1)}`);
+  }
+  console.log('  - Batch frame contains all queued messages: PASSED');
+
+  const seqs = batch1.messages.map(m => m.seq);
+  if (JSON.stringify(seqs) !== JSON.stringify([1, 2, 3])) {
+    throw new Error(`Expected seqs [1,2,3], got ${JSON.stringify(seqs)}`);
+  }
+  console.log('  - Messages preserved in order within batch: PASSED');
+
+  // Test excludeClientId: queue a message excluding ws1's client
+  // We need the clientId of ws1 — get it from server clients map
+  const clientIds = Array.from(wss.getClients().keys());
+  const excludeId = clientIds[clientIds.length - 1]; // ws2's clientId (last connected)
+
+  const collect1b = collectMessages(ws1, 1);
+  const collect2b = collectMessages(ws2, 1, 200); // ws2 should not receive
+
+  wss.queueBroadcast({ type: 'exclude_test' }, excludeId);
+
+  const msgs1b = await collect1b;
+  const msgs2b = await collect2b;
+
+  if (msgs1b.length !== 1 || msgs1b[0].type !== 'exclude_test') {
+    throw new Error('ws1 should receive the message');
+  }
+  if (msgs2b.length !== 0) {
+    throw new Error('ws2 should be excluded from this broadcast');
+  }
+  console.log('  - excludeClientId respected in queueBroadcast: PASSED');
+
+  await closeClient(ws1);
+  await closeClient(ws2);
+}
+
 async function runTests() {
   console.log('=== WebSocket Tests ===\n');
 
@@ -296,6 +383,7 @@ async function runTests() {
     await testInvalidMessage();
     await testClientTracking();
     await testBroadcast();
+    await testQueueBroadcast();
 
     await stopServer();
     console.log('\n=== All WebSocket tests passed ===');
