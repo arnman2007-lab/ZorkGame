@@ -533,7 +533,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Adjust flee success rates
 - [x] Test skill damage scaling
 - [x] Balance healing item effectiveness
-- [ ] Test death/respawn mechanics
+- [x] Test death/respawn mechanics
 
 ### Economy Testing
 - [ ] Test currency conversion rates
