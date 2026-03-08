@@ -49,8 +49,11 @@ test('loads Tailwind CSS', () => {
   assert(html.includes('tailwindcss'), 'Missing Tailwind CSS script tag');
 });
 
-test('loads tokenStorage.js', () => {
-  assert(html.includes('/js/tokenStorage.js'), 'Missing tokenStorage.js script tag');
+test('loads tokenStorage.js (or bundle containing it)', () => {
+  assert(
+    html.includes('/js/tokenStorage.js') || html.includes('game.bundle.min.js'),
+    'Missing tokenStorage.js script tag or game bundle'
+  );
 });
 
 test('has authentication guard', () => {
@@ -332,8 +335,11 @@ test('commandInput.js scrolls chat to bottom after message', () => {
   assert(commandInputJs.includes('scrollTop'), 'commandInput.js must scroll chat area to bottom after appending a message');
 });
 
-test('game.html loads commandInput.js', () => {
-  assert(html.includes('commandInput.js'), 'game.html must load commandInput.js script');
+test('game.html loads commandInput.js (or bundle containing it)', () => {
+  assert(
+    html.includes('commandInput.js') || html.includes('game.bundle.min.js'),
+    'game.html must load commandInput.js script or game bundle'
+  );
 });
 
 // --- Inventory sidebar collapsible tests ---
@@ -523,8 +529,11 @@ test('updateLocationExits dispatches direction string as command', () => {
   assert(fnSnippet.includes('command: dir') || fnSnippet.includes('command: exit'), 'updateLocationExits must dispatch the direction string as the gameCommand command');
 });
 
-test('exitMove.js is loaded for cyan-styled clickable exit directions', () => {
-  assert(html.includes('exitMove.js'), 'exitMove.js must be included as a script for styled clickable exit buttons');
+test('exitMove.js is loaded for cyan-styled clickable exit directions (or bundle containing it)', () => {
+  assert(
+    html.includes('exitMove.js') || html.includes('game.bundle.min.js'),
+    'exitMove.js must be included as a script or in game bundle for styled clickable exit buttons'
+  );
 });
 
 test('updateLocationExits handles empty exits array gracefully', () => {
