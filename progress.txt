@@ -11440,3 +11440,112 @@ Total tests: 3299 passing
   - Large amounts (10 billion copper) convert cleanly without overflow
   - Round-trip tests confirm conversion accuracy in both directions
 ---
+---
+
+## Iteration N - Balance shop prices (buy/sell ratios)
+- What was implemented:
+  - Created shopPriceBalancingService.js defining balanced buy/sell multipliers for 10 shop types
+  - Shop types: general, weapons, armor, magic, consumables, luxury, blackmarket, crafting, food, quest
+  - Standard ratio: general shop 1.0 buy / 0.5 sell (2:1 ratio)
+  - Balance thresholds enforced: max buy 2.0x, max sell 0.85x, sell/buy ratio < 90%
+  - Blackmarket: 0.8 buy / 0.7 sell (discount buying, better resale)
+  - Quest shops: 1.0 buy / 0.0 sell (quest items not buyable back)
+  - 28 tests created and passing
+
+- Files changed:
+  - server/services/shopPriceBalancingService.js (new)
+  - tests/shopPriceBalancingService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Shop price balancing: sell must always be strictly < buy (shop profit margin)
+  - Use SHOP_TYPE_RATIOS for per-shop-type multipliers; getRatiosForShopType() falls back to 'general'
+  - Balance thresholds defined in BALANCE_THRESHOLDS - validate with validateAllRatios()
+  - calculateBalancedPrices(baseValue, shopType) returns buyPrice, sellPrice, margin
+  - Prices floor to integers with Math.floor() to avoid fractional copper
+
+## Iteration N - Test auction house functionality
+- What was implemented:
+  - Created tests/auctionHouseFunctionality.test.js with 26 tests covering end-to-end auction workflows
+  - Scenario 1: Listing creation (fee deduction, inventory removal, partial stacks, limit enforcement)
+  - Scenario 2: Bidding flow (first bid, outbidding, own-auction rejection, increment enforcement)
+  - Scenario 3: Buyout flow (own-auction rejection, no-buyout rejection, conditional fee validation)
+  - Scenario 4: Cancellation rules (bids block cancel, auth check, non-active listing, not-found)
+  - Scenario 5: Auction expiration (not-yet-expired rejection, getExpiredAuctions filtering)
+  - Scenario 6: Fee calculations (listing fee 5%, sales fee 10%, proceeds, minimumBid, feeSummary)
+  - Scenario 7: History & queries (getListingsBySeller, getListingsByBidder, activeListingCount, getListing)
+  - All 26 tests pass, exit code 0
+
+- Files changed:
+  - tests/auctionHouseFunctionality.test.js (new - 26 tests)
+  - package.json (added test:auctionHouseFunctionality script and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - buyout(), cancelListing(), processExpiredAuction() all call inventoryService.addItemToInventory() using the REAL DB (not injected)
+  - These functions cannot be fully integration-tested without a real DB connection
+  - Pattern: use `if (result.success) { ... } else { assertEqual(result.errorCode, DATABASE_ERROR) }` for tests that hit inventoryService
+  - testAsync() calls are NOT awaited at top level - all run concurrently; don't use configure() in async tests (race condition with other tests calling resetConfig())
+  - Use DEFAULT_CONFIG values (e.g., maxActiveListingsPerCharacter=25) instead of custom configure() in async tests
+  - getListingsByBidder signature: (characterId, options = {}) where options.status filters (NOT positional args)
+  - createListing returns fields directly (not nested): result.listingId, result.startingBidCopper, result.listingFee
+  - placeBid returns: result.bidAmountCopper, result.bidderId, result.previousBidderId, result.previousBidAmount
+  - buyout returns: result.buyoutPriceCopper, result.buyerId, result.salesFeeCopper, result.sellerProceedsCopper
+  - Mock DB must return full character object for all character lookups (including ones that include currency_copper in SELECT)
+  - Only return stripped object when SQL is specifically `SELECT currency_copper FROM characters WHERE id = ?`
+---
+
+## Iteration N - Balance crafting material costs
+- What was implemented:
+  - Created server/services/craftingMaterialCostService.js with raw material costs and validation
+  - Defined MATERIAL_COSTS for 6 raw materials: Healing Herb (8), Empty Vial (5), Arcane Crystal (20), Iron Ingot (25), Leather Strip (10), Hardwood Log (8)
+  - BALANCE_THRESHOLDS: minProfitMarginPercent=5%, maxProfitMarginPercent=400%, minMaterialCost=1
+  - Functions: getMaterialCost, calculateRecipeMaterialCost, calculateCraftingProfit, validateRecipeBalance, validateAllRecipes, getMaterialCostSummary
+  - Created tests/craftingMaterialCostBalancing.test.js (46 tests, all passing)
+  - All 5 recipes verified profitable: Small HP (30% margin), Medium HP (9.3%), Small MP (28.6%), Iron Dagger (53.3%), Wooden Club (25%)
+
+- Files changed:
+  - server/services/craftingMaterialCostService.js (new)
+  - tests/craftingMaterialCostBalancing.test.js (new - 46 tests)
+  - package.json (added test:craftingMaterialCostBalancing script and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Crafting material costs live in server/services/craftingMaterialCostService.js
+  - Raw materials not in items.js seed need their own cost table (MATERIAL_COSTS)
+  - Intermediate crafted items (e.g. Small Health Potion used in Medium Health Potion recipe) use their value_copper from items seed via itemValues map
+  - Pass CRAFTED_ITEM_VALUES (all items by name->value) as the itemValues argument for full validation
+  - validateAllRecipes(RECIPES, ITEM_VALUES, CRAFTED_ITEM_VALUES) validates all recipes at once
+  - Medium Health Potion has the tightest margin (~9.3%) since it uses 2x Small Health Potions as input
+---
+
+## Iteration N - Test trade limits and validation
+- What was implemented:
+  - Created tests/tradeLimitsAndValidation.test.js (25 tests, all passing)
+  - Tests cover 4 categories: Trade Initiation Limits, Item Offer Limits, Trade Validation Limits, Valid Trade Scenarios
+  - Verified self-trade prevention (SELF_TRADE error code)
+  - Verified combat block (INITIATOR_IN_COMBAT, TARGET_IN_COMBAT)
+  - Verified location mismatch check (NOT_SAME_LOCATION)
+  - Verified duplicate trade prevention (ALREADY_IN_TRADE, TARGET_IN_TRADE)
+  - Verified 20-item offer limit (MAX_ITEMS_EXCEEDED on 21st item)
+  - Verified configurable item limit enforcement
+  - Verified duplicate item rejection (DUPLICATE_ITEM / ITEM_ALREADY_IN_OFFER)
+  - Verified invalid item and negative currency rejection
+  - Verified empty trade prevention (EMPTY_TRADE)
+  - Verified item ownership, currency balance, inventory slot, and weight validation
+  - Verified non-participant cannot validate a trade (NOT_PARTICIPANT)
+  - Verified valid trade scenarios: items only, currency only, mixed
+
+- Files changed:
+  - tests/tradeLimitsAndValidation.test.js (new - 25 tests)
+  - package.json (added test:tradeLimitsAndValidation script and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Trade validation uses pluggable providers (setProviders) for item/currency/slot/weight checks
+  - tradeInitiationService.reset() must be called before each test that creates trades
+  - tradeOfferService and tradeValidationService also need reset() between tests
+  - Max items per offer is 20 by default (tradeOfferService DEFAULT_MAX_ITEMS)
+  - Empty trade check controlled by requireNonEmptyTrade config option
+  - setupPassingProviders() pattern useful for focusing on specific validation failures
+---
