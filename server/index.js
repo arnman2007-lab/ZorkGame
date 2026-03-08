@@ -3,6 +3,7 @@ const http = require('http');
 const { createWebSocketServer } = require('./websocket');
 const { requestLogger, notFoundHandler, errorHandler } = require('./middleware/errorLogger');
 const { responseFormatterMiddleware } = require('./utils/responseFormatter');
+const { generalLimiter, authLimiter, adminLimiter } = require('./middleware/rateLimiter');
 const authRoutes = require('./routes/auth');
 const characterRoutes = require('./routes/characters');
 const raceRoutes = require('./routes/races');
@@ -35,19 +36,19 @@ app.use(express.json());
 app.use(requestLogger);
 app.use(responseFormatterMiddleware);
 
-// API routes
-app.use('/api/auth', authRoutes);
-app.use('/api/characters', characterRoutes);
-app.use('/api/races', raceRoutes);
-app.use('/api/classes', classRoutes);
-app.use('/api/inventory', inventoryRoutes);
-app.use('/api/currency', currencyRoutes);
-app.use('/api/auction', auctionRoutes);
-app.use('/api/recipes', recipeRoutes);
-app.use('/api/party', partyRoutes);
-app.use('/api/guild', guildRoutes);
-app.use('/api/quest', questRoutes);
-app.use('/api/admin', adminRoutes);
+// API routes (with rate limiting)
+app.use('/api/auth', authLimiter, authRoutes);
+app.use('/api/characters', generalLimiter, characterRoutes);
+app.use('/api/races', generalLimiter, raceRoutes);
+app.use('/api/classes', generalLimiter, classRoutes);
+app.use('/api/inventory', generalLimiter, inventoryRoutes);
+app.use('/api/currency', generalLimiter, currencyRoutes);
+app.use('/api/auction', generalLimiter, auctionRoutes);
+app.use('/api/recipes', generalLimiter, recipeRoutes);
+app.use('/api/party', generalLimiter, partyRoutes);
+app.use('/api/guild', generalLimiter, guildRoutes);
+app.use('/api/quest', generalLimiter, questRoutes);
+app.use('/api/admin', adminLimiter, adminRoutes);
 
 // Basic routes
 app.get('/', (req, res) => {
