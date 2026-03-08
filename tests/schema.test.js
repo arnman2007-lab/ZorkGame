@@ -2269,6 +2269,59 @@ function testPerformanceIndexesSchema() {
     console.log('  - Uses CREATE INDEX statements: PASSED');
 }
 
+function testChatLogArchiveMigrationFileExists() {
+    console.log('Testing chat_log_archive migration file exists...');
+    const filePath = path.join(migrationsDir, '043_create_chat_log_archive_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('043_create_chat_log_archive_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testChatLogArchiveTableSchema() {
+    console.log('Testing chat_log_archive table schema structure...');
+    const filePath = path.join(migrationsDir, '043_create_chat_log_archive_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8').toLowerCase();
+    const fullSql = fs.readFileSync(filePath, 'utf8');
+
+    if (!sql.includes('create table') || !sql.includes('chat_log_archive')) {
+        throw new Error('Missing CREATE TABLE chat_log_archive statement');
+    }
+    console.log('  - CREATE TABLE chat_log_archive statement: PASSED');
+
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+(int|bigint)/i },
+        { name: 'location_id', pattern: /location_id\s+(int|bigint)/i },
+        { name: 'character_id', pattern: /character_id\s+(int|bigint)/i },
+        { name: 'message', pattern: /message\s+text/i },
+        { name: 'message_type', pattern: /message_type\s+varchar/i },
+        { name: 'timestamp', pattern: /timestamp\s+timestamp/i },
+        { name: 'archived_at', pattern: /archived_at\s+timestamp/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(fullSql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present (including archived_at): PASSED');
+
+    if (sql.includes('references characters') || sql.includes('references locations')) {
+        throw new Error('Archive table should NOT have foreign keys (archived data must outlive source records)');
+    }
+    console.log('  - No foreign key constraints (archive independence): PASSED');
+
+    if (!sql.includes('idx_archive_timestamp') && !(sql.includes('index') && sql.includes('timestamp'))) {
+        throw new Error('Missing INDEX on timestamp column');
+    }
+    console.log('  - INDEX on timestamp: PASSED');
+
+    if (!sql.includes('archive_old_chat_logs')) {
+        throw new Error('Missing archive_old_chat_logs stored procedure');
+    }
+    console.log('  - archive_old_chat_logs stored procedure defined: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -2341,6 +2394,8 @@ function runTests() {
         testGuildChatLogTableSchema();
         testPerformanceIndexesMigrationFileExists();
         testPerformanceIndexesSchema();
+        testChatLogArchiveMigrationFileExists();
+        testChatLogArchiveTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {

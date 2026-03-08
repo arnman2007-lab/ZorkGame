@@ -553,7 +553,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create database query caching layer
 - [x] Optimize JOIN queries for inventory/character data
 - [x] Add database connection pooling tuning
-- [ ] Create archived tables for old chat logs
+- [x] Create archived tables for old chat logs
 - [ ] Optimize location lookup queries
 - [ ] Add query performance monitoring
 
