@@ -13136,3 +13136,75 @@ Total tests: 3299 passing
   - checkAndUnlockAll iterates all registered achievements and unlocks qualifying ones
   - Pattern consistent with other services: validateCharacterId, emitEvent, reset() for testing
 ---
+
+## Iteration N - Create achievement notification display
+- What was implemented:
+  - Created public/js/achievementNotification.js — frontend IIFE module
+  - show(name, options): displays a yellow toast at top-center, auto-hides after DEFAULT_DURATION (5000ms)
+  - hide(options): immediately hides toast
+  - appendToChat(name, options): appends [ACHIEVEMENT] line to chat-messages container
+  - handleMessage(msg, options): processes type='achievement_unlocked' WebSocket messages
+  - init(options): creates and appends toast DOM element; idempotent; accepts onUnlock callback
+  - isVisible(): returns current visibility state
+  - Created tests/achievementNotification.test.js with 46 passing tests
+
+- Files changed:
+  - public/js/achievementNotification.js (new)
+  - tests/achievementNotification.test.js (new)
+  - package.json (added test:achievementNotification, appended to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Pattern: IIFE with module.exports guard, all DOM via injected options for testability
+  - Toast notification ID: 'achievement-notification', positioned top:72px center, z-index:9500
+  - WebSocket message type: 'achievement_unlocked' with achievementName (or falls back to achievementId)
+  - appendToChat uses containerEl injection or getElementById('chat-messages')
+  - Similar modules to reference: autoSaveNotification.js, serverAnnouncementDisplay.js
+---
+
+## Iteration N+3 - Add achievement point system
+- What was implemented:
+  - Created server/services/achievementPointService.js — in-memory point tracking service
+  - awardPoints(characterId, points): adds points to character's total; emits POINTS_AWARDED
+  - deductPoints(characterId, points): subtracts points (floors at 0); emits POINTS_DEDUCTED
+  - getTotalPoints(characterId): returns current total
+  - getPointTier(characterId): returns tier name (Unranked/Bronze/Silver/Gold/Platinum/Diamond) based on totals
+  - Tiers: Unranked=0, Bronze=25, Silver=100, Gold=250, Platinum=500, Diamond=1000
+  - getRankAmong(characterId, allCharacterIds): compute rank within a group
+  - handleAchievementUnlock(event, getAchievementFn): integration hook for achievementUnlockChecker events; reads achievement.points and calls awardPoints
+  - getLeaderboard(limit=10): sorted snapshot of all tracked characters
+  - Event system: on/off, POINTS_AWARDED, POINTS_DEDUCTED
+  - Created tests/achievementPointService.test.js: 94 tests, all passing
+
+- Files changed:
+  - server/services/achievementPointService.js (new)
+  - tests/achievementPointService.test.js (new)
+  - package.json (added test:achievementPointService script; appended to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Achievement point service is independent of achievementUnlockChecker; integration is via handleAchievementUnlock(event, getAchievementFn)
+  - Tiers are checked with POINT_TIERS.find(t => total >= t.minPoints) — array ordered highest to lowest
+  - deductPoints floors at 0 (never goes negative)
+  - getRankAmong counts how many others have strictly more points (ties share rank)
+  - getLeaderboard only includes characters that have been tracked (pointTotals map entries)
+---
+
+## Iteration N - Create achievement categories (combat, exploration, crafting)
+- What was implemented:
+  - Created server/services/achievementCategoryService.js with 6 categories: combat, exploration, crafting, social, economy, general
+  - Each category has metadata: name, icon, description
+  - Implemented: getCategories, getCategoryList, isValidCategory, getCategoryInfo, normaliseCategory, filterByCategory, groupByCategory, getCategoryProgress
+  - getCategoryProgress accepts both Array and Set of unlocked IDs; tracks total/unlocked/points/earnedPoints/percentComplete per category
+  - Created tests/achievementCategoryService.test.js — 142 tests, all passing
+
+- Files changed:
+  - server/services/achievementCategoryService.js (new)
+  - tests/achievementCategoryService.test.js (new)
+  - PRD.md (task marked complete)
+
+- Learnings for future iterations:
+  - When a function returns early on invalid input (null array), initialise the return structure before the guard check so callers always get a consistent shape
+  - normaliseCategory('unknown') -> 'general' is useful as a safe fallback for groupByCategory to avoid losing data
+  - VALID_CATEGORIES as a Set provides O(1) lookup for isValidCategory
+---
