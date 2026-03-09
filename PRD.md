@@ -604,7 +604,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Tutorial System
 - [x] Create tutorial quest chain (5 steps)
 - [x] Add tutorial NPC with guided instructions
-- [ ] Create tutorial overlay tooltips
+- [x] Create tutorial overlay tooltips
 - [ ] Add skip tutorial option for experienced players
 - [ ] Create tutorial completion reward
 - [ ] Add tutorial progress tracking
