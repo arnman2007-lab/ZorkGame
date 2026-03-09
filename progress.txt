@@ -13015,3 +13015,28 @@ Total tests: 3299 passing
   - cleanup() called automatically after max(totalDuration, 2100)ms to remove elements
   - Follow same pattern for future visual effect modules (DOM-optional, pure logic exported, CSS injected once)
 ---
+
+## Iteration 419 - Create sound effects for actions (toggle)
+- What was implemented:
+  - Created public/js/soundEffects.js — IIFE module using Web Audio API for synthesised sounds
+  - 7 game action sounds: attack, hit, levelUp, pickup, chat, error, move
+  - Each sound uses oscillator + gain envelope (no external audio files needed)
+  - toggle() enables/disable sounds and persists preference to localStorage
+  - setVolume() with clamping to [0,1]; init() loads persisted preference
+  - All pure-logic functions (isEnabled, getVolume, toggle, getSoundDef, etc.) work in Node.js
+  - DOM/Web Audio functions guarded with typeof checks (no-op in Node.js)
+  - Created tests/soundEffects.test.js with 77 assertions — all passing
+
+- Files changed:
+  - public/js/soundEffects.js (new)
+  - tests/soundEffects.test.js (new)
+  - package.json (added test:soundEffects script, appended to test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Web Audio API pattern: createOscillator + createGain, connect to destination, start/stop
+  - AudioContext must be lazily created (browsers block autoplay until user gesture)
+  - Use exponentialRampToValueAtTime for natural fade-out (avoid zero — use 0.0001)
+  - localStorage preference persistence: store '1'/'0' strings, parse on init
+  - Sound module exposes SOUNDS constant so tests can validate definitions directly
+---
