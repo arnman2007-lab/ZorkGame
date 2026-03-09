@@ -648,14 +648,14 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add PvP leaderboard (future PvP implementation)
 - [x] Create crafting leaderboard (most items crafted)
 - [x] Add quest completion leaderboard
-- [ ] Create leaderboard display page
+- [x] Create leaderboard display page
 
 ---
 
 ## Phase 23: Advanced Features
 
 ### Weather System
-- [ ] Create weather state manager
+- [x] Create weather state manager
 - [ ] Add weather effects on combat (rain = reduced accuracy)
 - [ ] Create weather forecast system
 - [ ] Add seasonal changes
