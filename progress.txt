@@ -12577,3 +12577,107 @@ Total tests: 3299 passing
   - Greeting dialogue serves as fallback when tutorialStepIds is empty (before chain initialized)
   - Dialogue trees are static; game layer calls getDialogueForPlayer() per interaction to pick the right one
 ---
+
+## Iteration N - Create tutorial overlay tooltips
+- What was implemented:
+  - Created public/js/tutorialOverlay.js — IIFE module following existing GameTooltip.js pattern
+  - 8-step tutorial walks new players through: header/stats, location display, exits, room actions, command input, inventory sidebar, chat, minimap
+  - Spotlight effect uses box-shadow: 0 0 0 9999px on positioned div (no SVG/clip-path required)
+  - localStorage key 'tutorial_overlay_done' persists completion across sessions
+  - autoStart() shows tutorial only for new players; reset() clears flag (for admin/testing)
+  - Wired into game.html after orientationMode.js with TutorialOverlay.autoStart()
+  - Created tests/tutorialOverlay.test.js with 21 tests (all passing) using Node.js DOM mock
+
+- Files changed:
+  - public/js/tutorialOverlay.js (new)
+  - tests/tutorialOverlay.test.js (new)
+  - public/game.html (added script tag + autoStart call)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Spotlight box-shadow technique: position:fixed div with box-shadow:0 0 0 9999px rgba(0,0,0,0.72) punches through to create darkened surround without SVG
+  - requestAnimationFrame needed after setting innerHTML to get correct offsetHeight for tooltip positioning
+  - Node.js tests for DOM-dependent frontend code: mock document with getBoundingClientRect(), mock localStorage and requestAnimationFrame as globals before require()
+  - Tooltip z-index layering: overlay 10000 → spotlight 10001 → tooltip 10002
+  - game.html script tags follow pattern: <script src="..."></script> then <script>if (typeof X) X.init();</script>
+---
+
+## Iteration N - Add skip tutorial option for experienced players
+- What was implemented:
+  - Added showStartPrompt(options) to tutorialOverlay.js
+  - Shows a centred modal BEFORE tutorial steps begin, with "Start Tutorial" and "Skip Tutorial" buttons
+  - "Skip Tutorial" marks tutorial done immediately without starting steps (for experienced players)
+  - "Start Tutorial" hides prompt and begins normal step-by-step tutorial
+  - autoStart() now calls showStartPrompt() instead of start() directly
+  - Updated tests/tutorialOverlay.test.js: updated autoStart test + 8 new showStartPrompt tests (30 total, all passing)
+
+- Files changed:
+  - public/js/tutorialOverlay.js (showStartPrompt, START_PROMPT_ID, updated autoStart/reset)
+  - tests/tutorialOverlay.test.js (updated autoStart test, 8 new tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Module-level DOM element vars (_startPromptEl) persist across test runs — always call init(options) at the top of any function that touches _doc to ensure _doc and element refs are current for the test's doc
+  - showStartPrompt: use _doc.getElementById(START_PROMPT_ID) first; only create if not found in current doc
+  - Prompt z-index should be above tooltip (10003 > 10002) to avoid layering conflicts
+  - Test mock: pre-populate makeFreshDoc() with prompt button IDs ('tutorial-prompt-start-btn', 'tutorial-prompt-skip-btn')
+  - init() is idempotent — safe to call always (grabs existing refs if already init'd for same doc)
+---
+
+## Iteration N - Create tutorial completion reward
+- What was implemented:
+  - Created server/services/tutorialCompletionRewardService.js
+    - Default reward: 500 XP, 50 silver, 1 Adventurer's Starter Kit item, "Tutorial Graduate" title
+    - grantCompletionReward(characterId, options) - validates, checks tutorial completion, marks claimed, emits event
+    - hasClaimedReward(characterId) - check if character already received reward
+    - getRewardConfig() / configure(config) - view/update reward configuration
+    - resetClaim(characterId) - admin function to allow re-granting (error recovery)
+    - getClaimedCount() / getClaimedCharacterIds() - audit helpers
+    - formatCompletionReward(reward) - player-facing display string
+    - EventEmitter: REWARD_GRANTED, REWARD_RESET events
+    - reset() for test isolation
+  - Created tests/tutorialCompletionRewardService.test.js (55 tests, all passing)
+  - Added all 4 tutorial test files to main test suite in package.json
+  - Updated PRD.md: marked task complete
+
+- Files changed:
+  - server/services/tutorialCompletionRewardService.js (new)
+  - tests/tutorialCompletionRewardService.test.js (new - 55 tests)
+  - package.json (added all 4 tutorial tests to main test suite + dedicated scripts)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Tutorial completion reward service at server/services/tutorialCompletionRewardService.js
+  - Import: const tutorialCompletionRewardService = require('./services/tutorialCompletionRewardService')
+  - grantCompletionReward options:
+    - completedQuestIds: string[] - pass to validate tutorial completion via isTutorialComplete()
+    - skipCompletionCheck: boolean - bypass completion check (admin/system grants)
+  - If completedQuestIds is omitted entirely, check is skipped (grant is allowed)
+  - In-memory Set tracks claims; survives until server restart
+  - configure() supports partial updates (only keys provided are changed)
+  - ALREADY_CLAIMED check runs BEFORE tutorial completion check (fail fast)
+  - Next task: "Add tutorial progress tracking"
+---
+
+## Iteration N - Add tutorial progress tracking
+- What was implemented:
+  - Created server/services/tutorialProgressService.js
+  - Provides getProgress(characterId, opts) returning stepsCompleted, totalSteps, percentComplete, isComplete, currentStep, currentStepTitle, steps[], rewardClaimed
+  - recordStepComplete(characterId, questId) records in-memory per-character step completions
+  - isTutorialComplete(characterId, opts) delegates to tutorialQuestService
+  - formatProgress(characterId, opts) returns human-readable summary string
+  - Accepts optional completedQuestIds override (for DB-loaded state) and merges into in-memory store
+  - Integrates with tutorialQuestService (step IDs, titles) and tutorialCompletionRewardService (rewardClaimed)
+  - Created tests/tutorialProgressService.test.js - 47 tests, all pass
+
+- Files changed:
+  - server/services/tutorialProgressService.js (new)
+  - tests/tutorialProgressService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Progress service is the integration layer between questService step IDs and rewardService claim status
+  - completedQuestIds override pattern allows DB-loaded state to be merged into in-memory without separate "load" call
+  - Idempotent Set.add() means double-recording a step is safe
+  - Non-tutorial quest IDs in completedQuestIds are silently ignored (filtered by stepIds.includes check)
+---
