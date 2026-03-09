@@ -633,7 +633,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ## Phase 22: Achievements & Leaderboards
 
 ### Achievement System
-- [ ] Create achievements table schema
+- [x] Create achievements table schema
 - [ ] Add achievement unlock checker
 - [ ] Create achievement notification display
 - [ ] Add achievement point system

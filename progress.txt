@@ -13092,3 +13092,25 @@ Total tests: 3299 passing
   - Follows same IIFE module pattern as levelUpParticles.js, screenShake.js, soundEffects.js
   - generateParticle() returns null for 'clear' type (empty symbols array) — caller checks for null
 ---
+
+## Iteration N+2 - Create achievements table schema
+- What was implemented:
+  - Created SQL migration file: database/migrations/044_create_achievements_table.sql
+  - `achievements` table: id, name, description, category, points, icon, requirements_json, rewards_json, is_hidden, created_at
+  - `character_achievements` junction table: id, character_id, achievement_id, progress_json, unlocked_at
+  - UNIQUE constraint on (character_id, achievement_id) in junction table
+  - Foreign keys: character_id -> characters, achievement_id -> achievements (both ON DELETE CASCADE)
+  - Added tests to tests/schema.test.js: testAchievementsMigrationFileExists and testAchievementsTableSchema
+
+- Files changed:
+  - database/migrations/044_create_achievements_table.sql (new)
+  - tests/schema.test.js (added 2 test functions + calls in runTests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Two-table pattern: definition table (achievements) + junction table (character_achievements)
+  - Junction table uses UNIQUE(character_id, achievement_id) to prevent duplicate tracking
+  - progress_json allows partial progress tracking before unlock
+  - unlocked_at NULL means in-progress; non-NULL means unlocked
+  - Schema tests follow the pattern: testXxxMigrationFileExists + testXxxTableSchema
+---

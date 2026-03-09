@@ -2322,6 +2322,75 @@ function testChatLogArchiveTableSchema() {
     console.log('  - archive_old_chat_logs stored procedure defined: PASSED');
 }
 
+function testAchievementsMigrationFileExists() {
+    console.log('Testing achievements migration file exists...');
+    const filePath = path.join(migrationsDir, '044_create_achievements_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('044_create_achievements_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testAchievementsTableSchema() {
+    console.log('Testing achievements table schema structure...');
+    const filePath = path.join(migrationsDir, '044_create_achievements_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8');
+    const sqlLower = sql.toLowerCase();
+
+    if (!sqlLower.includes('create table') || !sqlLower.includes('achievements')) {
+        throw new Error('Missing CREATE TABLE achievements statement');
+    }
+    console.log('  - CREATE TABLE achievements present: PASSED');
+
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+INT\s+UNSIGNED/i },
+        { name: 'name', pattern: /name\s+VARCHAR/i },
+        { name: 'description', pattern: /description\s+TEXT/i },
+        { name: 'category', pattern: /category\s+VARCHAR/i },
+        { name: 'points', pattern: /points\s+INT/i },
+        { name: 'requirements_json', pattern: /requirements_json\s+JSON/i },
+        { name: 'rewards_json', pattern: /rewards_json\s+JSON/i },
+        { name: 'is_hidden', pattern: /is_hidden\s+BOOLEAN/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(sql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    if (!sqlLower.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    if (!sqlLower.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    if (!sqlLower.includes('character_achievements')) {
+        throw new Error('Missing character_achievements junction table');
+    }
+    console.log('  - character_achievements junction table present: PASSED');
+
+    if (!sqlLower.includes('references characters')) {
+        throw new Error('Missing foreign key reference to characters table');
+    }
+    console.log('  - Foreign key to characters table: PASSED');
+
+    if (!sqlLower.includes('references achievements')) {
+        throw new Error('Missing foreign key reference to achievements table');
+    }
+    console.log('  - Foreign key to achievements table: PASSED');
+
+    if (!sqlLower.includes('uq_character_achievement') && !(sqlLower.includes('unique') && sqlLower.includes('character_id') && sqlLower.includes('achievement_id'))) {
+        throw new Error('Missing UNIQUE constraint on (character_id, achievement_id)');
+    }
+    console.log('  - UNIQUE constraint on character_achievement pair: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -2396,6 +2465,8 @@ function runTests() {
         testPerformanceIndexesSchema();
         testChatLogArchiveMigrationFileExists();
         testChatLogArchiveTableSchema();
+        testAchievementsMigrationFileExists();
+        testAchievementsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
