@@ -584,7 +584,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add touch-friendly button sizes (44x44px minimum)
 - [x] Create collapsible sidebar for mobile inventory
 - [x] Add swipe gestures for navigation
-- [ ] Create mobile-optimized chat input
+- [x] Create mobile-optimized chat input
 - [ ] Add virtual d-pad for movement
 - [ ] Create hamburger menu for settings
 

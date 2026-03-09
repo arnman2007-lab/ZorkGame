@@ -107,6 +107,31 @@
       #game-input {
         min-height: 44px;
       }
+      /* Mobile quick command bar */
+      #mobile-quick-commands {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 6px 8px;
+        background: #1e293b;
+        border-top: 1px solid #334155;
+        grid-column: 1 !important;
+      }
+      #mobile-quick-commands button {
+        background: #334155;
+        color: #f1f5f9;
+        border: 1px solid #475569;
+        border-radius: 4px;
+        padding: 6px 12px;
+        font-size: 0.75rem;
+        font-family: monospace;
+        cursor: pointer;
+        min-height: 36px;
+      }
+      #mobile-quick-commands button:active {
+        background: #f59e0b;
+        color: #1e293b;
+      }
     }
   </style>
 </head>
@@ -910,6 +935,12 @@
 <script>
   if (typeof SwipeGestures !== 'undefined') {
     SwipeGestures.init();
+  }
+</script>
+<script src="/js/mobileChatInput.js"></script>
+<script>
+  if (typeof MobileChatInput !== 'undefined') {
+    MobileChatInput.init();
   }
 </script>
 <script>
