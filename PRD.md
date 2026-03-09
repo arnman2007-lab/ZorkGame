@@ -635,7 +635,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Achievement System
 - [x] Create achievements table schema
 - [x] Add achievement unlock checker
-- [ ] Create achievement notification display
+- [x] Create achievement notification display
 - [ ] Add achievement point system
 - [ ] Create achievement categories (combat, exploration, crafting)
 - [ ] Add achievement rewards (titles, items, currency)
