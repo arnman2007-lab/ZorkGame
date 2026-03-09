@@ -418,6 +418,44 @@ var MinimapCanvas = (function () {
     }
   }
 
+  // Mobile optimization constants
+  // Screens at or below MOBILE_BREAKPOINT px wide are considered small screens.
+  // On small screens, getResponsiveZoomLevel() recommends MIN_ZOOM to show more
+  // tiles at smaller pixel size, giving better spatial awareness on narrow displays.
+  var MOBILE_BREAKPOINT = 480;
+  var MOBILE_ZOOM_LEVEL = MIN_ZOOM; // zoomed out: more tiles, smaller pixels
+
+  // getResponsiveZoomLevel: returns recommended zoom level for a given screen width.
+  // Returns MOBILE_ZOOM_LEVEL for small screens, DEFAULT_ZOOM otherwise.
+  function getResponsiveZoomLevel(screenWidth) {
+    var w = Number(screenWidth);
+    if (!isFinite(w) || w <= 0) return DEFAULT_ZOOM;
+    return w <= MOBILE_BREAKPOINT ? MOBILE_ZOOM_LEVEL : DEFAULT_ZOOM;
+  }
+
+  // applyMobileOptimization: sets zoom based on screen width and applies responsive
+  // CSS to the canvas so it never overflows its container on small screens.
+  // options: { canvasEl, document, screenWidth }
+  //   screenWidth defaults to window.innerWidth when window is available.
+  // Returns the zoom level that was applied.
+  function applyMobileOptimization(options) {
+    var doc = (options && options.document) || (typeof document !== 'undefined' ? document : null);
+    var screenWidth = (options && options.screenWidth != null)
+      ? Number(options.screenWidth)
+      : (typeof window !== 'undefined' ? window.innerWidth : Infinity);
+
+    var level = getResponsiveZoomLevel(screenWidth);
+    setZoomLevel(level);
+
+    var canvas = _getCanvas(options);
+    if (canvas && canvas.style) {
+      canvas.style.maxWidth = '100%';
+      canvas.style.boxSizing = 'border-box';
+    }
+
+    return level;
+  }
+
   // Internal reference to the attached click listener (for cleanup)
   var _clickHandler = null;
 
@@ -537,7 +575,11 @@ var MinimapCanvas = (function () {
     isVisible:                isVisible,
     show:                     show,
     hide:                     hide,
-    toggle:                   toggle
+    toggle:                   toggle,
+    MOBILE_BREAKPOINT:        MOBILE_BREAKPOINT,
+    MOBILE_ZOOM_LEVEL:        MOBILE_ZOOM_LEVEL,
+    getResponsiveZoomLevel:   getResponsiveZoomLevel,
+    applyMobileOptimization:  applyMobileOptimization
   };
 })();
 
