@@ -645,7 +645,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create leaderboard table schema
 - [x] Add level leaderboard (top 100 players)
 - [x] Create wealth leaderboard (richest players)
-- [ ] Add PvP leaderboard (future PvP implementation)
+- [x] Add PvP leaderboard (future PvP implementation)
 - [ ] Create crafting leaderboard (most items crafted)
 - [ ] Add quest completion leaderboard
 - [ ] Create leaderboard display page
