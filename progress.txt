@@ -12816,3 +12816,48 @@ Total tests: 3299 passing
   - init() cssText sets display:none — mock tests should check el.style.cssText not el.style.display
   - Timer cancel pattern: call clearTimeout on _hideTimer before scheduling new one in show()
 ---
+
+## Iteration N - Add logout confirmation if in combat
+- What was implemented:
+  - LogoutConfirmService at public/js/logoutConfirmService.js (already written, committed this iteration)
+  - 24 unit tests in tests/logoutConfirmService.test.js — all passing
+  - Service exposes: setInCombat(bool), isInCombat(), attemptLogout(onLogout, options), _reset()
+  - Falls back to window.confirm when no ConfirmModal available
+  - Accepts injected ConfirmModal or window for testability
+
+- Files changed:
+  - public/js/logoutConfirmService.js (new)
+  - tests/logoutConfirmService.test.js (new — 24 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - LogoutConfirmService is a frontend-only IIFE module (no Node.js imports)
+  - Module exports itself for CommonJS (tests) via typeof module !== 'undefined'
+  - options param pattern allows injecting mocks: { confirmModal, window }
+  - ConfirmModal.open(message, { confirmLabel, cancelLabel, onConfirm, onCancel }) is the modal API
+  - setInCombat should be called from combatOverlay/combatBroadcaster when combat starts/ends
+---
+
+## Iteration 413 - Create AFK (away from keyboard) status
+- What was implemented:
+  - Created public/js/afkStatus.js with IIFE/module.exports pattern
+  - Tracks AFK state (manual via /afk command, and automatic after 5-minute inactivity)
+  - Dispatches 'afkChanged' CustomEvent when state changes (for broadcaster/UI to react)
+  - Shows/hides [AFK] indicator element (id: 'afk-indicator') next to player name
+  - Activity events (keydown, mousemove, click, touchstart) reset inactivity timer
+  - Manual /afk toggle immune to activity reset until toggled off
+  - initIndicator() inserts [AFK] span next to #player-name or appends to body
+  - All dependencies injected via options for full testability
+
+- Files changed:
+  - public/js/afkStatus.js (new)
+  - tests/afkStatus.test.js (new, 25 passing tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - AFK pattern: separate manual vs auto-AFK with _manualAfk flag
+  - Timer injection via options.setTimeout/clearTimeout enables synchronous tests
+  - Doc injection via options.document avoids DOM dependency in Node.js tests
+  - makeDoc() mock pattern with _addElement() helper covers getElementById use cases
+  - 'afkChanged' CustomEvent is the hook for WS broadcaster / player list updates
+---
