@@ -620,7 +620,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add reconnect on disconnect handling
 
 ### Visual Enhancements
-- [ ] Create ASCII art for location headers
+- [x] Create ASCII art for location headers
 - [ ] Add color coding for item rarity
 - [ ] Create animated health/mana bar transitions
 - [ ] Add particle effects for level-up
