@@ -13280,3 +13280,55 @@ Total tests: 3299 passing
   - rank column cached for display - needs periodic refresh job
   - ON UPDATE CURRENT_TIMESTAMP on updated_at tracks last score change
 ---
+---
+
+## Iteration 430 - Add level leaderboard (top 100 players)
+- What was implemented:
+  - Created server/services/levelLeaderboardService.js
+  - In-memory leaderboard for character levels (leaderboard_type: 'level')
+  - upsertEntry(characterId, characterName, level, season) - add/update a character's entry
+  - getTopPlayers(season) - returns top 100 sorted by level descending, with cached ranks
+  - getPlayerRank(characterId, season) - returns null if outside top 100
+  - removeEntry(characterId, season) - removes entry and recalculates ranks
+  - getEntryCount(season) - count of entries for a season
+  - Season support for all-time and named seasons (e.g. 'season-1')
+  - Events: ENTRY_UPDATED, ENTRY_REMOVED
+  - 79 tests all pass
+
+- Files changed:
+  - server/services/levelLeaderboardService.js (new)
+  - tests/levelLeaderboardService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Leaderboard services use Map keyed by `${season}:${characterId}` for O(1) lookups
+  - _recalculateRanks() iterates all entries for a season and assigns 1-based ranks
+  - Entries outside top 100 get rank = null (getPlayerRank returns null for them)
+  - String/numeric characterId both work (coerced to string on storage)
+  - Same pattern applies for wealth, crafting, quest leaderboards
+
+## Iteration 431 - Create wealth leaderboard (richest players)
+- What was implemented:
+  - Created server/services/wealthLeaderboardService.js
+  - In-memory leaderboard for character wealth in copper (leaderboard_type: 'wealth')
+  - upsertEntry(characterId, characterName, copperAmount, season) - add/update a character's entry
+  - getTopPlayers(season) - returns top 100 sorted by wealth descending, with cached ranks
+  - getPlayerRank(characterId, season) - returns null if outside top 100
+  - removeEntry(characterId, season) - removes entry and recalculates ranks
+  - getEntryCount(season) - count of entries for a season
+  - Season support for all-time and named seasons (e.g. 'season-1')
+  - Events: ENTRY_UPDATED, ENTRY_REMOVED
+  - 84 tests all pass
+
+- Files changed:
+  - server/services/wealthLeaderboardService.js (new)
+  - tests/wealthLeaderboardService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Wealth leaderboard follows same pattern as level leaderboard (just different LEADERBOARD_TYPE)
+  - Score for wealth = copper amount (lowest currency denomination)
+  - Zero copper is a valid score (unlike level which starts at >= 0)
+  - Infinity is explicitly rejected (Number.isFinite check)
+  - Same pattern applies for crafting, quest leaderboards
+---
