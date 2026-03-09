@@ -279,6 +279,62 @@
         border-color: #15803d;
         color: #bbf7d0;
       }
+
+      /* ── Mobile font-size optimizations for readability ──────────────────── */
+
+      /* Prevent iOS auto-zoom on input focus (requires font-size >= 16px) */
+      #game-input {
+        font-size: 1rem !important;
+      }
+
+      /* Location title: slightly larger for prominence */
+      #location-title {
+        font-size: 1.125rem !important;
+      }
+
+      /* Location description: base reading size */
+      #location-description p,
+      #location-description {
+        font-size: 0.9375rem !important;
+        line-height: 1.6 !important;
+      }
+
+      /* Location info sections (exits, items, npcs, players): up from text-xs */
+      #location-exits,
+      #location-items,
+      #location-npcs,
+      #location-players {
+        font-size: 0.875rem !important;
+      }
+
+      /* Chat tabs: easier to tap and read */
+      #chat-tabs .chat-tab,
+      #chat-tabs button {
+        font-size: 0.875rem !important;
+      }
+
+      /* Chat messages: comfortable reading size */
+      #chat-messages,
+      #chat-messages * {
+        font-size: 0.875rem !important;
+      }
+
+      /* Sidebar stats/currency labels: up from text-xs for legibility */
+      #quick-stats span,
+      #currency-display span,
+      #status-effects span {
+        font-size: 0.875rem !important;
+      }
+
+      /* Inventory/equipment section headers */
+      #game-sidebar .text-xs.font-semibold.uppercase {
+        font-size: 0.75rem !important;
+      }
+
+      /* Room action buttons */
+      #location-actions button {
+        font-size: 0.875rem !important;
+      }
     }
 
     /* ── Landscape mode on mobile (phone rotated sideways) ─────────────────── */
