@@ -626,7 +626,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add particle effects for level-up
 - [x] Create sound effects for actions (toggle)
 - [x] Add screen shake for combat hits
-- [ ] Create weather system display (rain, snow text effects)
+- [x] Create weather system display (rain, snow text effects)
 
 ---
 

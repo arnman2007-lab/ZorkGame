@@ -13040,3 +13040,55 @@ Total tests: 3299 passing
   - localStorage preference persistence: store '1'/'0' strings, parse on init
   - Sound module exposes SOUNDS constant so tests can validate definitions directly
 ---
+
+## Iteration N - Add screen shake for combat hits
+- What was implemented:
+  - Created public/js/screenShake.js: CSS animation-based screen shake module
+  - Three intensity levels: light (3px/200ms), medium (6px/300ms), heavy (10px/400ms)
+  - Pure functions: getIntensity(), buildCssString() — testable without DOM
+  - DOM functions: init(), trigger({ intensity, target }), stop() — guarded with typeof document
+  - Enable/disable/toggle support matching SoundEffects pattern
+  - Created tests/screenShake.test.js: 61 tests, all passing
+
+- Files changed:
+  - public/js/screenShake.js (new)
+  - tests/screenShake.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Screen shake pattern: CSS keyframes injected once by init(), class toggled by trigger(), removed by timer
+  - Use void element.offsetWidth to force reflow when re-triggering animation on same element
+  - CSS custom property --shake-dur on the target element allows per-trigger duration control
+  - Follows same module IIFE pattern as levelUpParticles.js and soundEffects.js
+---
+
+## Iteration N+1 - Create weather system display (rain, snow text effects)
+- What was implemented:
+  - Created public/js/weatherDisplay.js: text-based weather particle effect module
+  - Weather types: rain (|, ., ,), snow (*, ❄, ·, ✦), fog (block chars), clear (no effect)
+  - Each type has its own: symbols, color, opacity, spawnRate, fallDuration, angle, overlayText
+  - Pure functions: getWeatherConfig(), generateParticle(), buildCssString() — testable without DOM
+  - DOM functions: init(), start(type), stop(), clear() — all guarded with typeof document
+  - setWeather(type) alias for start() for semantic clarity
+  - Continuous spawn via setInterval; auto-cleans particles via setTimeout on each element
+  - Small weather label overlay (bottom-right corner) shows active weather type
+  - MAX_PARTICLES cap (60) prevents DOM bloat
+  - CSS: weather-fall keyframes (rain/snow) + weather-fog-drift keyframes (fog)
+  - Enable/disable/toggle support
+  - Created tests/weatherDisplay.test.js: 127 tests, all passing
+
+- Files changed:
+  - public/js/weatherDisplay.js (new)
+  - tests/weatherDisplay.test.js (new)
+  - package.json (added test:weatherDisplay script; added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Weather module uses setInterval for continuous particle spawning while active
+  - Each particle auto-removes itself via setTimeout after its fallDuration + 50ms buffer
+  - fog uses translateX drift animation (horizontal) vs translateY fall (rain/snow)
+  - CSS custom property --weather-dx controls horizontal drift per particle
+  - CSS custom property --weather-opacity controls per-particle opacity fade
+  - Follows same IIFE module pattern as levelUpParticles.js, screenShake.js, soundEffects.js
+  - generateParticle() returns null for 'clear' type (empty symbols array) — caller checks for null
+---
