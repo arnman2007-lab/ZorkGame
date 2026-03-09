@@ -12681,3 +12681,107 @@ Total tests: 3299 passing
   - Idempotent Set.add() means double-recording a step is safe
   - Non-tutorial quest IDs in completedQuestIds are silently ignored (filtered by stepIds.includes check)
 ---
+
+## Iteration N - Create tutorial reset command (admin)
+- What was implemented:
+  - Created server/services/adminTutorialResetService.js
+  - Provides resetTutorialProgress(actorAdminId, characterId, options) for admins
+  - Validates actorAdminId (non-null/empty/zero) and characterId (positive integer)
+  - Supports resetReward option (default true) and optional reason string
+  - Maintains in-memory audit log with getResetLog(), wasReset(), getLastReset(), countResets()
+  - Emits TUTORIAL_RESET event on successful reset
+  - Created tests/adminTutorialResetService.test.js (35 tests, all pass)
+  - Added test to package.json test suite and as standalone script
+
+- Files changed:
+  - server/services/adminTutorialResetService.js (new)
+  - tests/adminTutorialResetService.test.js (new)
+  - package.json (added to test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Admin services follow EventEmitter pattern with ERRORS, EVENTS, reset() for tests
+  - Tests use run() wrapper that calls svc.reset() before/after each test case
+  - adminTutorialResetService is standalone - actual progress/reward clearing is handled
+    by calling tutorialProgressService.reset() / tutorialCompletionRewardService in integration
+  - The admin service tracks audit log; downstream services need their own resetCharacter() methods
+    if per-character reset is needed at the service level
+---
+
+## Iteration N - Add auto-loot option for combat
+- What was implemented:
+  - Created server/services/autoLootService.js
+    - enableAutoLoot(characterId) / disableAutoLoot(characterId) / toggleAutoLoot(characterId)
+    - isAutoLootEnabled(characterId) - per-character preference check
+    - processAutoLoot(characterId, npcId, options) - generate + collect loot post-kill when enabled
+      - Delegates to npcLootTableService.generateLoot(); returns drops + currency
+      - Returns AUTO_LOOT_DISABLED (not an error) when feature is off for that character
+    - formatLootMessage(drops, currency) - human-readable collected loot string
+    - EventEmitter: AUTO_LOOT_ENABLED, AUTO_LOOT_DISABLED, LOOT_COLLECTED events
+    - reset() for test isolation
+  - Created tests/autoLootService.test.js (39 tests, all passing)
+  - Added to package.json test suite
+  - Updated PRD.md: marked task complete
+
+- Files changed:
+  - server/services/autoLootService.js (new)
+  - tests/autoLootService.test.js (new - 39 tests)
+  - package.json (added to test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Auto-loot is a thin preference layer over npcLootTableService.generateLoot()
+  - processAutoLoot returns { success: false, error: AUTO_LOOT_DISABLED, collected: false } when feature is off
+    (not an error per se - callers can check collected to decide whether to proceed)
+  - No DB dependency: preference is in-memory Set<characterId>; if persistence needed, use DB or player settings store
+  - npcLootTableService.generateLoot() always returns success:true even for NPCs with no table (drops:[], currency:0)
+---
+## Iteration N - Create quickslot bar for frequently used items
+- What was implemented:
+  - server/services/quickslotService.js: in-memory per-character quickslot service
+    - setSlot(characterId, slot, itemName) / clearSlot / getSlot / getSlots / useSlot
+    - Slots 1-10 per character; useSlot returns "use <itemName>" command string
+    - Events: SLOT_SET, SLOT_CLEARED, SLOT_USED; reset() for test isolation
+  - tests/quickslotService.test.js: 37 tests, all passing
+  - public/js/quickslotBar.js: frontend quickslot bar
+    - 10 slot buttons rendered above command input in game.html
+    - Click to use item, right-click to clear, keyboard 1-9/0 shortcuts
+    - /quickslot <slot> <item> command assignment via gameCommandBeforeDispatch event
+    - Persists to localStorage
+  - public/game.html: added #quickslot-bar-wrapper + bar HTML, CSS for .qs-slot, script tag
+
+- Files changed:
+  - server/services/quickslotService.js (new)
+  - tests/quickslotService.test.js (new - 37 tests)
+  - public/js/quickslotBar.js (new)
+  - public/game.html (quickslot bar HTML + CSS + script tag)
+  - package.json (added to test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Quickslot service is pure in-memory (no DB); persistence handled on frontend via localStorage
+  - useSlot() only generates the command string; dispatching is left to the caller (separation of concerns)
+  - Frontend listens to gameCommandBeforeDispatch event for /quickslot assignment; sets e.detail.handled=true to suppress re-dispatch
+  - auth.test.js has pre-existing 36 failures from rate-limiting (429 on /api/auth/refresh); not caused by this work
+---
+## Iteration N - Add command aliases (shortcuts like /i for inventory)
+- What was implemented:
+  - server/services/commandAliasService.js: centralized alias registry and resolver
+    - ALIAS_MAP: 40+ alias→canonical mappings (e.g. 'i'→'inventory', 'l'→'look', 'eq'→'equip')
+    - resolveAlias(input): expands alias token in command string, preserves arguments
+    - isAliasesCommand(input): detects help/aliases meta-command
+    - formatAliasesList(): returns formatted human-readable alias list grouped by target
+    - getAliasMap(): returns copy of alias map
+  - tests/commandAliasService.test.js: 43 tests, all passing
+
+- Files changed:
+  - server/services/commandAliasService.js (new)
+  - tests/commandAliasService.test.js (new - 43 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Alias resolution is done at service level; callers feed raw command input, get canonical command back
+  - Split on first whitespace to separate alias token from args; args are preserved verbatim
+  - Common aliases: i/inv→inventory, l→look, a/att/k/kill→attack, w/tell/pm→whisper, eq→equip, st→stats, sk→skills, m/gold→money
+  - isAliasesCommand also catches 'h', '?', 'help' so users can discover shortcuts
+---
