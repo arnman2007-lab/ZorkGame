@@ -1,6 +1,10 @@
 var InventoryTooltip = (function () {
   var TOOLTIP_ID = 'inv-tooltip';
 
+  var _rarityColor = (typeof ItemRarityColor !== 'undefined') ? ItemRarityColor : null;
+
+  function _setRarityColor(rc) { _rarityColor = rc; }
+
   function escapeHtml(str) {
     return String(str)
       .replace(/&/g, '&amp;')
@@ -10,9 +14,14 @@ var InventoryTooltip = (function () {
       .replace(/'/g, '&#39;');
   }
 
-  function buildTooltipHtml(item) {
+  function buildTooltipHtml(item, options) {
     if (!item || !item.name) return '';
-    var html = '<div style="font-weight:bold;color:rgb(251 191 36);margin-bottom:4px;">' + escapeHtml(item.name) + '</div>';
+    var rc = (options && options.rarityColor) || _rarityColor;
+    var nameColor = (rc && item.rarity) ? rc.getColor(item.rarity) : 'rgb(251 191 36)';
+    var html = '<div style="font-weight:bold;color:' + nameColor + ';margin-bottom:4px;">' + escapeHtml(item.name) + '</div>';
+    if (rc && item.rarity) {
+      html += '<div style="font-size:10px;color:' + nameColor + ';margin-bottom:4px;font-style:italic;">' + escapeHtml(rc.getLabel(item.rarity)) + '</div>';
+    }
     if (item.description) {
       html += '<div style="margin-bottom:6px;color:rgb(148 163 184);font-size:11px;">' + escapeHtml(item.description) + '</div>';
     }
@@ -100,7 +109,8 @@ var InventoryTooltip = (function () {
     init: init,
     attachTooltip: attachTooltip,
     buildTooltipHtml: buildTooltipHtml,
-    escapeHtml: escapeHtml
+    escapeHtml: escapeHtml,
+    _setRarityColor: _setRarityColor
   };
 })();
 

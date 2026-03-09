@@ -621,7 +621,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Visual Enhancements
 - [x] Create ASCII art for location headers
-- [ ] Add color coding for item rarity
+- [x] Add color coding for item rarity
 - [ ] Create animated health/mana bar transitions
 - [ ] Add particle effects for level-up
 - [ ] Create sound effects for actions (toggle)
