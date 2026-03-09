@@ -132,6 +132,49 @@
         background: #f59e0b;
         color: #1e293b;
       }
+      /* Virtual d-pad: fixed overlay in bottom-right on mobile */
+      #virtual-dpad {
+        display: grid;
+        grid-template-columns: repeat(3, 44px);
+        grid-template-rows: repeat(3, 44px);
+        gap: 3px;
+        position: fixed;
+        bottom: 80px;
+        right: 12px;
+        z-index: 150;
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 6px;
+      }
+      .dpad-btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        min-width: 44px;
+        min-height: 44px;
+        background: #1e293b;
+        border: 1px solid #475569;
+        border-radius: 6px;
+        color: #94a3b8;
+        font-size: 1.25rem;
+        cursor: pointer;
+        user-select: none;
+        -webkit-user-select: none;
+        touch-action: manipulation;
+        transition: background 0.1s, color 0.1s;
+      }
+      .dpad-btn:active {
+        background: #f59e0b;
+        color: #1e293b;
+        border-color: #f59e0b;
+      }
+      .dpad-center {
+        width: 44px;
+        height: 44px;
+      }
     }
   </style>
 </head>
@@ -931,10 +974,28 @@
     })();
   </script>
 
+<!-- Virtual d-pad: hidden on desktop, shown on mobile via CSS media query -->
+<div id="virtual-dpad" style="display:none;"></div>
+
 <script src="/js/swipeGestures.js"></script>
 <script>
   if (typeof SwipeGestures !== 'undefined') {
     SwipeGestures.init();
+  }
+</script>
+<script src="/js/virtualDPad.js"></script>
+<script>
+  if (typeof VirtualDPad !== 'undefined') {
+    VirtualDPad.init();
+    // Show d-pad on mobile only
+    var dpadEl = document.getElementById('virtual-dpad');
+    if (dpadEl && window.innerWidth <= 640) {
+      dpadEl.style.display = 'grid';
+    }
+    window.addEventListener('resize', function () {
+      if (!dpadEl) return;
+      dpadEl.style.display = window.innerWidth <= 640 ? 'grid' : 'none';
+    });
   }
 </script>
 <script src="/js/mobileChatInput.js"></script>
