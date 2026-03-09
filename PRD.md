@@ -614,7 +614,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add auto-loot option for combat
 - [x] Create quickslot bar for frequently used items
 - [x] Add command aliases (shortcuts like /i for inventory)
-- [ ] Create auto-save notification
+- [x] Create auto-save notification
 - [ ] Add logout confirmation if in combat
 - [ ] Create AFK (away from keyboard) status
 - [ ] Add reconnect on disconnect handling

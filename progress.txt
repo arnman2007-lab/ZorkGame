@@ -12785,3 +12785,34 @@ Total tests: 3299 passing
   - Common aliases: i/inv→inventory, l→look, a/att/k/kill→attack, w/tell/pm→whisper, eq→equip, st→stats, sk→skills, m/gold→money
   - isAliasesCommand also catches 'h', '?', 'help' so users can discover shortcuts
 ---
+## Iteration N - Create auto-save notification
+- What was implemented:
+  - Created public/js/autoSaveNotification.js — IIFE module
+  - show(message, options) — displays toast "Game Saved" (or custom message) with auto-hide timer
+  - hide(options) — immediately hides the notification
+  - isVisible() — returns current visibility state
+  - init(options) — creates fixed-position DOM element, appends to body; idempotent
+  - _reset() — resets internal state for test isolation
+  - Configurable duration per-call (default 2000ms); duration:0 disables auto-hide
+  - Cancels previous timer on repeated show() calls to avoid flicker
+  - Timer injection via options.setTimeout/clearTimeout for test isolation
+  - Added <script src="/js/autoSaveNotification.js"> + AutoSaveNotification.init() to game.html
+  - Created tests/autoSaveNotification.test.js (32 tests, all passing)
+  - Added test:autoSaveNotification shortcut and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/autoSaveNotification.js (new)
+  - tests/autoSaveNotification.test.js (new — 32 tests)
+  - public/game.html (added script tag + AutoSaveNotification.init())
+  - package.json (added test:autoSaveNotification + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - AutoSaveNotification at public/js/autoSaveNotification.js
+  - Import: const AutoSaveNotification = require('./public/js/autoSaveNotification') (for tests)
+  - z-index:9400 sits below LoadingIndicator (9500) and GameTooltip (9990)
+  - Positioned at bottom:84px to clear command input (52px) + loading indicator
+  - Green border/text color distinguishes from LoadingIndicator (neutral grey)
+  - init() cssText sets display:none — mock tests should check el.style.cssText not el.style.display
+  - Timer cancel pattern: call clearTimeout on _hideTimer before scheduling new one in show()
+---
