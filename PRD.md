@@ -586,7 +586,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add swipe gestures for navigation
 - [x] Create mobile-optimized chat input
 - [x] Add virtual d-pad for movement
-- [ ] Create hamburger menu for settings
+- [x] Create hamburger menu for settings
 
 ### Mobile UX
 - [ ] Optimize minimap for small screens

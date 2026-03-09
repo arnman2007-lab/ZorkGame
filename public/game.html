@@ -175,6 +175,110 @@
         width: 44px;
         height: 44px;
       }
+      /* Hamburger button: visible on mobile */
+      #hamburger-btn {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        min-width: 44px;
+        min-height: 44px;
+      }
+      /* Settings backdrop */
+      #settings-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 299;
+        background: rgba(0,0,0,0.55);
+      }
+      #settings-backdrop.hm-visible {
+        display: block;
+      }
+      /* Settings panel: fixed slide-in from right */
+      #settings-panel {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 72vw;
+        max-width: 280px;
+        z-index: 300;
+        transform: translateX(100%);
+        transition: transform 0.25s ease-in-out;
+        background: #0f172a;
+        box-shadow: -4px 0 16px rgba(0,0,0,0.6);
+        border-left: 1px solid #334155;
+        display: flex;
+        flex-direction: column;
+      }
+      #settings-panel.hm-open {
+        transform: translateX(0);
+      }
+      .hm-panel-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 12px 14px;
+        border-bottom: 1px solid #334155;
+      }
+      .hm-panel-title {
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #94a3b8;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .hm-close-btn {
+        background: none;
+        border: none;
+        color: #64748b;
+        font-size: 1.4rem;
+        line-height: 1;
+        cursor: pointer;
+        padding: 4px 6px;
+        min-width: 36px;
+        min-height: 36px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .hm-close-btn:hover {
+        color: #f1f5f9;
+      }
+      .hm-panel-body {
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .hm-setting-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 4px 0;
+      }
+      .hm-setting-label {
+        font-size: 0.85rem;
+        color: #cbd5e1;
+      }
+      .hm-toggle {
+        background: #334155;
+        border: 1px solid #475569;
+        color: #94a3b8;
+        font-size: 0.7rem;
+        font-family: monospace;
+        padding: 4px 10px;
+        border-radius: 4px;
+        cursor: pointer;
+        min-width: 48px;
+        min-height: 32px;
+        text-align: center;
+      }
+      .hm-toggle.hm-toggle-on {
+        background: #166534;
+        border-color: #15803d;
+        color: #bbf7d0;
+      }
     }
   </style>
 </head>
@@ -227,6 +331,8 @@
         </div>
         <!-- Mobile inventory toggle (hidden on desktop, shown on mobile via CSS) -->
         <button id="mobile-inv-btn" style="display:none;" class="text-slate-400 hover:text-slate-200 text-xs transition-colors border border-slate-600 rounded px-2 py-0.5">Inv</button>
+        <!-- Hamburger menu button (hidden on desktop, shown on mobile via CSS) -->
+        <button id="hamburger-btn" style="display:none;" aria-label="Open settings" class="text-slate-400 hover:text-slate-200 transition-colors border border-slate-600 rounded px-2 py-0.5 text-base leading-none">&#9776;</button>
         <button id="logout-btn" class="text-slate-400 hover:text-slate-200 text-xs transition-colors">Logout</button>
       </div>
     </div>
@@ -234,6 +340,11 @@
 
   <!-- Mobile sidebar backdrop (tap to close) -->
   <div id="mobile-sidebar-backdrop"></div>
+
+  <!-- Settings panel backdrop (tap to close) -->
+  <div id="settings-backdrop"></div>
+  <!-- Settings panel (slides in from right on mobile) -->
+  <div id="settings-panel" aria-label="Settings"></div>
 
   <!-- Main Game Grid -->
   <div id="game-layout" class="flex-1 grid overflow-hidden"
@@ -1002,6 +1113,17 @@
 <script>
   if (typeof MobileChatInput !== 'undefined') {
     MobileChatInput.init();
+  }
+</script>
+<script src="/js/hamburgerMenu.js"></script>
+<script>
+  if (typeof HamburgerMenu !== 'undefined') {
+    HamburgerMenu.init();
+    // Show hamburger button on mobile only
+    var hmBtn = document.getElementById('hamburger-btn');
+    if (hmBtn) {
+      hmBtn.style.display = window.innerWidth <= 640 ? 'inline-flex' : 'none';
+    }
   }
 </script>
 <script>
