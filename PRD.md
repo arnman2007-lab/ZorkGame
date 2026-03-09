@@ -639,7 +639,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add achievement point system
 - [x] Create achievement categories (combat, exploration, crafting)
 - [x] Add achievement rewards (titles, items, currency)
-- [ ] Create achievement progress tracker
+- [x] Create achievement progress tracker
 
 ### Leaderboards
 - [ ] Create leaderboard table schema
