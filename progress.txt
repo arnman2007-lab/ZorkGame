@@ -12251,3 +12251,229 @@ Total tests: 3299 passing
   - auth.test.js has 36 pre-existing failures due to rate limiter state accumulation across test runs - not related to mobile changes
   - Test pattern: read HTML file and check for CSS/JS patterns as string searches
 ---
+
+## Iteration N - Add swipe gestures for navigation
+- What was implemented:
+  - Created public/js/swipeGestures.js - IIFE module for touch swipe navigation
+  - Detects touchstart/touchend on #game-main, calculates distance and angle
+  - Maps swipes to 8 compass directions (n/s/e/w/ne/nw/se/sw) via 45-degree sectors
+  - Ignores swipes originating on input/textarea elements (prevents chat interference)
+  - Fires gameCommand CustomEvent (same as keyboard/button commands) on document
+  - Supports onCommand callback override for testing
+  - Added script tag and initializer to game.html
+  - Created tests/swipeGestures.test.js (37 tests, all passing)
+
+- Files changed:
+  - public/js/swipeGestures.js (new)
+  - tests/swipeGestures.test.js (new)
+  - public/game.html (added script tag and init call)
+  - package.json (added test:swipeGestures, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Swipe direction: angle=atan2(dy, dx) where dy is inverted Y (swipe up = positive)
+  - 8-direction mapping uses 45-degree sectors; 'w' covers the residual range (abs(angle)>=157.5)
+  - MIN_DISTANCE=40px prevents accidental navigation from small finger movements
+  - Always check e.target.tagName for input elements before registering swipe start
+  - module exports reset() to clear internal touch state between tests
+  - gameCommand CustomEvent is the standard dispatch mechanism for all movement
+---
+
+## Iteration N - Create mobile-optimized chat input
+- What was implemented:
+  - Created public/js/mobileChatInput.js - IIFE module with options-injection for testability
+  - Quick command bar (#mobile-quick-commands): buttons for look/n/s/e/w/inv, inserted before #game-input-area
+  - Each button dispatches gameCommand CustomEvent (same mechanism as keyboard/swipe)
+  - Viewport resize handler: auto-scrolls chat-messages to bottom when keyboard opens/closes
+  - Input focus handler: on mobile, schedules a 100ms timeout then scrolls chat to bottom
+  - CSS in game.html mobile media query: flex layout for bar, active state amber highlight
+  - Bar hidden by default (display not set in desktop CSS, only shown in media query block)
+  - Added script tag and MobileChatInput.init() call to game.html
+  - Created tests/mobileChatInput.test.js (52 tests, all passing)
+
+- Files changed:
+  - public/js/mobileChatInput.js (new)
+  - tests/mobileChatInput.test.js (new)
+  - public/game.html (added CSS block + script tag)
+  - package.json (added mobileChatInput.test.js to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Mock elements need appendChild() method for bar.appendChild(btn) to work in tests
+  - Options-injection pattern: getDoc(options) and getWin(options) for full testability without DOM
+  - Quick command bar uses display:flex (not block) - consistent with other flex containers
+  - 100ms timeout before scroll lets virtual keyboard finish opening before measuring scrollHeight
+  - Bar CSS lives inside @media (max-width: 640px) block - bar invisible on desktop by default
+  - Same CustomEvent dispatch pattern as swipeGestures: { detail: { command: cmd } }
+---
+
+## Iteration N - Add virtual d-pad for movement
+- What was implemented:
+  - Created public/js/virtualDPad.js - IIFE module that renders an 8-direction compass pad
+  - 3x3 grid layout: NW/N/NE, W/[center]/E, SW/S/SE using arrow glyphs (↖↑↗←→↙↓↘)
+  - Button clicks dispatch gameCommand events (same as swipeGestures.js) for seamless integration
+  - d-pad is a fixed overlay in bottom-right corner on mobile, hidden on desktop
+  - CSS lives inside @media (max-width: 640px) in game.html, consistent with other mobile features
+  - #virtual-dpad has display:none inline (desktop hidden), JS shows it as 'grid' on mobile
+  - resize listener re-evaluates visibility on viewport change
+  - Created 48-test suite at tests/virtualDPad.test.js (all passing)
+
+- Files changed:
+  - public/js/virtualDPad.js (new)
+  - public/game.html (CSS in mobile media query, #virtual-dpad div, script + init)
+  - tests/virtualDPad.test.js (new - 48 tests)
+  - package.json (added virtualDPad.test.js to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - gameCommand event is the standard for movement commands (used by swipeGestures, exitMove, and now virtualDPad)
+  - Mobile breakpoint is 640px throughout this project
+  - d-pad positioned as position:fixed (bottom-right) - avoids disrupting the grid layout
+  - Test runner is custom assert/assertEqual pattern (NOT jest) - check existing tests for the template
+  - Tests for HTML features use fs.readFileSync + string/regex pattern checks
+---
+
+## Iteration N - Create hamburger menu for settings
+- What was implemented:
+  - Created public/js/hamburgerMenu.js - IIFE module for mobile settings panel
+  - Hamburger button (#hamburger-btn) added to header, hidden on desktop (display:none inline), shown on mobile via CSS (display:inline-flex !important)
+  - Settings panel (#settings-panel): fixed slide-in from right, 72vw / max 280px, z-index:300 (above sidebar at z-index:200)
+  - Settings backdrop (#settings-backdrop): z-index:299, rgba(0,0,0,0.55) overlay
+  - Panel content built by buildPanel(): header (title + close button), body (toggle rows)
+  - 3 default toggle settings: Sound (hm_sound, on), Combat Log (hm_combatlog, on), Timestamps (hm_timestamps, off)
+  - Toggles persist on/off state to localStorage via storageKey
+  - Options-injection pattern: getDoc(options), getWin(options), getStorage(options)
+  - openPanel/closePanel/isOpen/togglePanel are all public for testing
+  - Created tests/hamburgerMenu.test.js (70 tests, all passing)
+
+- Files changed:
+  - public/js/hamburgerMenu.js (new)
+  - tests/hamburgerMenu.test.js (new - 70 tests)
+  - public/game.html (hamburger-btn, settings-panel, settings-backdrop HTML; CSS in mobile media query; script tag + init)
+  - package.json (added test:hamburgerMenu, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Settings panel z-index is 300, backdrop 299 (must be above sidebar at 200/199)
+  - buildPanel() populates the #settings-panel div - must be called separately or via init()
+  - localStorage wrapper (getStorage/storageGet/storageSet) handles missing storage gracefully
+  - Toggle buttons use aria-checked='true'/'false' + hm-toggle-on class to represent state
+  - Body overflow:hidden is set on win.document.body (not doc.body) when panel is open
+  - Same mobile breakpoint: 640px; same CSS pattern: @media (max-width: 640px) block in game.html
+---
+
+## Iteration N - Optimize minimap for small screens
+- What was implemented:
+  - Added MOBILE_BREAKPOINT (480px) and MOBILE_ZOOM_LEVEL (MIN_ZOOM=1) constants to minimapCanvas.js
+  - Added getResponsiveZoomLevel(screenWidth) function - returns MOBILE_ZOOM_LEVEL for screens <= MOBILE_BREAKPOINT, DEFAULT_ZOOM otherwise
+  - Added applyMobileOptimization(options) function - selects zoom level based on screenWidth, sets canvas.style.maxWidth='100%' and boxSizing='border-box'
+  - Created tests/minimapMobileOptimization.test.js with 22 tests
+
+- Files changed:
+  - public/js/minimapCanvas.js (added MOBILE_BREAKPOINT, MOBILE_ZOOM_LEVEL, getResponsiveZoomLevel, applyMobileOptimization + exports)
+  - tests/minimapMobileOptimization.test.js (new - 22 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - MOBILE_BREAKPOINT = 480, MOBILE_ZOOM_LEVEL = MIN_ZOOM (1) - zoomed out shows more spatial context on small screens
+  - applyMobileOptimization(options) takes { canvasEl, document, screenWidth } - screenWidth defaults to window.innerWidth
+  - CSS on canvas: maxWidth='100%', boxSizing='border-box' prevents overflow on small containers
+  - No-canvas scenario is handled gracefully (zoom is still set, CSS step skipped)
+---
+
+## Iteration N - Add tap-to-select for clickable elements
+- What was implemented:
+  - Created public/js/tapSelect.js - mobile tap-to-select utility module
+  - Module listens for touchstart/touchend on a container element
+  - Detects taps (movement < TAP_MAX_DISTANCE = 10px) vs swipes (larger movement)
+  - On valid tap, finds nearest ancestor (or self) with [data-tap-select] attribute
+  - Calls element.click() immediately and calls e.preventDefault() to suppress 300ms delay
+  - Supports multi-touch via identifier keying; reset() clears state for testing
+  - Created tests/tapSelect.test.js with 33 tests (all pass)
+
+- Files changed:
+  - public/js/tapSelect.js (new)
+  - tests/tapSelect.test.js (new - 33 tests)
+  - package.json (added test:tapSelect script + added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - TapSelect.ATTR = 'data-tap-select'; mark clickable elements with this attribute
+  - TapSelect.TAP_MAX_DISTANCE = 10 pixels (movement threshold for tap vs swipe)
+  - TapSelect.init({ el: container }) attaches touchstart (passive) + touchend listeners
+  - findTapTarget walks DOM upward - child elements inside a tap-select button still work
+  - Touch state stored in _touches keyed by touch.identifier (multi-touch safe)
+  - preventDefault() called once per touchend event (not per touch) to avoid conflicts
+  - Pattern: other modules add data-tap-select attribute to their clickable button HTML
+---
+
+## Iteration 34 - Create mobile-friendly context menus
+- What was implemented:
+  - Updated public/js/inventoryContextMenu.js with mobile support:
+    - attachLongPress(slotEl, item, options): fires context menu after 500ms touch hold
+    - buildMenuHtml now accepts isMobile param for larger touch targets (12px 20px padding, 15px font)
+    - show() with isMobile:true centers menu horizontally on screen
+    - Long press registers touchstart dismiss (outside tap hides menu)
+    - touchend/touchmove cancel the long press timer
+  - Exported LONG_PRESS_DELAY constant (500ms) and attachLongPress from module
+  - Updated tests/inventoryContextMenu.test.js with 21 new tests (87 total, all pass)
+
+- Files changed:
+  - public/js/inventoryContextMenu.js (updated - added attachLongPress, mobile show centering, mobile buildMenuHtml)
+  - tests/inventoryContextMenu.test.js (updated - added API surface checks + mobile tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - attachLongPress listens for touchstart; fires show() after longPressDelay (default 500ms)
+  - longPressDelay option overrides LONG_PRESS_DELAY for testing (use 0 in fake-timer tests)
+  - Use fake setTimeout (override global.setTimeout) to test timer-based code synchronously
+  - isMobile option to show() centers menu horizontally: x = (winW - menuW) / 2
+  - Mobile menu items use 44px-friendly sizing (12px 20px padding)
+  - touchmove/touchend cancel the timer via clearTimeout
+---
+
+## Iteration 397 - Add haptic feedback for actions
+- What was implemented:
+  - Created haptic feedback utility: public/js/hapticFeedback.js
+  - Wraps the Web Vibration API (navigator.vibrate) with named action methods
+  - Provides patterns: tap (10ms), move (20ms), combat (30/60/30ms), success (30/50/60ms), error (80/40/80ms), levelUp (50/30/50/30/100ms)
+  - Gracefully handles: no navigator, navigator.vibrate throws, vibrate not a function
+  - navigator can be injected via options parameter for testing
+  - Created 30-test suite: tests/hapticFeedback.test.js
+
+- Files changed:
+  - public/js/hapticFeedback.js (new)
+  - tests/hapticFeedback.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Haptic feedback uses navigator.vibrate(pattern) - Web Vibration API
+  - Pattern arrays alternate on/off durations in ms: [on, off, on, off, ...]
+  - navigator is injected via options.vibrate for testability in Node.js
+  - Returns true/false to indicate whether vibrate was called successfully
+  - Mobile browsers that don't support vibrate simply return false (no error)
+---
+
+## Iteration - Create portrait/landscape mode support
+- What was implemented:
+  - Created public/js/orientationMode.js - detects portrait/landscape via matchMedia and fallback dimension comparison
+  - Applies data-orientation attribute to <html> element and orientation-portrait/orientation-landscape CSS classes to <body>
+  - Listens for orientationchange, resize, and screen.orientation change events
+  - Supports custom JS listeners via addListener/removeListener
+  - Added landscape-specific CSS to game.html: two-column layout, compact header, shorter chat, minimap visible
+  - Loaded via <script src="/js/orientationMode.js"> tag in game.html
+
+- Files changed:
+  - public/js/orientationMode.js (new)
+  - tests/orientationMode.test.js (new - 31 tests)
+  - public/game.html (added @media (orientation: landscape) CSS, added script tag)
+  - package.json (added orientationMode.test.js to test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - window.matchMedia('(orientation: portrait)') is most reliable; fallback to innerWidth/innerHeight comparison
+  - orientationchange event fires on mobile; resize catches desktop and some Android browsers
+  - screen.orientation.addEventListener('change') is the modern API (wrapped in try/catch for compatibility)
+  - Apply CSS via data-orientation attribute on <html> + classList on <body> for maximum selector flexibility
+  - Test mock: classList.remove must mutate array in-place (splice) not reassign (filter creates new array)
+---

@@ -280,6 +280,77 @@
         color: #bbf7d0;
       }
     }
+
+    /* ── Landscape mode on mobile (phone rotated sideways) ─────────────────── */
+    /* Targets screens up to 960px wide that are wider than they are tall.      */
+    @media (max-width: 960px) and (orientation: landscape) {
+      /* Compact header: reduce vertical padding */
+      #game-header {
+        padding-top: 4px !important;
+        padding-bottom: 4px !important;
+      }
+      /* Hide bar labels to save header space */
+      #header-stats .text-red-400,
+      #header-stats .text-blue-400,
+      #header-stats .text-amber-400 {
+        display: none;
+      }
+      /* Narrower bars */
+      #header-stats .w-20 {
+        width: 56px;
+      }
+
+      /* Two-column layout: main content + compact sidebar */
+      #game-layout {
+        grid-template-columns: 1fr 200px !important;
+        grid-template-rows: 1fr 120px auto !important;
+      }
+
+      /* Sidebar: normal inline panel (not slide-in) in landscape */
+      #game-sidebar {
+        position: static !important;
+        transform: none !important;
+        width: auto !important;
+        max-width: none !important;
+        box-shadow: none !important;
+        display: flex !important;
+        overflow-y: auto;
+      }
+
+      /* Hide mobile sidebar backdrop in landscape */
+      #mobile-sidebar-backdrop {
+        display: none !important;
+      }
+
+      /* Show minimap in landscape */
+      #game-minimap {
+        display: block !important;
+      }
+
+      /* Chat: shorter height in landscape (vertical space is limited) */
+      #game-chat {
+        max-height: 100px !important;
+      }
+
+      /* D-pad: move closer to bottom edge in landscape */
+      #virtual-dpad {
+        bottom: 60px !important;
+        right: 8px !important;
+      }
+
+      /* Hide the mobile inventory button — sidebar is always visible */
+      #mobile-inv-btn {
+        display: none !important;
+      }
+    }
+
+    /* ── Explicit class-based orientation helpers ────────────────────────────
+       Applied by orientationMode.js via body.orientation-portrait /
+       body.orientation-landscape classes. These supplement the media query
+       for cases where JS-driven layout tweaks are needed.                    */
+    body.orientation-landscape #game-layout {
+      /* Ensure landscape two-column layout when JS confirms landscape */
+    }
   </style>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
@@ -1124,6 +1195,12 @@
     if (hmBtn) {
       hmBtn.style.display = window.innerWidth <= 640 ? 'inline-flex' : 'none';
     }
+  }
+</script>
+<script src="/js/orientationMode.js"></script>
+<script>
+  if (typeof OrientationMode !== 'undefined') {
+    OrientationMode.init();
   }
 </script>
 <script>
