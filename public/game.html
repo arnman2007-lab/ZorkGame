@@ -407,6 +407,74 @@
     body.orientation-landscape #game-layout {
       /* Ensure landscape two-column layout when JS confirms landscape */
     }
+
+    /* ── Quickslot Bar ──────────────────────────────────────────────────────── */
+    #quickslot-bar {
+      min-height: 36px;
+    }
+    .qs-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 48px;
+      width: 48px;
+      height: 44px;
+      border: 1px solid #334155;
+      border-radius: 4px;
+      background: #1e293b;
+      color: #94a3b8;
+      cursor: pointer;
+      flex-shrink: 0;
+      padding: 2px 3px;
+      transition: background 0.1s, border-color 0.1s;
+      overflow: hidden;
+      position: relative;
+    }
+    .qs-slot:hover {
+      border-color: #475569;
+      background: #273548;
+    }
+    .qs-slot:active {
+      background: #f59e0b;
+      border-color: #f59e0b;
+      color: #1e293b;
+    }
+    .qs-slot.qs-assigned {
+      border-color: #475569;
+      background: #1e3a5f;
+    }
+    .qs-slot.qs-assigned:hover {
+      border-color: #60a5fa;
+    }
+    .qs-key {
+      font-size: 9px;
+      font-family: monospace;
+      color: #64748b;
+      line-height: 1;
+      align-self: flex-start;
+    }
+    .qs-slot.qs-assigned .qs-key {
+      color: #93c5fd;
+    }
+    .qs-item {
+      font-size: 9px;
+      font-family: monospace;
+      color: #e2e8f0;
+      line-height: 1.2;
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 44px;
+    }
+    @media (max-width: 640px) {
+      .qs-slot {
+        min-width: 40px;
+        width: 40px;
+        height: 40px;
+      }
+    }
   </style>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
@@ -589,6 +657,12 @@
           <!-- canvas injected by MinimapCanvas.init() -->
         </div>
       </div>
+    </div>
+
+    <!-- Quickslot Bar (spans full width, above command input) -->
+    <div id="quickslot-bar-wrapper" class="bg-slate-800 border-t border-slate-700 px-2 pt-1 pb-0.5 flex-shrink-0"
+         style="grid-column: 1 / -1;">
+      <div id="quickslot-bar" class="flex gap-1 overflow-x-auto"></div>
     </div>
 
     <!-- Command Input (spans full width) -->
@@ -1270,5 +1344,6 @@
     TutorialOverlay.autoStart();
   }
 </script>
+<script src="/js/quickslotBar.js"></script>
 </body>
 </html>
