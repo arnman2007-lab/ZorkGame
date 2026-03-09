@@ -611,7 +611,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create tutorial reset command (admin)
 
 ### Player Convenience
-- [ ] Add auto-loot option for combat
+- [x] Add auto-loot option for combat
 - [ ] Create quickslot bar for frequently used items
 - [ ] Add command aliases (shortcuts like /i for inventory)
 - [ ] Create auto-save notification
