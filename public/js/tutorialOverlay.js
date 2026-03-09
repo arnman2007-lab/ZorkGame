@@ -15,6 +15,7 @@ var TutorialOverlay = (function () {
   var OVERLAY_ID = 'tutorial-overlay';
   var SPOTLIGHT_ID = 'tutorial-spotlight';
   var TOOLTIP_ID = 'tutorial-tooltip';
+  var START_PROMPT_ID = 'tutorial-start-prompt';
 
   /** Tutorial steps — each targets a DOM element by ID */
   var STEPS = [
@@ -81,6 +82,7 @@ var TutorialOverlay = (function () {
   var _overlayEl = null;
   var _spotlightEl = null;
   var _tooltipEl = null;
+  var _startPromptEl = null;
   var _doc = null;
 
   // ------------------------------------------------------------------
@@ -228,6 +230,74 @@ var TutorialOverlay = (function () {
   }
 
   // ------------------------------------------------------------------
+  // Start prompt (shown before step 1 for experienced-player skip)
+  // ------------------------------------------------------------------
+
+  function _hideStartPrompt() {
+    if (_startPromptEl) _startPromptEl.style.display = 'none';
+  }
+
+  /**
+   * Show a centred modal before the tutorial begins.
+   * Experienced players can dismiss the entire tutorial from here.
+   * @param {object} [options] - { document } override for testing
+   */
+  function showStartPrompt(options) {
+    init(options);  // always update _doc and overlay refs
+    if (!_doc) return;
+
+    // Reuse existing element in current doc, or create new one
+    _startPromptEl = _doc.getElementById(START_PROMPT_ID);
+    if (!_startPromptEl) {
+      _startPromptEl = _doc.createElement('div');
+      _startPromptEl.id = START_PROMPT_ID;
+      _startPromptEl.style.cssText = 'position:fixed;z-index:10003;pointer-events:auto;display:none;'
+        + 'top:50%;left:50%;transform:translate(-50%,-50%);'
+        + 'background:#0f172a;border:1px solid #334155;border-radius:8px;'
+        + 'padding:24px 28px;box-shadow:0 8px 40px rgba(0,0,0,0.75);'
+        + 'max-width:360px;width:90%;text-align:center;';
+      _doc.body.appendChild(_startPromptEl);
+    }
+
+    _startPromptEl.innerHTML = '<div style="font-size:16px;font-weight:700;color:#f1f5f9;margin-bottom:10px;">'
+      + 'Welcome to the Adventure!'
+      + '</div>'
+      + '<div style="font-size:12px;color:#94a3b8;line-height:1.6;margin-bottom:18px;">'
+      + 'New here? Our tutorial will guide you through the basics. '
+      + 'Experienced players can skip straight to the action.'
+      + '</div>'
+      + '<div style="display:flex;gap:10px;justify-content:center;">'
+      + '<button id="tutorial-prompt-skip-btn" style="background:#1e293b;border:1px solid #475569;'
+      + 'color:#94a3b8;font-size:12px;padding:7px 16px;border-radius:4px;cursor:pointer;">'
+      + 'Skip Tutorial</button>'
+      + '<button id="tutorial-prompt-start-btn" style="background:#d97706;border:1px solid #b45309;'
+      + 'color:#fff;font-size:12px;font-weight:600;padding:7px 18px;border-radius:4px;cursor:pointer;">'
+      + 'Start Tutorial</button>'
+      + '</div>';
+
+    // Show overlay backdrop + prompt
+    if (_overlayEl) _overlayEl.style.display = 'block';
+    _startPromptEl.style.display = 'block';
+
+    var startBtn = _doc.getElementById('tutorial-prompt-start-btn');
+    var skipBtn = _doc.getElementById('tutorial-prompt-skip-btn');
+
+    if (startBtn) {
+      startBtn.addEventListener('click', function () {
+        _hideStartPrompt();
+        start(options);
+      });
+    }
+    if (skipBtn) {
+      skipBtn.addEventListener('click', function () {
+        _hideStartPrompt();
+        if (_overlayEl) _overlayEl.style.display = 'none';
+        _markDone();
+      });
+    }
+  }
+
+  // ------------------------------------------------------------------
   // Internal close (no public alias — use skip() or let next() exhaust steps)
   // ------------------------------------------------------------------
 
@@ -337,6 +407,7 @@ var TutorialOverlay = (function () {
     if (_overlayEl) _overlayEl.style.display = 'none';
     if (_spotlightEl) _spotlightEl.style.display = 'none';
     if (_tooltipEl) _tooltipEl.style.display = 'none';
+    if (_startPromptEl) _startPromptEl.style.display = 'none';
   }
 
   /**
@@ -346,8 +417,7 @@ var TutorialOverlay = (function () {
    */
   function autoStart(options) {
     if (_isDone()) return false;
-    init(options);
-    start(options);
+    showStartPrompt(options);
     return true;
   }
 
@@ -355,6 +425,7 @@ var TutorialOverlay = (function () {
     OVERLAY_ID: OVERLAY_ID,
     SPOTLIGHT_ID: SPOTLIGHT_ID,
     TOOLTIP_ID: TOOLTIP_ID,
+    START_PROMPT_ID: START_PROMPT_ID,
     STEPS: STEPS,
     init: init,
     start: start,
@@ -365,7 +436,8 @@ var TutorialOverlay = (function () {
     getCurrentStep: getCurrentStep,
     getSteps: getSteps,
     reset: reset,
-    autoStart: autoStart
+    autoStart: autoStart,
+    showStartPrompt: showStartPrompt
   };
 })();
 

@@ -120,7 +120,8 @@ function makeFreshDoc() {
   var ids = [
     'game-header', 'game-main', 'location-exits', 'location-actions',
     'game-input-area', 'game-sidebar', 'game-chat', 'game-minimap',
-    'tutorial-next-btn', 'tutorial-skip-btn'
+    'tutorial-next-btn', 'tutorial-skip-btn',
+    'tutorial-prompt-start-btn', 'tutorial-prompt-skip-btn'
   ];
   return makeMockDocument(ids);
 }
@@ -311,12 +312,17 @@ test('reset sets isActive to false', function () {
 // Tests: autoStart
 // ────────────────────────────────────────────────────────────────────────────
 
-test('autoStart returns true and starts tutorial when not done', function () {
+test('autoStart returns true and shows start prompt when not done', function () {
   resetAll();
   var doc = makeFreshDoc();
   var result = TutorialOverlay.autoStart({ document: doc });
   assert(result === true, 'autoStart should return true for new player');
-  assert(TutorialOverlay.isActive(), 'tutorial should be active after autoStart');
+  // autoStart now shows the start prompt, not the tutorial steps directly
+  var promptEl = doc.getElementById(TutorialOverlay.START_PROMPT_ID);
+  assert(promptEl !== null, 'start prompt should be created');
+  assertEqual(promptEl.style.display, 'block', 'start prompt should be visible');
+  // Tutorial steps not active yet — player must click "Start Tutorial"
+  assert(!TutorialOverlay.isActive(), 'tutorial steps should not be active until prompt confirmed');
 });
 
 test('autoStart returns false and does not start when already done', function () {
@@ -326,6 +332,86 @@ test('autoStart returns false and does not start when already done', function ()
   var result = TutorialOverlay.autoStart({ document: doc });
   assert(result === false, 'autoStart should return false when already done');
   assert(!TutorialOverlay.isActive(), 'tutorial should not be active when already done');
+});
+
+// ────────────────────────────────────────────────────────────────────────────
+// Tests: showStartPrompt
+// ────────────────────────────────────────────────────────────────────────────
+
+test('showStartPrompt creates and shows start prompt element', function () {
+  resetAll();
+  var doc = makeFreshDoc();
+  TutorialOverlay.showStartPrompt({ document: doc });
+  var promptEl = doc.getElementById(TutorialOverlay.START_PROMPT_ID);
+  assert(promptEl !== null, 'start prompt element should be created');
+  assertEqual(promptEl.style.display, 'block', 'start prompt should be visible');
+});
+
+test('showStartPrompt shows overlay backdrop', function () {
+  resetAll();
+  var doc = makeFreshDoc();
+  TutorialOverlay.showStartPrompt({ document: doc });
+  var overlayEl = doc.getElementById(TutorialOverlay.OVERLAY_ID);
+  assert(overlayEl !== null, 'overlay element should exist');
+  assertEqual(overlayEl.style.display, 'block', 'overlay backdrop should be visible');
+});
+
+test('showStartPrompt does not start tutorial steps immediately', function () {
+  resetAll();
+  var doc = makeFreshDoc();
+  TutorialOverlay.showStartPrompt({ document: doc });
+  assert(!TutorialOverlay.isActive(), 'tutorial steps should not be active after showStartPrompt');
+});
+
+test('clicking Start Tutorial button in prompt begins tutorial steps', function () {
+  resetAll();
+  var doc = makeFreshDoc();
+  TutorialOverlay.showStartPrompt({ document: doc });
+  var startBtn = doc.getElementById('tutorial-prompt-start-btn');
+  assert(startBtn !== null, 'Start Tutorial button should exist in prompt');
+  startBtn._trigger('click');
+  assert(TutorialOverlay.isActive(), 'tutorial should be active after clicking Start Tutorial');
+  assertEqual(TutorialOverlay.getCurrentStep(), 0, 'tutorial should start at step 0');
+});
+
+test('clicking Skip Tutorial button in prompt marks tutorial done without starting', function () {
+  resetAll();
+  var doc = makeFreshDoc();
+  TutorialOverlay.showStartPrompt({ document: doc });
+  var skipBtn = doc.getElementById('tutorial-prompt-skip-btn');
+  assert(skipBtn !== null, 'Skip Tutorial button should exist in prompt');
+  skipBtn._trigger('click');
+  assert(!TutorialOverlay.isActive(), 'tutorial should not be active after skipping from prompt');
+  assert(TutorialOverlay.isDone(), 'tutorial should be marked done after skipping from prompt');
+});
+
+test('clicking Skip Tutorial hides the overlay backdrop', function () {
+  resetAll();
+  var doc = makeFreshDoc();
+  TutorialOverlay.showStartPrompt({ document: doc });
+  var skipBtn = doc.getElementById('tutorial-prompt-skip-btn');
+  skipBtn._trigger('click');
+  var overlayEl = doc.getElementById(TutorialOverlay.OVERLAY_ID);
+  assertEqual(overlayEl.style.display, 'none', 'overlay should be hidden after skipping from prompt');
+});
+
+test('reset hides the start prompt', function () {
+  resetAll();
+  var doc = makeFreshDoc();
+  TutorialOverlay.showStartPrompt({ document: doc });
+  TutorialOverlay.reset();
+  var promptEl = doc.getElementById(TutorialOverlay.START_PROMPT_ID);
+  assert(promptEl !== null, 'start prompt element should exist');
+  assertEqual(promptEl.style.display, 'none', 'start prompt should be hidden after reset');
+});
+
+test('START_PROMPT_ID is exported', function () {
+  assert(typeof TutorialOverlay.START_PROMPT_ID === 'string', 'START_PROMPT_ID should be a string');
+  assert(TutorialOverlay.START_PROMPT_ID.length > 0, 'START_PROMPT_ID should not be empty');
+});
+
+test('showStartPrompt is exported as a function', function () {
+  assert(typeof TutorialOverlay.showStartPrompt === 'function', 'showStartPrompt should be a function');
 });
 
 // ────────────────────────────────────────────────────────────────────────────
