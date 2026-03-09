@@ -617,7 +617,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create auto-save notification
 - [x] Add logout confirmation if in combat
 - [x] Create AFK (away from keyboard) status
-- [ ] Add reconnect on disconnect handling
+- [x] Add reconnect on disconnect handling
 
 ### Visual Enhancements
 - [ ] Create ASCII art for location headers
