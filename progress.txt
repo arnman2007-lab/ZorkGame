@@ -12861,3 +12861,157 @@ Total tests: 3299 passing
   - makeDoc() mock pattern with _addElement() helper covers getElementById use cases
   - 'afkChanged' CustomEvent is the hook for WS broadcaster / player list updates
 ---
+
+## Iteration 414 - Add reconnect on disconnect handling
+- What was implemented:
+  - Created public/js/wsReconnectHandler.js — IIFE/module.exports pattern
+  - Wires WsReconnect + WsErrorHandler: onClose/onError route to scheduleReconnect when retryable
+  - Non-retryable errors (auth_failed, rate_limited, threshold-exceeded) skip reconnect and fire onNonRetryable
+  - onOpen() calls WsReconnect.onConnectionSuccess() + fires onReconnected callback
+  - stop() disarms handler and calls WsReconnect.stop()
+  - isReconnecting() returns armed && WsReconnect.isActive()
+  - All dependencies injectable for full testability (wsReconnect, wsErrorHandler, setTimeout, clearTimeout)
+  - Created tests/wsReconnectHandler.test.js (39 tests, all passing)
+  - Added test to package.json main test chain
+
+- Files changed:
+  - public/js/wsReconnectHandler.js (new)
+  - tests/wsReconnectHandler.test.js (new — 39 tests)
+  - package.json (appended wsReconnectHandler.test.js to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - WsReconnectHandler at public/js/wsReconnectHandler.js — integration layer between WsReconnect and WsErrorHandler
+  - Init options: url, connect, maxAttempts, baseDelay, maxDelay, factor, onReconnecting, onReconnected, onGaveUp, onNonRetryable
+  - Wire into WsConnection.init({ onClose, onError, onOpen }) to get auto-reconnect
+  - Non-retryable path: WsErrorHandler close codes 4001 (auth), 4003 (forbidden), 4029 (rate-limited) skip reconnect
+  - onGaveUp fires when WsReconnect exhausts maxAttempts; handler disarms itself (_armed = false)
+---
+
+## Iteration 415 - Create ASCII art for location headers
+- What was implemented:
+  - Created public/js/asciiArtHeaders.js — IIFE/module.exports pattern (no DOM required)
+  - TYPES constants: town, forest, mountain, dungeon, cave, coastal, inn, castle, shop, default
+  - TYPE_KEYWORDS map: keywords array per type for auto-detection
+  - BORDER_LINES map: fixed-width ASCII border lines per type
+  - BANNER_WRAPPERS map: prefix/suffix bracket pairs per type
+  - detectType(title) — keyword scan (case-insensitive), returns type string, defaults to 'default'
+  - getBorderLine(type) — returns border line for given type
+  - formatHeader(title, options) — 3-line output: border + title + border
+  - getBanner(title, options) — single-line: prefix + title + suffix
+  - Both functions accept options.type to override auto-detection
+  - Both functions handle null/empty title with "Unknown Location" fallback
+  - Created tests/asciiArtHeaders.test.js — 80 tests, all passing
+  - Added test:asciiArtHeaders script and appended to main test chain in package.json
+
+- Files changed:
+  - public/js/asciiArtHeaders.js (new)
+  - tests/asciiArtHeaders.test.js (new — 80 tests)
+  - package.json (added test:asciiArtHeaders + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - AsciiArtHeaders at public/js/asciiArtHeaders.js — purely functional, no DOM
+  - Import: const AsciiArtHeaders = require('./public/js/asciiArtHeaders') (for tests)
+  - Key functions:
+    - detectType(title) -> type string (town/forest/mountain/dungeon/cave/coastal/inn/castle/shop/default)
+    - formatHeader(title, { type? }) -> 3-line string with border+title+border
+    - getBanner(title, { type? }) -> single-line string with type-appropriate brackets
+    - getBorderLine(type) -> border line string
+  - forest border has ^, dungeon has #, coastal has ~, mountain has /\
+  - All types have BORDER_LINES and BANNER_WRAPPERS entries
+  - detectType keyword order matters: first match wins (town keywords checked before forest, etc.)
+  - Next task: "Add color coding for item rarity"
+---
+
+## Iteration 416 - Add color coding for item rarity
+- What was implemented:
+  - public/js/itemRarityColor.js: IIFE/module.exports service
+    - RARITIES constants (COMMON, UNCOMMON, RARE, EPIC, LEGENDARY)
+    - RARITY_COLORS map: common=#9ca3af, uncommon=#4ade80, rare=#60a5fa, epic=#c084fc, legendary=#fb923c
+    - RARITY_LABELS map: human-readable tier names
+    - RARITY_ORDER array: tier ordering lowest→highest
+    - isValidRarity(rarity): guards against non-string/empty/null
+    - getColor(rarity): returns CSS color, falls back to common
+    - getLabel(rarity): returns "Common"/"Uncommon"/"Rare"/"Epic"/"Legendary"
+    - getTier(rarity): returns 0-4 numeric tier
+    - compare(rarityA, rarityB): tier-based comparator (<0, 0, >0)
+    - colorizeText(text, rarity): wraps text in <span style="color:...">
+    - applyToElement(el, rarity): sets el.style.color directly
+  - inventoryTooltip.js updated: buildTooltipHtml now accepts item.rarity,
+    uses ItemRarityColor.getColor() for name color, appends rarity label line
+    (italic, same color). Falls back to amber if no rarity. _setRarityColor()
+    allows injecting for tests.
+  - tests/itemRarityColor.test.js: 76 tests, all passing
+
+- Files changed:
+  - public/js/itemRarityColor.js (new)
+  - tests/itemRarityColor.test.js (new - 76 tests)
+  - public/js/inventoryTooltip.js (updated - rarity-aware tooltip)
+  - package.json (added test:itemRarityColor + appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - ItemRarityColor at public/js/itemRarityColor.js — purely functional, no DOM
+  - Import: const ItemRarityColor = require('./public/js/itemRarityColor')
+  - Rarity tiers: common(gray) < uncommon(green) < rare(blue) < epic(purple) < legendary(orange)
+  - isValidRarity must guard typeof before toLowerCase ('' and numbers are falsy but need type check)
+  - inventoryTooltip.buildTooltipHtml now accepts optional second arg: options.rarityColor for DI
+  - InventoryTooltip._setRarityColor(rc) sets module-level rarity color instance
+  - Next task: "Create animated health/mana bar transitions"
+---
+## Iteration N - Create animated health/mana bar transitions
+- What was implemented:
+  - Created public/js/statBarAnimations.js — purely functional core + DOM animation functions
+  - Core logic (clamp, getHpColor, isCritical, classifyChange, buildCssString) works in Node.js
+  - HP bar uses color thresholds: green (>=50%), yellow (25-49%), red (<25%)
+  - Critical HP (<25%) adds pulsing CSS animation (stat-bar-critical class)
+  - Damage causes ghost bar (lagging white overlay) and red flash keyframe
+  - Heal causes green flash keyframe
+  - CSS injected once via injectCss() from init()
+  - game.html updateHeaderStats() now calls StatBarAnimations.updateBar() with previous % tracked
+  - Falls back to direct style.width if module not loaded
+  - tests/statBarAnimations.test.js: 50 tests, all passing
+
+- Files changed:
+  - public/js/statBarAnimations.js (new)
+  - tests/statBarAnimations.test.js (new - 50 tests)
+  - public/game.html (wired StatBarAnimations.updateBar, added script tag + init)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - StatBarAnimations at public/js/statBarAnimations.js — core logic is pure, DOM fns no-op without document
+  - Import: const StatBarAnimations = require('./public/js/statBarAnimations')
+  - updateBar(barId, newPct, { isHp, oldPct }) — isHp enables color thresholds + critical pulse
+  - Ghost bar uses absolute positioning on bar container (sets container to relative if needed)
+  - Always guard typeof StatBarAnimations before calling in HTML scripts (module may load after)
+  - Next task: "Add particle effects for level-up"
+---
+
+## Iteration N - Add particle effects for level-up
+- What was implemented:
+  - Created public/js/levelUpParticles.js — CSS particle animation for level-up events
+  - trigger(opts) spawns floating symbol particles (★ ✦ ✧ ✨ etc.) and a "LEVEL UP!" banner
+  - generateParticles(count, opts) — pure function, returns array of particle configs (no DOM)
+  - Particles float upward (negative driftY) with staggered delays and random warm gold/yellow colors
+  - Banner uses @keyframes lvlup-banner with scale+opacity bounce animation
+  - Particles use @keyframes lvlup-float with CSS custom properties (--lvlup-dx, --lvlup-dy, --lvlup-dur)
+  - DOM fns (init, trigger, cleanup) are no-ops in Node.js; all DOM access guarded by typeof document
+  - cleanup() removes all particle + banner elements after animation completes
+  - Created tests/levelUpParticles.test.js — 58 tests, all passing
+
+- Files changed:
+  - public/js/levelUpParticles.js (new)
+  - tests/levelUpParticles.test.js (new - 58 tests)
+  - package.json (added test:levelUpParticles script, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - LevelUpParticles at public/js/levelUpParticles.js — same IIFE + module.exports pattern as StatBarAnimations
+  - trigger({ count, level, originX, originY }) — level shown in banner if provided (e.g. "LEVEL 5!")
+  - generateParticles clamps count to 1-200, defaults to DEFAULT_PARTICLE_COUNT (20)
+  - Particle origin: 0-100 as viewport % (default 50/60); particles spread ±25% horizontally
+  - CSS custom properties on each element allow per-particle drift values within one @keyframes rule
+  - cleanup() called automatically after max(totalDuration, 2100)ms to remove elements
+  - Follow same pattern for future visual effect modules (DOM-optional, pure logic exported, CSS injected once)
+---
