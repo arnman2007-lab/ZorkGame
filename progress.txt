@@ -13208,3 +13208,75 @@ Total tests: 3299 passing
   - normaliseCategory('unknown') -> 'general' is useful as a safe fallback for groupByCategory to avoid losing data
   - VALID_CATEGORIES as a Set provides O(1) lookup for isValidCategory
 ---
+
+## Iteration N - Add achievement rewards (titles, items, currency)
+- What was implemented:
+  - Created server/services/achievementRewardService.js
+  - Parses rewards_json from achievement definitions (titles, items, currency)
+  - grantTitle: in-memory title tracking per character (deduplication, trim)
+  - grantItem: accumulates item grants per character
+  - grantCurrency: accumulates copper/silver/gold per character
+  - applyRewards: applies all three reward types from achievement.rewards_json
+  - handleAchievementUnlock: matches achievementPointService pattern (event + getter fn)
+  - Emits REWARDS_APPLIED event after applying rewards
+  - Created tests/achievementRewardService.test.js (117 tests, all pass)
+
+- Files changed:
+  - server/services/achievementRewardService.js (new)
+  - tests/achievementRewardService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - rewards_json format: { titles: string[], items: [{itemId, quantity}], currency: {copper, silver, gold} }
+  - rewards_json stored as JSON object or JSON string (both parsed correctly)
+  - Negative/zero currency amounts silently ignored
+  - Titles are deduplicated per character; re-granting same title returns alreadyHeld: true
+  - Items accumulate (multiple grants from multiple achievements all stack)
+  - handleAchievementUnlock mirrors achievementPointService pattern exactly
+  - Retrieval: getCharacterTitles, getCharacterCurrency, getCharacterItems
+---
+
+## Iteration N - Create achievement progress tracker
+- What was implemented:
+  - Created server/services/achievementProgressTracker.js
+  - Tracks multi-step achievement progress with per-stat counters
+  - Computes completion percentage per-requirement and overall
+  - Prevents stat rollback (takes max of current vs new value)
+  - Fires PROGRESS_UPDATED and PROGRESS_COMPLETE events
+  - getRequirementBreakdown: per-requirement current/target/percent
+  - getAllProgress: summary across all achievements, totalCompleted, overallPercent
+  - Created tests/achievementProgressTracker.test.js (54 tests, all passing)
+
+- Files changed:
+  - server/services/achievementProgressTracker.js (new)
+  - tests/achievementProgressTracker.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Achievement requirements stored as Array<{ stat: string, target: number }>
+  - Overall percent = average of all per-requirement percents
+  - Use Math.max to prevent progress rollback when updating stats
+  - PROGRESS_COMPLETE fires exactly once even if updateProgress called again after completion
+---
+
+## Iteration 429 - Create leaderboard table schema
+- What was implemented:
+  - Created SQL migration file: database/migrations/045_create_leaderboards_table.sql
+  - leaderboards table: id, leaderboard_type, character_id, character_name, score, rank, season, updated_at
+  - FOREIGN KEY on character_id references characters(id) ON DELETE CASCADE
+  - UNIQUE constraint on (leaderboard_type, character_id, season) to prevent duplicates
+  - Index on (leaderboard_type, score DESC) for fast ranking queries
+  - Denormalized character_name for fast reads without JOIN
+  - season column supports both all-time and seasonal ladder resets
+
+- Files changed:
+  - database/migrations/045_create_leaderboards_table.sql (new)
+  - tests/schema.test.js (added testLeaderboardsMigrationFileExists and testLeaderboardsTableSchema)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Leaderboard types: level, wealth, crafting, quests, pvp
+  - score uses BIGINT UNSIGNED to handle wealth in copper (large numbers)
+  - rank column cached for display - needs periodic refresh job
+  - ON UPDATE CURRENT_TIMESTAMP on updated_at tracks last score change
+---

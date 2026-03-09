@@ -2391,6 +2391,65 @@ function testAchievementsTableSchema() {
     console.log('  - UNIQUE constraint on character_achievement pair: PASSED');
 }
 
+function testLeaderboardsMigrationFileExists() {
+    console.log('Testing leaderboards migration file exists...');
+    const filePath = path.join(migrationsDir, '045_create_leaderboards_table.sql');
+    if (!fs.existsSync(filePath)) {
+        throw new Error('045_create_leaderboards_table.sql does not exist');
+    }
+    console.log('  - Migration file exists: PASSED');
+}
+
+function testLeaderboardsTableSchema() {
+    console.log('Testing leaderboards table schema structure...');
+    const filePath = path.join(migrationsDir, '045_create_leaderboards_table.sql');
+    const sql = fs.readFileSync(filePath, 'utf8');
+    const sqlLower = sql.toLowerCase();
+
+    if (!sqlLower.includes('create table') || !sqlLower.includes('leaderboards')) {
+        throw new Error('Missing CREATE TABLE leaderboards statement');
+    }
+    console.log('  - CREATE TABLE leaderboards present: PASSED');
+
+    const requiredColumns = [
+        { name: 'id', pattern: /id\s+INT\s+UNSIGNED/i },
+        { name: 'leaderboard_type', pattern: /leaderboard_type\s+VARCHAR/i },
+        { name: 'character_id', pattern: /character_id\s+INT\s+UNSIGNED/i },
+        { name: 'character_name', pattern: /character_name\s+VARCHAR/i },
+        { name: 'score', pattern: /score\s+BIGINT/i },
+        { name: 'rank', pattern: /rank\s+INT/i },
+        { name: 'season', pattern: /season\s+VARCHAR/i },
+        { name: 'updated_at', pattern: /updated_at\s+TIMESTAMP/i }
+    ];
+
+    for (const col of requiredColumns) {
+        if (!col.pattern.test(sql)) {
+            throw new Error(`Missing or incorrectly typed column: ${col.name}`);
+        }
+    }
+    console.log('  - All required columns present: PASSED');
+
+    if (!sqlLower.includes('primary key')) {
+        throw new Error('Missing PRIMARY KEY');
+    }
+    console.log('  - Primary key defined: PASSED');
+
+    if (!sqlLower.includes('auto_increment')) {
+        throw new Error('Missing AUTO_INCREMENT on id');
+    }
+    console.log('  - AUTO_INCREMENT on id: PASSED');
+
+    if (!sqlLower.includes('references characters')) {
+        throw new Error('Missing foreign key reference to characters table');
+    }
+    console.log('  - Foreign key to characters table: PASSED');
+
+    if (!sqlLower.includes('unique') || !sqlLower.includes('leaderboard_type')) {
+        throw new Error('Missing UNIQUE constraint including leaderboard_type');
+    }
+    console.log('  - UNIQUE constraint on leaderboard entries: PASSED');
+}
+
 function runTests() {
     console.log('=== Schema Validation Tests ===\n');
 
@@ -2467,6 +2526,8 @@ function runTests() {
         testChatLogArchiveTableSchema();
         testAchievementsMigrationFileExists();
         testAchievementsTableSchema();
+        testLeaderboardsMigrationFileExists();
+        testLeaderboardsTableSchema();
         console.log('\n=== All tests passed ===');
         process.exit(0);
     } catch (err) {
