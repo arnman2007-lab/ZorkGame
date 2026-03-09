@@ -13114,3 +13114,25 @@ Total tests: 3299 passing
   - unlocked_at NULL means in-progress; non-NULL means unlocked
   - Schema tests follow the pattern: testXxxMigrationFileExists + testXxxTableSchema
 ---
+
+## Iteration 423 - Add achievement unlock checker
+- What was implemented:
+  - Created server/services/achievementUnlockChecker.js - in-memory achievement unlock checker
+  - Supports evaluating achievement requirements by type (level, kills, items_crafted, quests_completed, locations_visited, gold_earned, deaths, items_collected)
+  - Functions: registerAchievement, checkAchievementRequirements, unlockAchievement, checkAndUnlockAll, updateAchievementProgress, getAchievementProgress, getUnlockedAchievements, isAchievementUnlocked
+  - Event system: emits ACHIEVEMENT_UNLOCKED and PROGRESS_UPDATED events
+  - Created tests/achievementUnlockChecker.test.js (81 tests, all passing)
+
+- Files changed:
+  - server/services/achievementUnlockChecker.js (new)
+  - tests/achievementUnlockChecker.test.js (new)
+  - package.json (added test:achievementUnlockChecker script and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Achievements use an in-memory registry pattern (registerAchievement) since DB queries not needed for unlock logic
+  - requirements_json is an array of { type, value } objects; null/empty means always unlockable
+  - character_achievements map: characterId -> Map(achievementId -> { progress, unlockedAt })
+  - checkAndUnlockAll iterates all registered achievements and unlocks qualifying ones
+  - Pattern consistent with other services: validateCharacterId, emitEvent, reset() for testing
+---
