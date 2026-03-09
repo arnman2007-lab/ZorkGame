@@ -12528,3 +12528,52 @@ Total tests: 3299 passing
   - Reset _pinchStartDist to current distance after each zoom step (progressive pinch)
   - Test mock canvas needs _handlers map + _trigger(type, event) to simulate touch events
 ---
+---
+
+## Iteration N - Create tutorial quest chain (5 steps)
+- What was implemented:
+  - Created server/services/tutorialQuestService.js with a 5-step tutorial chain
+  - Steps: explore (First Steps) -> explore (Know Your Surroundings) -> collect (Gear Up) -> kill (Brave the Wilds) -> deliver (Ready for Adventure)
+  - Each step is registered with questService.addQuest() in order; step N sets step N-1's ID as prerequisiteQuest
+  - Exported helpers: initializeTutorialChain, getTutorialStepIds, getTutorialSteps, isTutorialComplete, getNextTutorialStep, reset
+  - Created tests/tutorialQuestService.test.js with 30 tests (all passing)
+
+- Files changed:
+  - server/services/tutorialQuestService.js (new)
+  - tests/tutorialQuestService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Tutorial chain uses questService.addQuest() for each step; prerequisites are wired after each step is registered
+  - Must clone step definitions (JSON.parse/JSON.stringify) before mutating prerequisiteQuests
+  - questService.reset() + tutorialQuestService.reset() required before each test suite to clear in-memory state
+  - TUTORIAL_GUIDE_NPC_ID = 1 (placeholder for seeded NPC data)
+  - Chain is ordered by sortOrder (1-5) and increasing XP rewards (50, 75, 100, 150, 250)
+---
+
+## Iteration N - Add tutorial NPC with guided instructions
+- What was implemented:
+  - Created server/services/tutorialNpcService.js
+  - Registers 7 dialogue trees via npcDialogueService (1 greeting, 5 per-step, 1 completion)
+  - Each step's dialogue tree guides players with context-appropriate instructions:
+    - Step 1: explains "look" command
+    - Step 2: explains "examine" command
+    - Step 3: explains "take" command and points to training post
+    - Step 4: explains combat (attack/defend/flee)
+    - Step 5: delivers tutorial completion
+  - getDialogueForPlayer(completedQuestIds, tutorialStepIds) selects the right dialogue by progress
+  - Greeting dialogue shown when no tutorial step IDs provided; completion dialogue when all done
+  - Created tests/tutorialNpcService.test.js with 28 tests (all passing)
+
+- Files changed:
+  - server/services/tutorialNpcService.js (new)
+  - tests/tutorialNpcService.test.js (new — 28 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - tutorialNpcService wraps npcDialogueService — reset both in test teardown: tutorialNpcService.reset() + npcDialogueService.reset()
+  - Dialogue selection: iterate tutorialStepIds, return stepDialogueIds[i] for first uncompleted step
+  - All dialogues use TUTORIAL_GUIDE_NPC_ID = 1 (re-exported from this service for convenience)
+  - Greeting dialogue serves as fallback when tutorialStepIds is empty (before chain initialized)
+  - Dialogue trees are static; game layer calls getDialogueForPlayer() per interaction to pick the right one
+---
