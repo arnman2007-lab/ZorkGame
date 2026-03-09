@@ -12477,3 +12477,54 @@ Total tests: 3299 passing
   - Apply CSS via data-orientation attribute on <html> + classList on <body> for maximum selector flexibility
   - Test mock: classList.remove must mutate array in-place (splice) not reassign (filter creates new array)
 ---
+
+## Iteration N - Optimize font sizes for readability (Phase 20 Mobile UX)
+- What was implemented:
+  - Added font-size override CSS rules to the existing @media (max-width: 640px) block in game.html
+  - #game-input set to 1rem to prevent iOS auto-zoom on input focus (iOS zooms when font-size < 16px)
+  - #location-title bumped to 1.125rem for prominence
+  - #location-description text bumped to 0.9375rem with line-height 1.6 for comfortable reading
+  - Location info sections (#location-exits, #location-items, #location-npcs, #location-players) bumped to 0.875rem
+  - #chat-messages and children bumped to 0.875rem
+  - #chat-tabs buttons bumped to 0.875rem
+  - #quick-stats, #currency-display, #status-effects spans bumped to 0.875rem
+  - #location-actions buttons bumped to 0.875rem
+  - Created tests/mobileFontSizes.test.js (11 tests, all passing)
+
+- Files changed:
+  - public/game.html (added font-size optimization rules to mobile media query)
+  - tests/mobileFontSizes.test.js (new - 11 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - iOS Safari auto-zooms on input focus when font-size < 16px (1rem) - always set input to 1rem in mobile CSS
+  - Most game text uses text-xs (0.75rem/12px) which is too small on mobile; 0.875rem is minimum comfortable
+  - Test by extracting the mobile media query block from HTML via regex and asserting CSS rules within it
+  - The mobile media query ends just before the landscape media query comment '/* ── Landscape mode'
+---
+
+## Iteration N - Add pinch-to-zoom for minimap
+- What was implemented:
+  - Added attachPinchZoom(options) function to minimapCanvas.js
+  - Added detachPinchZoom(options) function to minimapCanvas.js
+  - Added _touchDistance(touches) helper (exported for testing)
+  - PINCH_THRESHOLD = 20px minimum distance change before zoom step triggers
+  - Pinch-out (fingers spread) → zoomIn(); pinch-in (fingers close) → zoomOut()
+  - Zoom is clamped at MIN_ZOOM/MAX_ZOOM boundaries via existing zoomIn/zoomOut
+  - touchmove calls preventDefault() to block page scroll while pinching
+  - Created tests/minimapPinchZoom.test.js with 25 passing tests
+
+- Files changed:
+  - public/js/minimapCanvas.js (added pinch-to-zoom functions + exports)
+  - tests/minimapPinchZoom.test.js (new - 25 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Pinch gesture: track two-finger distance on touchstart, compare on touchmove
+  - Use { passive: false } on touchmove to allow preventDefault() for scroll blocking
+  - Use { passive: true } on touchstart/touchend for performance
+  - Store handler references in a _pinchHandlers object to enable proper removeEventListener
+  - PINCH_THRESHOLD prevents accidental zoom from tiny finger jitter
+  - Reset _pinchStartDist to current distance after each zoom step (progressive pinch)
+  - Test mock canvas needs _handlers map + _trigger(type, event) to simulate touch events
+---

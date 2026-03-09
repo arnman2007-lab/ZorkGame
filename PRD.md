@@ -595,7 +595,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add haptic feedback for actions
 - [x] Create portrait/landscape mode support
 - [x] Optimize font sizes for readability
-- [ ] Add pinch-to-zoom for minimap
+- [x] Add pinch-to-zoom for minimap
 
 ---
 

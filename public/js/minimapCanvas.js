@@ -456,6 +456,87 @@ var MinimapCanvas = (function () {
     return level;
   }
 
+  // Pinch-to-zoom state
+  var PINCH_THRESHOLD = 20; // minimum px distance change before triggering a zoom step
+  var _pinchStartDist = null;
+  var _pinchHandlers  = null;
+
+  // _touchDistance: returns Euclidean distance between first two touches in a TouchList
+  function _touchDistance(touches) {
+    var dx = touches[0].clientX - touches[1].clientX;
+    var dy = touches[0].clientY - touches[1].clientY;
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  // attachPinchZoom: attaches touchstart/touchmove/touchend listeners to the canvas
+  // so that a two-finger pinch gesture zooms the minimap in or out.
+  // options: { canvasEl, document, playerX, playerY, canvasEl, coordsEl }
+  //   (draw options are forwarded to zoomIn/zoomOut after each zoom step)
+  // Returns true if listeners were attached, false if canvas unavailable.
+  function attachPinchZoom(options) {
+    var canvas = _getCanvas(options);
+    if (!canvas || typeof canvas.addEventListener !== 'function') return false;
+
+    // Detach any existing pinch handlers first
+    detachPinchZoom(options);
+
+    var onTouchStart = function (event) {
+      if (event.touches && event.touches.length === 2) {
+        _pinchStartDist = _touchDistance(event.touches);
+      } else {
+        _pinchStartDist = null;
+      }
+    };
+
+    var onTouchMove = function (event) {
+      if (!event.touches || event.touches.length !== 2 || _pinchStartDist === null) return;
+      var currentDist = _touchDistance(event.touches);
+      var delta = currentDist - _pinchStartDist;
+      if (Math.abs(delta) >= PINCH_THRESHOLD) {
+        if (delta > 0) {
+          zoomIn(options);
+        } else {
+          zoomOut(options);
+        }
+        _pinchStartDist = currentDist;
+        // Prevent page scroll/zoom while pinching the minimap
+        if (event.preventDefault) event.preventDefault();
+      }
+    };
+
+    var onTouchEnd = function (event) {
+      if (!event.touches || event.touches.length < 2) {
+        _pinchStartDist = null;
+      }
+    };
+
+    canvas.addEventListener('touchstart', onTouchStart, { passive: true });
+    canvas.addEventListener('touchmove',  onTouchMove,  { passive: false });
+    canvas.addEventListener('touchend',   onTouchEnd,   { passive: true });
+
+    _pinchHandlers = {
+      touchstart: onTouchStart,
+      touchmove:  onTouchMove,
+      touchend:   onTouchEnd
+    };
+    return true;
+  }
+
+  // detachPinchZoom: removes pinch-to-zoom listeners previously attached by attachPinchZoom.
+  // options: { canvasEl, document }
+  // Returns true if listeners were removed, false if none were attached or canvas unavailable.
+  function detachPinchZoom(options) {
+    if (!_pinchHandlers) return false;
+    var canvas = _getCanvas(options);
+    if (!canvas || typeof canvas.removeEventListener !== 'function') return false;
+    canvas.removeEventListener('touchstart', _pinchHandlers.touchstart);
+    canvas.removeEventListener('touchmove',  _pinchHandlers.touchmove);
+    canvas.removeEventListener('touchend',   _pinchHandlers.touchend);
+    _pinchHandlers  = null;
+    _pinchStartDist = null;
+    return true;
+  }
+
   // Internal reference to the attached click listener (for cleanup)
   var _clickHandler = null;
 
@@ -579,7 +660,11 @@ var MinimapCanvas = (function () {
     MOBILE_BREAKPOINT:        MOBILE_BREAKPOINT,
     MOBILE_ZOOM_LEVEL:        MOBILE_ZOOM_LEVEL,
     getResponsiveZoomLevel:   getResponsiveZoomLevel,
-    applyMobileOptimization:  applyMobileOptimization
+    applyMobileOptimization:  applyMobileOptimization,
+    PINCH_THRESHOLD:          PINCH_THRESHOLD,
+    _touchDistance:           _touchDistance,
+    attachPinchZoom:          attachPinchZoom,
+    detachPinchZoom:          detachPinchZoom
   };
 })();
 
