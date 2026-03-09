@@ -22,16 +22,41 @@
         grid-template-columns: 1fr !important;
         grid-template-rows: 1fr auto auto !important;
       }
-      /* Sidebar hidden by default on mobile; shown when toggled */
+      /* Sidebar: fixed slide-in panel from right on mobile */
       #game-sidebar {
-        display: none;
-        grid-column: 1;
-        max-height: 50vh;
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: 80vw;
+        max-width: 300px;
+        z-index: 200;
+        transform: translateX(100%);
+        transition: transform 0.25s ease-in-out;
         overflow-y: auto;
+        display: flex !important;
+        flex-direction: column;
+        background: #0f172a;
+        box-shadow: -4px 0 16px rgba(0,0,0,0.6);
+        border-left: 1px solid #334155;
       }
       #game-sidebar.mobile-visible {
-        display: flex;
-        flex-direction: column;
+        transform: translateX(0);
+      }
+      /* Backdrop overlay when sidebar is open */
+      #mobile-sidebar-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 199;
+        background: rgba(0,0,0,0.55);
+      }
+      #mobile-sidebar-backdrop.visible {
+        display: block;
+      }
+      /* Mobile close button inside sidebar header */
+      #mobile-sidebar-close {
+        display: inline-flex !important;
       }
       /* Minimap hidden on mobile */
       #game-minimap {
@@ -139,6 +164,9 @@
     </div>
   </header>
 
+  <!-- Mobile sidebar backdrop (tap to close) -->
+  <div id="mobile-sidebar-backdrop"></div>
+
   <!-- Main Game Grid -->
   <div id="game-layout" class="flex-1 grid overflow-hidden"
        style="grid-template-columns: 1fr 240px; grid-template-rows: 1fr 180px auto;">
@@ -177,7 +205,10 @@
     <aside id="game-sidebar" class="bg-slate-850 border-l border-slate-700 overflow-y-auto flex flex-col">
       <div class="px-3 py-2 border-b border-slate-700 flex items-center justify-between">
         <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Inventory</span>
-        <button id="inventory-toggle" data-tooltip="Show or hide inventory panel" class="text-slate-500 hover:text-slate-300 text-xs transition-colors">[hide]</button>
+        <div class="flex items-center gap-2">
+          <button id="mobile-sidebar-close" style="display:none;" aria-label="Close inventory" class="text-slate-500 hover:text-slate-200 text-lg leading-none px-1 transition-colors">&times;</button>
+          <button id="inventory-toggle" data-tooltip="Show or hide inventory panel" class="text-slate-500 hover:text-slate-300 text-xs transition-colors">[hide]</button>
+        </div>
       </div>
       <!-- Weight/Capacity Indicator -->
       <div id="inv-weight-panel" class="border-b border-slate-700 px-3 py-1 flex-shrink-0">
@@ -795,6 +826,8 @@
     (function () {
       var toggleBtn = document.getElementById('inventory-toggle');
       var mobileInvBtn = document.getElementById('mobile-inv-btn');
+      var mobileCloseBtn = document.getElementById('mobile-sidebar-close');
+      var backdrop = document.getElementById('mobile-sidebar-backdrop');
       var sidebar = document.getElementById('game-sidebar');
       var inventoryContent = document.getElementById('inventory-content');
       var gameLayout = document.getElementById('game-layout');
@@ -804,17 +837,33 @@
         return window.innerWidth <= 640;
       }
 
+      function openMobileSidebar() {
+        sidebar.classList.add('mobile-visible');
+        backdrop.classList.add('visible');
+        document.body.style.overflow = 'hidden';
+        if (mobileCloseBtn) mobileCloseBtn.style.display = 'inline-flex';
+        toggleBtn.textContent = '[hide]';
+        inventoryVisible = true;
+      }
+
+      function closeMobileSidebar() {
+        sidebar.classList.remove('mobile-visible');
+        backdrop.classList.remove('visible');
+        document.body.style.overflow = '';
+        if (mobileCloseBtn) mobileCloseBtn.style.display = 'none';
+        toggleBtn.textContent = '[show]';
+        inventoryVisible = false;
+      }
+
       function toggleSidebar() {
-        inventoryVisible = !inventoryVisible;
         if (isMobile()) {
           if (inventoryVisible) {
-            sidebar.classList.add('mobile-visible');
-            toggleBtn.textContent = '[hide]';
+            closeMobileSidebar();
           } else {
-            sidebar.classList.remove('mobile-visible');
-            toggleBtn.textContent = '[show]';
+            openMobileSidebar();
           }
         } else {
+          inventoryVisible = !inventoryVisible;
           if (inventoryVisible) {
             inventoryContent.style.display = '';
             gameLayout.style.gridTemplateColumns = '1fr 240px';
@@ -829,13 +878,25 @@
 
       toggleBtn.addEventListener('click', toggleSidebar);
       if (mobileInvBtn) {
-        mobileInvBtn.addEventListener('click', toggleSidebar);
+        mobileInvBtn.addEventListener('click', function () {
+          if (isMobile()) openMobileSidebar();
+          else toggleSidebar();
+        });
+      }
+      if (mobileCloseBtn) {
+        mobileCloseBtn.addEventListener('click', closeMobileSidebar);
+      }
+      if (backdrop) {
+        backdrop.addEventListener('click', closeMobileSidebar);
       }
 
       // On resize, reset sidebar state to match layout mode
       window.addEventListener('resize', function () {
         if (!isMobile()) {
+          closeMobileSidebar();
           sidebar.classList.remove('mobile-visible');
+          backdrop.classList.remove('visible');
+          document.body.style.overflow = '';
           if (inventoryVisible) {
             inventoryContent.style.display = '';
             gameLayout.style.gridTemplateColumns = '1fr 240px';
@@ -845,6 +906,12 @@
     })();
   </script>
 
+<script src="/js/swipeGestures.js"></script>
+<script>
+  if (typeof SwipeGestures !== 'undefined') {
+    SwipeGestures.init();
+  }
+</script>
 <script>
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(function() {});
