@@ -12170,3 +12170,84 @@ Total tests: 3299 passing
   - Tests validate SW file structure and that all HTML pages include the registration
   - Service workers require HTTPS in production (localhost works without HTTPS for dev)
 ---
+
+## Iteration N - Create responsive grid layout for mobile screens
+- What was implemented:
+  - Added CSS media query block (`@media (max-width: 640px)`) in game.html `<style>` tag
+  - On mobile: game-layout switches to single column (1fr), stacked rows (1fr auto auto)
+  - Sidebar hidden by default on mobile; shown via `mobile-visible` class when toggled
+  - Minimap hidden on mobile (display:none !important)
+  - game-main: border-right removed on mobile
+  - Chat: max-height 140px on mobile to save screen space
+  - Input area: full width on mobile (grid-column: 1)
+  - Header stats: flex-wrap on mobile so bars don't overflow
+  - Added `#mobile-inv-btn` button in header (hidden on desktop, visible on mobile via CSS)
+  - Updated inventory toggle JS with `isMobile()` helper and `mobile-visible` class toggle
+  - resize listener resets sidebar state when switching to desktop
+
+- Files changed:
+  - public/game.html (added style block, mobile-inv-btn, updated inventory toggle JS)
+  - tests/mobileResponsiveLayout.test.js (new - 16 tests)
+  - package.json (added test:mobileResponsiveLayout script, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Mobile breakpoint used: 640px (matches sm: in Tailwind)
+  - Mobile sidebar uses `.mobile-visible` CSS class toggle instead of grid column changes
+  - `isMobile()` checks `window.innerWidth <= 640`
+  - `#mobile-inv-btn` has `style="display:none"` in HTML, shown via `display: inline-flex !important` in media query
+  - Tests for HTML/CSS features just read the file and check for string patterns
+  - Minimap and sidebar hidden on mobile to maximize main content area
+---
+
+## Iteration N+1 - Add touch-friendly button sizes (44x44px minimum)
+- What was implemented:
+  - Added `min-height: 44px; min-width: 44px` CSS rules for all buttons inside `@media (max-width: 640px)` blocks
+  - game.html: expanded existing mobile media query with button/input touch targets, #game-send-btn padding, #game-input min-height, chat tab padding, room action button padding
+  - login.html, register.html: added mobile style block targeting buttons and text/password inputs
+  - characters.html: added mobile style block targeting buttons
+  - character-create.html: added mobile style block targeting buttons, text inputs, and select elements
+  - Created tests/mobileTouchButtons.test.js (17 tests)
+
+- Files changed:
+  - public/game.html (updated mobile media query)
+  - public/login.html (added mobile style block)
+  - public/register.html (added mobile style block)
+  - public/characters.html (added mobile style block)
+  - public/character-create.html (added mobile style block)
+  - tests/mobileTouchButtons.test.js (new - 17 tests)
+  - package.json (added mobileTouchButtons test to main test script)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Touch button CSS lives inside `@media (max-width: 640px)` in each page's `<style>` block
+  - 44x44px minimum is the Apple HIG / WCAG standard for touch targets
+  - game.html already had a mobile media query from the responsive grid task - extend it rather than creating a new one
+  - Test regex for nested CSS braces is fragile; use indexOf order-check instead
+---
+
+## Iteration N+2 - Create collapsible sidebar for mobile inventory
+- What was implemented:
+  - Feature was already implemented in prior iterations as part of mobile responsive layout
+  - Sidebar uses position:fixed + translateX(100%) to slide off-screen on mobile
+  - transition: transform 0.25s ease-in-out for smooth animation
+  - #mobile-sidebar-backdrop overlay (rgba(0,0,0,0.55), z-index:199) shown on open
+  - #mobile-sidebar-close button inside sidebar header
+  - openMobileSidebar() / closeMobileSidebar() JS functions manage state
+  - Body scroll locked (overflow:hidden) when sidebar open
+  - Backdrop click and close button both dismiss sidebar
+  - Created dedicated test: tests/mobileCollapsibleSidebar.test.js (17 tests)
+
+- Files changed:
+  - tests/mobileCollapsibleSidebar.test.js (new - 17 tests)
+  - package.json (added test:mobileCollapsibleSidebar, added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Mobile sidebar uses position:fixed (not grid column) to overlay content
+  - z-index layering: sidebar=200, backdrop=199 (sidebar must be higher)
+  - openMobileSidebar adds 'mobile-visible' to sidebar AND 'visible' to backdrop
+  - body overflow:hidden prevents background scroll when overlay is open
+  - auth.test.js has 36 pre-existing failures due to rate limiter state accumulation across test runs - not related to mobile changes
+  - Test pattern: read HTML file and check for CSS/JS patterns as string searches
+---
