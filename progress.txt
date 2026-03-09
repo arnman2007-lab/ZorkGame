@@ -13332,3 +13332,139 @@ Total tests: 3299 passing
   - Infinity is explicitly rejected (Number.isFinite check)
   - Same pattern applies for crafting, quest leaderboards
 ---
+
+## Iteration N - Add PvP Leaderboard
+- What was implemented:
+  - Created server/services/pvpLeaderboardService.js (tracks top 100 players by PvP kills)
+  - Created tests/pvpLeaderboardService.test.js (88 tests, all passing)
+  - LEADERBOARD_TYPE = 'pvp', score = integer kill count
+
+- Files changed:
+  - server/services/pvpLeaderboardService.js (new)
+  - tests/pvpLeaderboardService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - PvP leaderboard is a placeholder for future PvP system; same pattern as level/wealth leaderboards
+  - Key difference from other leaderboards: kills must be non-negative integers (validated with Number.isInteger)
+  - All three leaderboard services share identical structure; only LEADERBOARD_TYPE and score semantics differ
+---
+
+## Iteration N - Create crafting leaderboard (most items crafted)
+- What was implemented:
+  - Created server/services/craftingLeaderboardService.js (LEADERBOARD_TYPE: 'crafting')
+  - Created tests/craftingLeaderboardService.test.js (81 tests, all passing)
+  - Service tracks top 100 players by items crafted with season support
+
+- Files changed:
+  - server/services/craftingLeaderboardService.js (new)
+  - tests/craftingLeaderboardService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Leaderboard services follow identical pattern: same structure as levelLeaderboardService but different LEADERBOARD_TYPE constant
+  - Score validation rejects negatives and non-finite numbers (NaN, Infinity)
+  - Zero is a valid score (new players with 0 items crafted)
+  - String and numeric characterIds are normalized to strings for consistent Map keys
+---
+
+## Iteration N - Add quest completion leaderboard
+- What was implemented:
+  - Created server/services/questLeaderboardService.js (quest leaderboard, leaderboard_type: 'quest')
+  - Created tests/questLeaderboardService.test.js (81 tests, all passing)
+  - Tracks top 100 players by quests completed with season support
+
+- Files changed:
+  - server/services/questLeaderboardService.js (new)
+  - tests/questLeaderboardService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - All leaderboard services follow identical pattern: in-memory Map, upsertEntry/getTopPlayers/getPlayerRank/removeEntry/getEntryCount/reset/on/off
+  - Score field validated with: typeof x === 'number' && Number.isFinite(x) && x >= 0
+  - Season key format: `${season}:${characterId}` allows multi-season tracking in same Map
+  - leaderboard_type set as module constant ('quest', 'crafting', 'wealth', 'level', 'pvp')
+---
+
+## Iteration N+1 - Create leaderboard display page
+- What was implemented:
+  - Created public/leaderboard.html - full leaderboard display page with tab navigation
+  - Created server/routes/leaderboard.js - API routes: GET /api/leaderboard/:type and GET /api/leaderboard/:type/me
+  - Registered leaderboard route in server/index.js under /api/leaderboard with generalLimiter
+  - Page supports all 5 types: level, wealth, crafting, quests, pvp
+  - Wealth scores displayed as gold/silver/copper (e.g. "1g 5s 20c")
+  - Top 3 entries show medal emoji + gold/silver/bronze color
+  - Season selector dropdown (all-time default)
+
+- Files changed:
+  - public/leaderboard.html (new)
+  - server/routes/leaderboard.js (new)
+  - server/index.js (added leaderboard route registration)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - All leaderboard services have identical API: getTopPlayers(season), getPlayerRank(characterId, season)
+  - responseFormatter exports: success(data) and error(msg, code)
+  - Route files in server/routes/ must be required and registered in server/index.js
+  - Auth failures in test suite (22 passed, 36 failed) are pre-existing rate-limiter issues, not new
+---
+
+## Iteration - Create weather state manager
+- What was implemented:
+  - Verified server/services/weatherService.js already existed with full implementation
+  - WEATHER_TYPES: clear, cloudy, rain, heavy_rain, storm, fog, snow, blizzard, heatwave, windy
+  - WEATHER_SEVERITY: none, mild, moderate, severe, extreme (0-4)
+  - WEATHER_TRANSITIONS: probabilistic weather progression table for natural feel
+  - WEATHER_EFFECTS: per-type gameplay modifiers (visibility, movement, spell power, ranged, stamina)
+  - setWeather, getCurrentWeather, getCurrentWeatherType, getWeatherEffects
+  - advanceWeather (weighted random transition), getMostLikelyNext
+  - Region-based weather (GLOBAL_REGION default, named regions supported)
+  - Weather history tracking per region
+  - isWeatherSevere, isFireWeakened, isRangedPenalized helper checks
+  - formatCurrentWeather, formatWeatherChange player-facing formatters
+  - Event system: WEATHER_CHANGED, WEATHER_FORECAST
+  - 53 tests passing in tests/weatherService.test.js
+
+- Files changed:
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - weatherService is at server/services/weatherService.js
+  - Import: const weatherService = require("./services/weatherService")
+  - WEATHER_TYPES and WEATHER_EFFECTS are the main exports for integration
+  - getWeatherEffects(regionId) returns modifier object for combat/spell calculations
+  - advanceWeather(regionId) progresses weather using Markov-chain probabilities
+  - Events: WEATHER_CHANGED fires when weather type changes (not same->same)
+  - GLOBAL_REGION = '_global' is the default region key
+  - Next task: "Add weather effects on combat (rain = reduced accuracy)"
+---
+---
+
+## Iteration N - Add weather effects on combat (rain = reduced accuracy)
+- What was implemented:
+  - Created server/services/weatherCombatService.js
+  - WEATHER_ACCURACY_MODIFIERS: maps each weather type to melee/ranged/spell hit chance penalties
+  - WEATHER_SPELL_MODIFIERS: maps weather to fire/ice/lightning damage multipliers
+  - getWeatherCombatModifiers(regionId): returns full modifier set for current weather
+  - applyWeatherToCombatOptions(options, regionId): merges weather penalties into attack options
+    - Adds hitChanceBonus (negative = accuracy penalty) based on attackType
+    - Applies spell damage multiplier via skillDamageMultiplier for fire/ice/lightning
+    - Attaches weatherEffect info for logging
+  - formatWeatherCombatEffect(regionId, attackType): short string for combat log
+  - 42 tests passing in tests/weatherCombatService.test.js
+
+- Files changed:
+  - server/services/weatherCombatService.js (new)
+  - tests/weatherCombatService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - weatherCombatService bridges weatherService and damageCalculationService
+  - applyWeatherToCombatOptions() is the integration point: call it before processAttack()
+  - hitChanceBonus in damageCalculationService.calculateHitChance() is already supported
+  - skillDamageMultiplier is already supported in calculateBaseDamage()
+  - Rain: melee -10%, ranged -15%, spell -5%; storm is worse; blizzard worst overall
+  - Windy: ranged heavily penalized (-20%) vs melee (-3%) - thematic for arrows in wind
+  - Fog: visibility-based penalty, hits ranged hard (-35%)
+  - WEATHER_ACCURACY_MODIFIERS and WEATHER_SPELL_MODIFIERS are exported for testing
+---

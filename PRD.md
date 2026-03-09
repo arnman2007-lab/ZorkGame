@@ -656,7 +656,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Weather System
 - [x] Create weather state manager
-- [ ] Add weather effects on combat (rain = reduced accuracy)
+- [x] Add weather effects on combat (rain = reduced accuracy)
 - [ ] Create weather forecast system
 - [ ] Add seasonal changes
 - [ ] Create weather-based events (storms, droughts)
