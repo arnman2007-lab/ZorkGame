@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zork MMORPG — Leaderboards</title>
+  <link rel="stylesheet" href="/css/tailwind.min.css" />
+  <style>
+    @media (max-width: 640px) {
+      button, input[type="button"] { min-height: 44px; min-width: 44px; }
+      .tab-btn { padding: 8px 12px; font-size: 0.8rem; }
+    }
+    .rank-gold   { color: #fbbf24; }
+    .rank-silver { color: #94a3b8; }
+    .rank-bronze { color: #b45309; }
+    .tab-btn.active {
+      background-color: #b45309;
+      color: #fef3c7;
+      border-color: #b45309;
+    }
+    #leaderboard-table tbody tr:hover {
+      background-color: rgba(255,255,255,0.04);
+    }
+  </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+  <!-- Header -->
+  <header class="bg-slate-800 border-b border-slate-700 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <a href="/game.html" class="text-amber-400 hover:text-amber-300 text-sm font-medium">&larr; Back to Game</a>
+      <span class="text-slate-600">|</span>
+      <h1 class="text-lg font-bold text-amber-400">Leaderboards</h1>
+    </div>
+    <div class="text-xs text-slate-500" id="last-updated"></div>
+  </header>
+
+  <main class="max-w-4xl mx-auto px-4 py-6">
+
+    <!-- Tab navigation -->
+    <div class="flex flex-wrap gap-2 mb-6" role="tablist" aria-label="Leaderboard categories">
+      <button class="tab-btn active px-4 py-2 rounded border border-amber-700 text-sm font-medium transition-colors"
+              data-type="level" role="tab" aria-selected="true">
+        Level
+      </button>
+      <button class="tab-btn px-4 py-2 rounded border border-slate-600 text-sm font-medium transition-colors hover:border-amber-700"
+              data-type="wealth" role="tab" aria-selected="false">
+        Wealth
+      </button>
+      <button class="tab-btn px-4 py-2 rounded border border-slate-600 text-sm font-medium transition-colors hover:border-amber-700"
+              data-type="crafting" role="tab" aria-selected="false">
+        Crafting
+      </button>
+      <button class="tab-btn px-4 py-2 rounded border border-slate-600 text-sm font-medium transition-colors hover:border-amber-700"
+              data-type="quests" role="tab" aria-selected="false">
+        Quests
+      </button>
+      <button class="tab-btn px-4 py-2 rounded border border-slate-600 text-sm font-medium transition-colors hover:border-amber-700"
+              data-type="pvp" role="tab" aria-selected="false">
+        PvP
+      </button>
+    </div>
+
+    <!-- Season selector -->
+    <div class="flex items-center gap-3 mb-4">
+      <label for="season-select" class="text-sm text-slate-400">Season:</label>
+      <select id="season-select"
+              class="bg-slate-700 border border-slate-600 rounded px-3 py-1 text-sm focus:outline-none focus:border-amber-500">
+        <option value="all-time">All-Time</option>
+      </select>
+    </div>
+
+    <!-- Loading / Error states -->
+    <div id="lb-loading" class="text-center text-slate-400 py-12 hidden">Loading...</div>
+    <div id="lb-error"   class="text-center text-red-400 py-12 hidden"></div>
+    <div id="lb-empty"   class="text-center text-slate-500 py-12 hidden">No entries yet. Be the first!</div>
+
+    <!-- Leaderboard table -->
+    <div id="lb-table-wrap" class="hidden">
+      <table id="leaderboard-table" class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-slate-700 text-slate-400 uppercase text-xs tracking-wide">
+            <th class="text-left py-2 pr-4 w-12">Rank</th>
+            <th class="text-left py-2 pr-4">Character</th>
+            <th class="text-right py-2" id="score-header">Score</th>
+          </tr>
+        </thead>
+        <tbody id="lb-rows"></tbody>
+      </table>
+    </div>
+
+  </main>
+
+  <script>
+    const SCORE_LABELS = {
+      level:    'Level',
+      wealth:   'Wealth (copper)',
+      crafting: 'Items Crafted',
+      quests:   'Quests Done',
+      pvp:      'PvP Wins'
+    };
+
+    let currentType = 'level';
+    let currentSeason = 'all-time';
+
+    const elLoading  = document.getElementById('lb-loading');
+    const elError    = document.getElementById('lb-error');
+    const elEmpty    = document.getElementById('lb-empty');
+    const elWrap     = document.getElementById('lb-table-wrap');
+    const elRows     = document.getElementById('lb-rows');
+    const elScoreHdr = document.getElementById('score-header');
+    const elUpdated  = document.getElementById('last-updated');
+    const elSeason   = document.getElementById('season-select');
+
+    function setState(state) {
+      elLoading.classList.add('hidden');
+      elError.classList.add('hidden');
+      elEmpty.classList.add('hidden');
+      elWrap.classList.add('hidden');
+      if (state === 'loading') elLoading.classList.remove('hidden');
+      else if (state === 'error')   elError.classList.remove('hidden');
+      else if (state === 'empty')   elEmpty.classList.remove('hidden');
+      else if (state === 'table')   elWrap.classList.remove('hidden');
+    }
+
+    function rankClass(rank) {
+      if (rank === 1) return 'rank-gold font-bold';
+      if (rank === 2) return 'rank-silver font-bold';
+      if (rank === 3) return 'rank-bronze font-bold';
+      return 'text-slate-300';
+    }
+
+    function rankMedal(rank) {
+      if (rank === 1) return '🥇';
+      if (rank === 2) return '🥈';
+      if (rank === 3) return '🥉';
+      return rank;
+    }
+
+    function formatScore(type, score) {
+      if (type === 'wealth') {
+        const gold   = Math.floor(score / 10000);
+        const silver = Math.floor((score % 10000) / 100);
+        const copper = score % 100;
+        const parts = [];
+        if (gold)   parts.push(`${gold}g`);
+        if (silver) parts.push(`${silver}s`);
+        if (copper || !parts.length) parts.push(`${copper}c`);
+        return parts.join(' ');
+      }
+      return score.toLocaleString();
+    }
+
+    async function loadLeaderboard() {
+      setState('loading');
+      try {
+        const url = `/api/leaderboard/${currentType}?season=${encodeURIComponent(currentSeason)}`;
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        const entries = (data.data && data.data.entries) || [];
+
+        elScoreHdr.textContent = SCORE_LABELS[currentType] || 'Score';
+        elUpdated.textContent = `Updated: ${new Date().toLocaleTimeString()}`;
+
+        if (!entries.length) {
+          setState('empty');
+          return;
+        }
+
+        elRows.innerHTML = entries.map((e, i) => {
+          const rank = e.rank != null ? e.rank : (i + 1);
+          const cls  = rankClass(rank);
+          return `<tr class="border-b border-slate-800">
+            <td class="py-2 pr-4 ${cls}">${rankMedal(rank)}</td>
+            <td class="py-2 pr-4 text-slate-100">${escapeHtml(e.character_name)}</td>
+            <td class="py-2 text-right text-amber-300 tabular-nums">${formatScore(currentType, e.score)}</td>
+          </tr>`;
+        }).join('');
+
+        setState('table');
+      } catch (err) {
+        elError.textContent = `Failed to load leaderboard: ${err.message}`;
+        setState('error');
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Tab clicks
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-selected', 'false');
+          b.classList.add('border-slate-600');
+          b.classList.remove('border-amber-700');
+        });
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
+        btn.classList.remove('border-slate-600');
+        btn.classList.add('border-amber-700');
+        currentType = btn.dataset.type;
+        loadLeaderboard();
+      });
+    });
+
+    // Season change
+    elSeason.addEventListener('change', () => {
+      currentSeason = elSeason.value;
+      loadLeaderboard();
+    });
+
+    // Initial load
+    loadLeaderboard();
+  </script>
+</body>
+</html>
