@@ -694,6 +694,11 @@
       window.location.href = '/login.html';
     });
 
+    // Track previous bar percentages for animated transitions
+    var _prevHpPct = null;
+    var _prevMpPct = null;
+    var _prevExpPct = null;
+
     // Update header stats from character data object
     // { name, health, maxHealth, mana, maxMana, exp, expToNext }
     function updateHeaderStats(stats) {
@@ -705,18 +710,33 @@
       }
       if (stats.health !== undefined && stats.maxHealth !== undefined) {
         var hpPct = stats.maxHealth > 0 ? Math.max(0, Math.min(100, (stats.health / stats.maxHealth) * 100)) : 0;
-        document.getElementById('hp-bar').style.width = hpPct + '%';
+        if (typeof StatBarAnimations !== 'undefined') {
+          StatBarAnimations.updateBar('hp-bar', hpPct, { isHp: true, oldPct: _prevHpPct !== null ? _prevHpPct : hpPct });
+        } else {
+          document.getElementById('hp-bar').style.width = hpPct + '%';
+        }
         document.getElementById('hp-text').textContent = stats.health + '/' + stats.maxHealth;
+        _prevHpPct = hpPct;
       }
       if (stats.mana !== undefined && stats.maxMana !== undefined) {
         var mpPct = stats.maxMana > 0 ? Math.max(0, Math.min(100, (stats.mana / stats.maxMana) * 100)) : 0;
-        document.getElementById('mp-bar').style.width = mpPct + '%';
+        if (typeof StatBarAnimations !== 'undefined') {
+          StatBarAnimations.updateBar('mp-bar', mpPct, { oldPct: _prevMpPct !== null ? _prevMpPct : mpPct });
+        } else {
+          document.getElementById('mp-bar').style.width = mpPct + '%';
+        }
         document.getElementById('mp-text').textContent = stats.mana + '/' + stats.maxMana;
+        _prevMpPct = mpPct;
       }
       if (stats.exp !== undefined && stats.expToNext !== undefined) {
         var expPct = stats.expToNext > 0 ? Math.max(0, Math.min(100, (stats.exp / stats.expToNext) * 100)) : 0;
-        document.getElementById('exp-bar').style.width = expPct + '%';
+        if (typeof StatBarAnimations !== 'undefined') {
+          StatBarAnimations.updateBar('exp-bar', expPct, { oldPct: _prevExpPct !== null ? _prevExpPct : expPct });
+        } else {
+          document.getElementById('exp-bar').style.width = expPct + '%';
+        }
         document.getElementById('exp-text').textContent = Math.floor(expPct) + '%';
+        _prevExpPct = expPct;
       }
     }
 
@@ -1349,6 +1369,12 @@
 <script>
   if (typeof AutoSaveNotification !== 'undefined') {
     AutoSaveNotification.init();
+  }
+</script>
+<script src="/js/statBarAnimations.js"></script>
+<script>
+  if (typeof StatBarAnimations !== 'undefined') {
+    StatBarAnimations.init();
   }
 </script>
 </body>
