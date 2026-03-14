@@ -671,7 +671,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add time display in UI
 
 ### Events System
-- [ ] Create random world events table
+- [x] Create random world events table
 - [ ] Add event trigger system (time-based, player-count-based)
 - [ ] Create event notification broadcaster
 - [ ] Add event participation tracking
