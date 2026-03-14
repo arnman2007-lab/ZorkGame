@@ -667,7 +667,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add day/night transition mechanics
 - [x] Create time-based NPC schedules
 - [x] Add nighttime enemy difficulty increase
-- [ ] Create time-based shop hours
+- [x] Create time-based shop hours
 - [ ] Add time display in UI
 
 ### Events System
