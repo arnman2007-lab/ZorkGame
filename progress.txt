@@ -13769,3 +13769,170 @@ Total tests: 3299 passing
   - Icon color: amber-400 for daytime, slate-400 for nighttime
   - Poll interval 30s is sufficient since game hour = 60 real seconds
 ---
+
+## Iteration N - Create random world events table
+- What was implemented:
+  - Created database/migrations/046_create_world_events_table.sql
+  - Two tables: world_event_templates (random event pool) and world_events (instances)
+  - world_event_templates: event_type, name, description, duration_ms, effects_json, affected_regions_json, metadata_json, trigger_weight, min_player_count, max_concurrent, cooldown_ms, is_seasonal, season, is_active
+  - world_events: template_id (FK → templates, ON DELETE SET NULL), event_type, name, description, state, start_time, end_time, duration_ms, effects_json, affected_regions_json, metadata_json, cancel_reason, completed_at, cancelled_at
+  - Created tests/worldEventsTable.test.js with 36 tests validating the SQL migration
+  - Added test to package.json test chain
+
+- Files changed:
+  - database/migrations/046_create_world_events_table.sql (new)
+  - tests/worldEventsTable.test.js (new - 36 tests)
+  - package.json (added worldEventsTable to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - world_events DB table is at migration 046_create_world_events_table.sql
+  - Two-table design: templates (definitions) + instances (occurrences); template_id FK uses ON DELETE SET NULL (manual events have no template)
+  - state column VARCHAR(20): scheduled, active, ending, completed, cancelled
+  - start_time, end_time, completed_at, cancelled_at are BIGINT UNSIGNED (unix ms timestamps, not TIMESTAMP)
+  - trigger_weight enables weighted random selection; cooldown_ms prevents back-to-back repetition
+  - Next Phase 23 task: "Add event trigger system (time-based, player-count-based)"
+---
+
+## Iteration N - Add event trigger system (time-based, player-count-based)
+- What was implemented:
+  - Created server/services/eventTriggerService.js - full trigger system
+  - TRIGGER_TYPES: TIME_BASED (hour/period matching) and PLAYER_COUNT (threshold crossing)
+  - registerTimeTrigger(params) - fire on specific game hour (0-23) or period transition
+  - registerPlayerCountTrigger(params) - fire when player count crosses threshold above/below
+  - checkEligibility(trigger, playerCount) - validates cooldown, minPlayerCount, maxConcurrent
+  - _fireTrigger(trigger) - creates world event via worldEventSvc.createEvent, emits trigger_fired
+  - fireTrigger(triggerId) - manually fire a trigger by ID
+  - processTimeTriggers(timeData) - called by hour_changed listener; checks all time triggers
+  - checkPlayerCountTriggers(currentCount) - detects threshold crossings by comparing to previousPlayerCount
+  - enable/disableTrigger, unregisterTrigger, getAllTriggers, getEnabledTriggers, getTriggersByType
+  - on/off event system: trigger_fired and trigger_skipped events
+  - reset() for testing: clears triggers, listeners, previousPlayerCount, rebinds hour_changed
+  - 53 tests in tests/eventTriggerService.test.js (all passing)
+
+- Files changed:
+  - server/services/eventTriggerService.js (new)
+  - tests/eventTriggerService.test.js (new - 53 tests)
+  - package.json (added eventTriggerService to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - eventTriggerService is at server/services/eventTriggerService.js
+  - Import: const triggerSvc = require('./services/eventTriggerService')
+  - Time triggers fire on hour_changed from timeOfDayService (auto-subscribed at module load)
+  - Player-count triggers require callers to call checkPlayerCountTriggers(count) on player join/leave
+  - previousPlayerCount starts at 0 after reset - first call crossing threshold from 0 WILL fire
+  - maxConcurrent checked via worldEventSvc.getActiveEventsByType(type)
+  - Integrates with worldEventService.createEvent for actual event creation
+  - When mocking in tests: inject via Module._load before requiring the service
+  - Reset order: svc.reset() only (timeSvc mock doesn't have real state to reset)
+---
+
+## Iteration N - Create event notification broadcaster
+- What was implemented:
+  - Created server/services/eventNotificationBroadcaster.js
+  - Listens to worldEventService lifecycle events (started, ending, completed, cancelled)
+  - Broadcasts formatted notification messages to all connected players via globalBroadcastService.broadcastToAll()
+  - Supports start()/stop() lifecycle with idempotent calls
+  - Tracks stats (notificationsSent, byType breakdown)
+  - Created tests/eventNotificationBroadcaster.test.js (19 tests, all passing)
+
+- Files changed:
+  - server/services/eventNotificationBroadcaster.js (new)
+  - tests/eventNotificationBroadcaster.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Pattern: inject mocks via require.cache[path.resolve(...)] before requiring the service under test
+  - worldEventService exports WORLD_EVENT_EVENTS constants and on/off methods
+  - globalBroadcastService.broadcastToAll() accepts any message object
+  - start()/stop() toggle registration/deregistration of worldEventSvc listeners
+---
+
+## Iteration N - Add event participation tracking
+- What was implemented:
+  - Created server/services/eventParticipationTracker.js - in-memory participation tracking
+  - joinEvent(eventId, characterId) - register participation (idempotent, returns alreadyJoined flag)
+  - recordAction(eventId, characterId, actionType) - auto-joins and records typed actions with counts
+  - getParticipants(eventId) - all participation records for an event
+  - getParticipation(eventId, characterId) - single character's record or null
+  - isParticipant(eventId, characterId) - boolean check
+  - getParticipantCount(eventId) - count of participants
+  - getCharacterEvents(characterId) - all event IDs a character participated in
+  - clearEvent(eventId) - removes event data, returns cleared count
+  - getStats() - totalEvents, totalParticipations aggregate
+  - reset() for testing
+  - 56 tests in tests/eventParticipationTracker.test.js (all passing)
+
+- Files changed:
+  - server/services/eventParticipationTracker.js (new)
+  - tests/eventParticipationTracker.test.js (new - 56 tests)
+  - package.json (added eventParticipationTracker to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Participation data: eventId→Map<charId, record> with actionCount, lastActionAt, actions:{[type]:count}
+  - recordAction auto-joins so callers don't need to call joinEvent first
+  - numeric characterIds are coerced to strings internally
+  - clearEvent is useful post-reward-distribution to free memory
+  - Next Phase 23 task: "Create event reward distribution"
+---
+
+## Iteration N - Create event reward distribution
+- What was implemented:
+  - Created event reward distributor service: server/services/eventRewardDistributor.js
+  - Three distribution strategies: equal (all get same), threshold (min actionCount gate), ranked (tiered by actionCount rank)
+  - Ranked tiers support both exact rank (rank: 1) and ranges (minRank/maxRank)
+  - Optional applyFn callback per recipient; errors captured per-result without aborting distribution
+  - Full validation layer (validateReward, validateConfig) with descriptive error messages
+  - Created comprehensive tests: tests/eventRewardDistributor.test.js (58 tests, all passing)
+
+- Files changed:
+  - server/services/eventRewardDistributor.js (new)
+  - tests/eventRewardDistributor.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Reward types: currency (copper amount), experience (XP amount), item (itemId + optional quantity), custom
+  - distributeRewards(eventId, participants, rewardConfig, applyFn?) returns { success, results[], rewardedCount, ... }
+  - No DB access in this service — caller provides applyFn to actually grant rewards
+  - Works directly with participation records from eventParticipationTracker.getParticipants()
+  - After distributing, call eventParticipationTracker.clearEvent(eventId) to free memory
+---
+
+## Iteration N - Add seasonal events (holidays, festivals)
+- What was implemented:
+  - Created server/services/seasonalEventService.js - calendar-based seasonal holiday/festival system
+  - 4 seasons (winter, spring, summer, autumn), 90 in-game days each, 360-day cycle
+  - 8 seasonal events (2 per season): feast_of_frost, winter_solstice, spring_awakening, day_of_renewal, midsummer_harvest, grand_tournament, harvest_moon, day_of_the_fallen
+  - Each event has: id, name, description, season, seasonDayStart/End, durationMs, effects, eventType, announceMessage
+  - normalizeDayToCycle(day): wraps any game day to 1-360
+  - getCurrentSeason(day): returns SEASONS constant for any game day
+  - getDayWithinSeason(day): returns 1-90 day position within current season
+  - getAbsoluteCycleDay(season, seasonDay): maps season-relative day to cycle day
+  - getActiveSeasonalEvents(day): events whose seasonDayStart<=current<=seasonDayEnd
+  - isSeasonalEventActive(eventId, day): boolean convenience check
+  - getUpcomingSeasonalEvents(fromDay, count): sorted list of next N events with startsInDays
+  - scheduleSeasonalEvent(eventDef, options): creates world event via worldEventSvc (injectable)
+  - checkAndTriggerSeasonalEvents(day, options): fires start-of-event on seasonDayStart only; prevents double-triggering via triggeredToday map
+  - formatSeasonalEvent(eventDef): player-facing single event description
+  - formatCurrentSeasonStatus(day): full season + active events status string
+  - Emits: seasonal_event_started (on/off event system)
+  - 161 tests in tests/seasonalEventService.test.js (all passing)
+
+- Files changed:
+  - server/services/seasonalEventService.js (new)
+  - tests/seasonalEventService.test.js (new - 161 tests)
+  - package.json (added test:seasonalEventService, appended to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - seasonalEventService is at server/services/seasonalEventService.js
+  - Import: const seasonalSvc = require('./services/seasonalEventService')
+  - Seasons cycle every 360 in-game days; winter=1-90, spring=91-180, summer=181-270, autumn=271-360
+  - Events fire only on seasonDayStart (first day of event); active window is seasonDayStart to seasonDayEnd
+  - checkAndTriggerSeasonalEvents() prevents double-triggering using a triggeredToday Map<day, Set<id>>
+  - worldEventService injection: pass { worldEventService: mockObj } in options for testing
+  - reset() clears triggeredToday and listeners (call before each test)
+  - auth.test.js failures are pre-existing rate-limiter issues (22 passed, 36 failed) — unrelated to this work
+---

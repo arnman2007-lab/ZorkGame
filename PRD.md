@@ -676,7 +676,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create event notification broadcaster
 - [x] Add event participation tracking
 - [x] Create event reward distribution
-- [ ] Add seasonal events (holidays, festivals)
+- [x] Add seasonal events (holidays, festivals)
 
 ---
 
