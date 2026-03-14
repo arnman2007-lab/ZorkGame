@@ -302,7 +302,8 @@
     "test:weatherSeasonService": "node tests/weatherSeasonService.test.js",
     "test:dayNightTransitionService": "node tests/dayNightTransitionService.test.js",
     "test:worldEventsTable": "node tests/worldEventsTable.test.js",
-    "test:seasonalEventService": "node tests/seasonalEventService.test.js && node tests/sqlInjectionPrevention.test.js && node tests/xssProtection.test.js && node tests/bruteForceProtection.test.js",
+    "test:seasonalEventService": "node tests/seasonalEventService.test.js && node tests/sqlInjectionPrevention.test.js && node tests/xssProtection.test.js && node tests/bruteForceProtection.test.js && node tests/ipBanMiddleware.test.js",
+    "test:ipBanMiddleware": "node tests/ipBanMiddleware.test.js",
     "test:bruteForceProtection": "node tests/bruteForceProtection.test.js",
     "test:sqlInjectionPrevention": "node tests/sqlInjectionPrevention.test.js",
     "test:xssProtection": "node tests/xssProtection.test.js"
