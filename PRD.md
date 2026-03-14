@@ -685,7 +685,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Security Hardening
 - [x] Add SQL injection prevention (parameterized queries)
 - [x] Create XSS protection (input sanitization)
-- [ ] Add CSRF token validation
+- [x] Add CSRF token validation
 - [ ] Create rate limiting for all endpoints
 - [ ] Add brute force protection for login
 - [ ] Create IP banning system

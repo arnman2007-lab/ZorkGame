@@ -4,6 +4,7 @@ const { createWebSocketServer } = require('./websocket');
 const { requestLogger, notFoundHandler, errorHandler } = require('./middleware/errorLogger');
 const { responseFormatterMiddleware } = require('./utils/responseFormatter');
 const { generalLimiter, authLimiter, adminLimiter } = require('./middleware/rateLimiter');
+const { csrfMiddleware } = require('./middleware/csrfProtection');
 const authRoutes = require('./routes/auth');
 const characterRoutes = require('./routes/characters');
 const raceRoutes = require('./routes/races');
@@ -37,6 +38,9 @@ app.use(express.static(path.join(__dirname, '..', 'public')));
 app.use(express.json());
 app.use(requestLogger);
 app.use(responseFormatterMiddleware);
+
+// CSRF protection (validates X-CSRF-Token header on state-changing requests)
+app.use(csrfMiddleware);
 
 // API routes (with rate limiting)
 app.use('/api/auth', authLimiter, authRoutes);
