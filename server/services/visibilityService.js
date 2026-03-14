@@ -5,6 +5,7 @@
 
 const db = require('../database');
 const locationService = require('./locationService');
+const weatherService = require('./weatherService');
 
 // ==========================================
 // Item Visibility Functions
@@ -425,6 +426,10 @@ async function getLocationDescription(locationId, options = {}) {
   descriptions.push(view.location.title);
   descriptions.push(view.location.description);
 
+  // Weather display
+  const regionId = options.regionId || weatherService.GLOBAL_REGION;
+  descriptions.push(weatherService.getWeatherLocationLine(regionId));
+
   // Items on ground
   if (view.items.count > 0) {
     if (view.items.count === 1) {
@@ -489,6 +494,7 @@ async function getLocationDescription(locationId, options = {}) {
     fullDescription: descriptions.join('\n'),
     sections: {
       locationDescription: view.location.description,
+      weather: weatherService.getWeatherLocationLine(regionId),
       items: view.items.count > 0 ? descriptions.find(d => d.includes('ground')) : null,
       npcs: view.npcs.count > 0 ? descriptions.find(d => d.includes('hostile') || d.includes('here.')) : null,
       players: view.players.count > 0 ? descriptions.find(d => d.includes('also here')) : null,

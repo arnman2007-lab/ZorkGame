@@ -204,6 +204,20 @@ const WEATHER_EFFECTS = {
   }
 };
 
+// Short atmospheric description lines for location display
+const WEATHER_LOCATION_LINES = {
+  [WEATHER_TYPES.CLEAR]:      'The sky is clear and the sun shines brightly.',
+  [WEATHER_TYPES.CLOUDY]:     'Grey clouds hang overhead, dimming the light.',
+  [WEATHER_TYPES.RAIN]:       'A steady rain falls from the darkened sky.',
+  [WEATHER_TYPES.HEAVY_RAIN]: 'Heavy rain hammers down relentlessly, soaking everything.',
+  [WEATHER_TYPES.STORM]:      'Thunder rumbles and lightning crackles across the stormy sky.',
+  [WEATHER_TYPES.FOG]:        'A thick fog rolls in, obscuring your vision in all directions.',
+  [WEATHER_TYPES.SNOW]:       'Snowflakes drift lazily down from a pale grey sky.',
+  [WEATHER_TYPES.BLIZZARD]:   'A raging blizzard howls around you, making it nearly impossible to see.',
+  [WEATHER_TYPES.HEATWAVE]:   'The air shimmers with oppressive heat, sapping your strength.',
+  [WEATHER_TYPES.WINDY]:      'Strong winds buffet you from all sides, carrying leaves and dust.'
+};
+
 // Weather events
 const WEATHER_EVENTS = {
   WEATHER_CHANGED: 'weather_changed',
@@ -497,6 +511,16 @@ function formatCurrentWeather(regionId = GLOBAL_REGION) {
 }
 
 /**
+ * Get a short atmospheric weather line for location descriptions
+ * @param {string} [regionId]
+ * @returns {string} Single sentence describing current weather conditions
+ */
+function getWeatherLocationLine(regionId = GLOBAL_REGION) {
+  const weatherType = getCurrentWeatherType(regionId);
+  return WEATHER_LOCATION_LINES[weatherType] || 'The weather is unremarkable.';
+}
+
+/**
  * Format weather change announcement
  * @param {string} previousType
  * @param {string} currentType
@@ -575,6 +599,8 @@ module.exports = {
   // Formatting
   formatCurrentWeather,
   formatWeatherChange,
+  getWeatherLocationLine,
+  WEATHER_LOCATION_LINES,
   // Events
   on,
   off,

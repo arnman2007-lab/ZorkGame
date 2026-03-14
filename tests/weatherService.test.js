@@ -517,6 +517,85 @@ test('reset clears all weather state', () => {
 });
 
 // ==========================================
+// getWeatherLocationLine Tests
+// ==========================================
+console.log('\n--- getWeatherLocationLine Tests ---');
+
+test('exports getWeatherLocationLine function', () => {
+  assert(typeof svc.getWeatherLocationLine === 'function', 'getWeatherLocationLine should be a function');
+});
+
+test('exports WEATHER_LOCATION_LINES object', () => {
+  assert(typeof svc.WEATHER_LOCATION_LINES === 'object', 'WEATHER_LOCATION_LINES should be an object');
+});
+
+test('WEATHER_LOCATION_LINES has entry for all weather types', () => {
+  for (const type of Object.values(svc.WEATHER_TYPES)) {
+    assert(typeof svc.WEATHER_LOCATION_LINES[type] === 'string', `Missing WEATHER_LOCATION_LINES entry for: ${type}`);
+    assert(svc.WEATHER_LOCATION_LINES[type].length > 0, `Empty WEATHER_LOCATION_LINES entry for: ${type}`);
+  }
+});
+
+test('getWeatherLocationLine returns a non-empty string', () => {
+  reset();
+  const line = svc.getWeatherLocationLine();
+  assert(typeof line === 'string', 'should return a string');
+  assert(line.length > 0, 'should return a non-empty string');
+});
+
+test('getWeatherLocationLine reflects clear weather', () => {
+  reset();
+  svc.setWeather(svc.WEATHER_TYPES.CLEAR);
+  const line = svc.getWeatherLocationLine();
+  assertEqual(line, svc.WEATHER_LOCATION_LINES[svc.WEATHER_TYPES.CLEAR], 'should return clear weather line');
+});
+
+test('getWeatherLocationLine reflects rain weather', () => {
+  reset();
+  svc.setWeather(svc.WEATHER_TYPES.RAIN);
+  const line = svc.getWeatherLocationLine();
+  assertEqual(line, svc.WEATHER_LOCATION_LINES[svc.WEATHER_TYPES.RAIN], 'should return rain weather line');
+});
+
+test('getWeatherLocationLine reflects storm weather', () => {
+  reset();
+  svc.setWeather(svc.WEATHER_TYPES.STORM);
+  const line = svc.getWeatherLocationLine();
+  assertEqual(line, svc.WEATHER_LOCATION_LINES[svc.WEATHER_TYPES.STORM], 'should return storm weather line');
+});
+
+test('getWeatherLocationLine reflects blizzard weather', () => {
+  reset();
+  svc.setWeather(svc.WEATHER_TYPES.BLIZZARD);
+  const line = svc.getWeatherLocationLine();
+  assertEqual(line, svc.WEATHER_LOCATION_LINES[svc.WEATHER_TYPES.BLIZZARD], 'should return blizzard weather line');
+});
+
+test('getWeatherLocationLine works for named regions', () => {
+  reset();
+  svc.setWeather(svc.WEATHER_TYPES.FOG, 'mountains');
+  const line = svc.getWeatherLocationLine('mountains');
+  assertEqual(line, svc.WEATHER_LOCATION_LINES[svc.WEATHER_TYPES.FOG], 'should return fog line for mountains region');
+});
+
+test('getWeatherLocationLine for global region unaffected by named region', () => {
+  reset();
+  svc.setWeather(svc.WEATHER_TYPES.CLEAR);
+  svc.setWeather(svc.WEATHER_TYPES.SNOW, 'arctic');
+  const globalLine = svc.getWeatherLocationLine();
+  assertEqual(globalLine, svc.WEATHER_LOCATION_LINES[svc.WEATHER_TYPES.CLEAR], 'global should still be clear');
+});
+
+test('getWeatherLocationLine changes when weather changes', () => {
+  reset();
+  svc.setWeather(svc.WEATHER_TYPES.CLEAR);
+  const clearLine = svc.getWeatherLocationLine();
+  svc.setWeather(svc.WEATHER_TYPES.STORM);
+  const stormLine = svc.getWeatherLocationLine();
+  assert(clearLine !== stormLine, 'lines should differ between clear and storm');
+});
+
+// ==========================================
 // Summary
 // ==========================================
 console.log(`\n=== Results: ${passed} passed, ${failed} failed ===\n`);

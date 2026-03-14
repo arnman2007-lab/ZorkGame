@@ -660,7 +660,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create weather forecast system
 - [x] Add seasonal changes
 - [x] Create weather-based events (storms, droughts)
-- [ ] Add weather display in location description
+- [x] Add weather display in location description
 
 ### Day/Night Cycle
 - [ ] Create time system (in-game clock)
