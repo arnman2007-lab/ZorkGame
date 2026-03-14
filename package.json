@@ -302,7 +302,8 @@
     "test:weatherSeasonService": "node tests/weatherSeasonService.test.js",
     "test:dayNightTransitionService": "node tests/dayNightTransitionService.test.js",
     "test:worldEventsTable": "node tests/worldEventsTable.test.js",
-    "test:seasonalEventService": "node tests/seasonalEventService.test.js"
+    "test:seasonalEventService": "node tests/seasonalEventService.test.js && node tests/sqlInjectionPrevention.test.js",
+    "test:sqlInjectionPrevention": "node tests/sqlInjectionPrevention.test.js"
   },
   "keywords": [],
   "author": "",
