@@ -7,6 +7,7 @@ const combatInitiationService = require('./combatInitiationService');
 const combatStateManager = require('./combatStateManager');
 const durabilityService = require('./durabilityService');
 const skillCombatService = require('./skillCombatService');
+const nighttimeDifficultyService = require('./nighttimeDifficultyService');
 
 // ============================================
 // Constants
@@ -517,6 +518,14 @@ function processAttack(combatId, attackerType, options = {}) {
   let defenseApplied = false;
   let defenseType = null;
   let attackOptions = { ...options };
+
+  // Apply nighttime difficulty: NPCs hit harder and are harder to damage at night
+  if (!isPlayerAttacking) {
+    attackOptions = nighttimeDifficultyService.applyNightDifficultyToNpcAttack(attackOptions);
+  }
+  if (isPlayerAttacking) {
+    attackOptions = nighttimeDifficultyService.applyNightDifficultyToNpcDefense(attackOptions);
+  }
 
   if (combat.defensiveStates && combat.defensiveStates[defenderType]) {
     const defenseState = combat.defensiveStates[defenderType];
