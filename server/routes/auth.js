@@ -10,6 +10,7 @@ const { hashPassword, verifyPassword, validatePassword: validatePasswordStrength
 const { authenticate } = require('../middleware/authMiddleware');
 const { extractTokenFromHeader, verifyToken, generateUserToken, generateRefreshToken, isConfigured, decodeToken } = require('../utils/jwtHelper');
 const { isBlacklisted, addToBlacklist } = require('../utils/tokenBlacklist');
+const { loginBruteForceMiddleware } = require('../middleware/bruteForceProtection');
 
 const router = express.Router();
 
@@ -188,7 +189,7 @@ router.post('/register', async (req, res, next) => {
  * - 401: Invalid credentials
  * - 500: Server error
  */
-router.post('/login', async (req, res, next) => {
+router.post('/login', loginBruteForceMiddleware, async (req, res, next) => {
   try {
     const { login, password } = req.body;
 
@@ -220,6 +221,7 @@ router.post('/login', async (req, res, next) => {
 
     // User not found - return generic error to prevent username enumeration
     if (!user) {
+      if (req.loginFailure) req.loginFailure(trimmedLogin);
       return res.error('Invalid username/email or password', {
         code: ErrorCodes.INVALID_CREDENTIALS
       }, 401);
@@ -229,10 +231,14 @@ router.post('/login', async (req, res, next) => {
     const passwordValid = await verifyPassword(password, user.password_hash);
 
     if (!passwordValid) {
+      if (req.loginFailure) req.loginFailure(user.username);
       return res.error('Invalid username/email or password', {
         code: ErrorCodes.INVALID_CREDENTIALS
       }, 401);
     }
+
+    // Successful login - reset brute force counters
+    if (req.loginSuccess) req.loginSuccess(user.username);
 
     // Generate JWT tokens if JWT is configured
     let token = null;
