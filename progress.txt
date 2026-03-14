@@ -13468,3 +13468,304 @@ Total tests: 3299 passing
   - Fog: visibility-based penalty, hits ranged hard (-35%)
   - WEATHER_ACCURACY_MODIFIERS and WEATHER_SPELL_MODIFIERS are exported for testing
 ---
+
+## Iteration N - Create weather forecast system
+- What was implemented:
+  - Created server/services/weatherForecastService.js - Markov chain weather forecasting
+  - generateForecast(regionId, steps): returns array of ForecastPeriod objects
+  - computeForecastDistribution(startWeather, steps): raw probability distribution after N steps
+  - getNextPeriodProbabilities(weatherType): sorted next-period transition probs
+  - formatForecast(regionId, steps): player-readable string with % likelihoods
+  - Created tests/weatherForecastService.test.js - 37 tests, all passing
+
+- Files changed:
+  - server/services/weatherForecastService.js (new)
+  - tests/weatherForecastService.test.js (new)
+  - package.json (added test:weatherForecastService script and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Forecast uses initDistribution() + propagateOne() Markov steps from weatherService transitions
+  - ForecastPeriod: { period, mostLikely, probability, confidence, alternatives, effects }
+  - Confidence: period 1 = 'high', 2 = 'moderate', 3+ = 'low'
+  - alternatives includes all weather types with probability >= 0.10 (threshold for display)
+  - computeForecastDistribution defaults invalid startWeather to CLEAR
+  - Uses WEATHER_TRANSITIONS and getCurrentWeatherType from weatherService
+  - weatherService.reset() needed in tests that set specific weather states
+---
+
+## Iteration N+1 - Add seasonal changes
+- What was implemented:
+  - Created server/services/weatherSeasonService.js - seasonal weather bias system
+  - 4 seasons: SPRING, SUMMER, AUTUMN, WINTER with cycle order
+  - Each season has full seasonal transition tables for all 10 weather types
+  - Seasonal transitions replace base WEATHER_TRANSITIONS when active
+  - Per-region season state (same API pattern as weatherService)
+  - Event system: SEASON_CHANGED fires on setSeason()/advanceSeason()
+  - Created tests/weatherSeasonService.test.js - 42 tests, all passing
+
+- Files changed:
+  - server/services/weatherSeasonService.js (new)
+  - tests/weatherSeasonService.test.js (new)
+  - package.json (added test:weatherSeasonService script and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Season service is at server/services/weatherSeasonService.js
+  - Import: const seasonSvc = require('./services/weatherSeasonService')
+  - Key functions:
+    - getCurrentSeason(regionId) - returns SEASONS.SPRING by default
+    - setSeason(season, regionId) - set season, fires SEASON_CHANGED event
+    - advanceSeason(regionId) - cycles Spring->Summer->Autumn->Winter->Spring
+    - getSeasonalTransitions(weatherType, regionId) - get season-biased transitions
+    - pickNextWeatherForSeason(currentWeather, regionId) - weighted random pick
+    - getMostLikelySeasonalNext(weatherType, regionId) - deterministic most-likely
+    - formatCurrentSeason(regionId), formatSeasonChange(prev, current) - display helpers
+  - SEASONAL_TRANSITIONS overrides base transitions: winter biases snow/blizzard, summer biases clear/heatwave
+  - Probabilities in each transition array must sum to 1.0 (validated by tests)
+  - weatherSeasonService.reset() clears all state including listeners
+  - Integration: pass getSeasonalTransitions() results into weather advancement instead of base WEATHER_TRANSITIONS
+---
+
+## Iteration N - Create weather-based events (storms, droughts)
+- What was implemented:
+  - Created server/services/weatherEventService.js - weather-based world events triggered by sustained severe weather
+  - Created tests/weatherEventService.test.js - 39 passing tests
+
+- Files changed:
+  - server/services/weatherEventService.js (new)
+  - tests/weatherEventService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Features:
+  - 6 event types: STORM_SURGE, GREAT_DROUGHT, BLIZZARD_SIEGE, FLOOD_WARNING, FOG_CURSE, WINDSTORM
+  - Events trigger automatically via processTick() after N consecutive weather ticks of the triggering type
+  - Events end automatically when triggering weather type changes
+  - Per-region event tracking (same pattern as weatherService/weatherSeasonService)
+  - Combined effects aggregation via getActiveEventEffects()
+  - Announcement/end-announcement formatting per event
+  - EVENT_STARTED / EVENT_ENDED listener events
+
+- Learnings for future iterations:
+  - weatherEventService.js is at server/services/weatherEventService.js
+  - Key functions: startEvent(type, regionId), endEvent(type, regionId), processTick(weatherType, regionId)
+  - processTick() is the main driver - call once per weather tick to auto-trigger/end events
+  - EVENT_TRIGGER_THRESHOLDS controls how many ticks needed to trigger each event
+  - EVENT_TRIGGER_WEATHERS maps each event type to which weather types can trigger it
+  - getActiveEventEffects(regionId) returns merged effect object from all active events
+  - reset() clears all state; use in tests
+---
+
+## Iteration N - Add weather display in location description
+- What was implemented:
+  - Added WEATHER_LOCATION_LINES map to weatherService.js - one atmospheric sentence per weather type
+  - Added getWeatherLocationLine(regionId) to weatherService.js - returns the line for current weather
+  - Added weatherService import to visibilityService.js
+  - In getLocationDescription(), inserted weather line after location description (before items/NPCs)
+  - Added weather to sections object in getLocationDescription() return value
+  - Added 11 new tests to tests/weatherService.test.js for getWeatherLocationLine and WEATHER_LOCATION_LINES
+  - All 64 weatherService tests pass, all 57 visibilityService tests pass
+
+- Files changed:
+  - server/services/weatherService.js (added WEATHER_LOCATION_LINES, getWeatherLocationLine, updated exports)
+  - server/services/visibilityService.js (imported weatherService, added weather line to getLocationDescription)
+  - tests/weatherService.test.js (11 new tests for getWeatherLocationLine)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - getWeatherLocationLine(regionId) is the new display function - short single-sentence atmospheric text
+  - WEATHER_LOCATION_LINES[weatherType] holds the raw strings if needed directly
+  - Weather line appears between location.description and items-on-ground in the fullDescription
+  - sections.weather is now populated in getLocationDescription() output
+  - visibilityService now imports weatherService; options.regionId passes region context through
+---
+
+## Iteration N - Create time system (in-game clock)
+- What was implemented:
+  - server/services/timeOfDayService.js - full in-game clock/time-of-day service
+  - 6 time periods: MIDNIGHT (0-3), DAWN (4-5), MORNING (6-11), AFTERNOON (12-17), EVENING (18-21), NIGHT (22-23)
+  - PERIOD_EFFECTS per period: visibilityModifier, monsterSpawnRate, npcActivity, shopOpen, xpModifier, stealthBonus, description
+  - DEFAULT_CONFIG: realSecondsPerGameHour=60 (24-min full day), startHour=8
+  - Functions: getCurrentTime, setTime, advanceTime, getCurrentPeriod, getCurrentEffects, isDaytime, areShopsOpen, isSafeHours, getHoursUntilPeriod, formatCurrentTime, formatTimeStatus, setConfig, getConfig
+  - Event system: HOUR_CHANGED, PERIOD_CHANGED, DAWN, SUNRISE, SUNSET, MIDNIGHT events via on()/off()
+  - Tests: 75 passing
+
+- Files changed:
+  - server/services/timeOfDayService.js (already existed)
+  - tests/timeOfDayService.test.js (already existed, 75 tests)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - timeOfDayService is at server/services/timeOfDayService.js
+  - Import: const timeSvc = require('./services/timeOfDayService')
+  - Key functions: getCurrentTime() returns {hour, minute, day, period, effects, running}
+  - getPeriodForHour(hour) maps 0-23 to TIME_PERIODS constants
+  - areShopsOpen() and isSafeHours() are convenience boolean checks
+  - getHoursUntilPeriod(period) tells how long until a period starts
+  - timeSvc.reset() clears all state; use in tests
+  - Night period (22-23) gives +10% XP bonus; midnight/night have stealthBonus 1.4-1.5
+  - Day advancement tracked via gameTime.day (increments when hour wraps past midnight)
+---
+
+## Iteration N - Add day/night transition mechanics
+- What was implemented:
+  - Created server/services/dayNightTransitionService.js
+  - TRANSITION_MESSAGES: atmospheric message per sequential period transition (6 transitions)
+  - TRANSITION_GAMEPLAY_NOTES: gameplay hints per transition (shop closing, monster warnings, etc.)
+  - TRANSITION_TYPES: DAY_TO_NIGHT, NIGHT_TO_DAY, DAY_PROGRESSION, NIGHT_PROGRESSION
+  - DARK_PERIODS (night/midnight), DIM_PERIODS (dawn/evening), BRIGHT_PERIODS (morning/afternoon)
+  - classifyTransition(from, to): categorizes a period change by gameplay impact
+  - getVisibilityMultiplier(), getMonsterSpawnMultiplier(), getXpMultiplier(), getStealthBonus(): time-aware mechanics
+  - isNighttime(), isDimLight(), isBrightDay(): convenience boolean checks
+  - buildTransitionAnnouncement(), formatTransitionAnnouncement(): full player-facing formatted strings
+  - onTransition(cb) / offTransition(cb): event listener for period changes (wired to timeOfDayService PERIOD_CHANGED)
+  - 50 tests passing in tests/dayNightTransitionService.test.js
+
+- Files changed:
+  - server/services/dayNightTransitionService.js (new)
+  - tests/dayNightTransitionService.test.js (new)
+  - package.json (added test:dayNightTransitionService and added to main test suite)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - dayNightTransitionService is at server/services/dayNightTransitionService.js
+  - Import: const dnSvc = require('./services/dayNightTransitionService')
+  - Key integration points:
+    - onTransition(cb) fires on every period change; payload = { fromPeriod, toPeriod, announcement, effects }
+    - buildTransitionAnnouncement(from, to) returns { message, notes, type, effects } object
+    - formatTransitionAnnouncement(from, to) returns ready-to-display string with bullet notes
+  - Test reset order CRITICAL: timeSvc.reset() THEN svc.reset() — if reversed, svc.reset() re-registers
+    the listener but timeSvc.reset() wipes it, leaving no listener attached
+  - TRANSITION_MESSAGES covers all 6 sequential period transitions; unknown pairs return null/empty
+  - Visibility/spawn/xp/stealth data comes from timeOfDayService PERIOD_EFFECTS via getCurrentEffects()
+---
+
+## Iteration N - Create time-based NPC schedules
+- What was implemented:
+  - Created server/services/npcScheduleService.js - time-based NPC schedule system
+  - 10 NPC schedule types: merchant, guard, innkeeper, farmer, wanderer, quest_giver, healer, banker, blacksmith, entertainer
+  - 10 activity types: sleeping, working, resting, wandering, patrolling, eating, preparing, performing, closed, training
+  - Each type has schedule entries for all 6 time periods (midnight, dawn, morning, afternoon, evening, night)
+  - ACTIVITY_AVAILABILITY maps activities to available:bool and reason string
+  - NPC instance registration (registerNpc/unregisterNpc) with per-instance status tracking
+  - onScheduleChange/offScheduleChange event listeners - fire when registered NPC changes activity
+  - Integrates with timeOfDayService via period_changed event
+  - 75 tests in tests/npcScheduleService.test.js (all passing)
+
+- Files changed:
+  - server/services/npcScheduleService.js (new)
+  - tests/npcScheduleService.test.js (new - 75 tests)
+  - package.json (added npcScheduleService to main test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - npcScheduleService is at server/services/npcScheduleService.js
+  - Import: const npcScheduleSvc = require('./services/npcScheduleService')
+  - Key functions:
+    - getScheduleForPeriod(npcType, period) -> { activity, description }
+    - getNpcActivity(npcType, period) -> activity string
+    - isNpcAvailable(npcType, period) -> boolean
+    - getAvailabilityReason(npcType, period) -> reason string
+    - getCurrentActivity(npcType) -> activity at current game time
+    - isAvailableNow(npcType) -> boolean at current game time
+    - formatNpcScheduleStatus(npcType) -> display string
+    - registerNpc(npcId, scheduleType, { npcName }) -> boolean
+    - unregisterNpc(npcId) -> boolean
+    - getNpcStatus(npcId) -> { npcId, npcName, scheduleType, period, activity, description, available, availabilityReason }
+    - onScheduleChange(cb) / offScheduleChange(cb) - event listener for activity changes
+  - Guard is always patrolling (never sleeps - always available)
+  - Innkeeper is always working from morning through night (stays up for travellers)
+  - Wanderer is always wandering (available at all times)
+  - Entertainer sleeps until morning, performs from evening-night
+  - Reset order: timeSvc.reset() THEN svc.reset() (same as dayNightTransitionService pattern)
+  - onScheduleChange fires only when activity CHANGES; same-activity period changes are ignored
+  - Next Phase 23 task: "Add nighttime enemy difficulty increase"
+---
+---
+
+## Iteration [next] - Add nighttime enemy difficulty increase
+- What was implemented:
+  - Created server/services/nighttimeDifficultyService.js
+    - NIGHT_DIFFICULTY table: per-period attackMultiplier and defenseMultiplier
+    - Midnight: 1.5x attack, 1.25x defense | Night: 1.3x attack, 1.15x defense
+    - Evening/Dawn: mild 1.1x attack bonus | Morning/Afternoon: 1.0x (no bonus)
+    - getCurrentDifficulty(), isNightDifficultyActive(), getNpcAttackModifier(), getNpcDefenseModifier()
+    - applyNightDifficultyToNpcAttack(options), applyNightDifficultyToNpcDefense(options)
+    - getNightDifficultyDescription() returns null at day, descriptive string at night
+  - Modified server/services/damageCalculationService.js processAttack():
+    - NPC attacks: applyNightDifficultyToNpcAttack applied to attack options
+    - Player attacks vs NPC: applyNightDifficultyToNpcDefense applied (NPC harder to hit at night)
+  - Created tests/nighttimeDifficultyService.test.js (20 tests, all passing)
+
+- Files changed:
+  - server/services/nighttimeDifficultyService.js (new)
+  - server/services/damageCalculationService.js (added import + processAttack integration)
+  - tests/nighttimeDifficultyService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - timeOfDayService.setTime(hour, 0) is the best way to set time for testing
+  - damageCalculationService attackModifier and defenseModifier are additive fractions (0.3 = +30%)
+  - Integration point: processAttack() in damageCalculationService - check attackerType === 'npc'
+  - nighttimeDifficultyService is pure (no state, reads timeSvc on each call)
+---
+
+## Iteration N - Create time-based shop hours
+- What was implemented:
+  - Created server/services/shopHoursService.js - time-based shop hours per shop type
+  - 8 shop types: general_store, blacksmith, alchemist, bank, tavern, magic_shop, food_vendor, herbalist
+  - Each shop type has openPeriods (which of 6 time periods it is open), openMessage, closeMessage, closedMessage
+  - isShopOpen(shopType, period) / isShopOpenNow(shopType) - open/closed status checks
+  - getOpenShopsNow() / getClosedShopsNow() - lists all open/closed shops at current time
+  - getHoursUntilOpen(shopType) / getHoursUntilClose(shopType) - countdown helpers
+  - formatShopStatus(shopType) - player-facing string ("The general store is open. Closes in 9 hours.")
+  - getShopAnnouncement(shopType, 'open'|'close') - announcement strings for broadcasting
+  - onShopHoursChange(cb) / offShopHoursChange(cb) - events fire on SHOP_OPENED / SHOP_CLOSED transitions
+  - Integrates with timeOfDayService via period_changed event (same pattern as npcScheduleService)
+  - 56 tests in tests/shopHoursService.test.js (all passing)
+
+- Files changed:
+  - server/services/shopHoursService.js (new)
+  - tests/shopHoursService.test.js (new)
+  - package.json (added shopHoursService to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - shopHoursService is at server/services/shopHoursService.js
+  - Import: const shopHoursSvc = require('./services/shopHoursService')
+  - Key functions:
+    - isShopOpen(shopType, period) - static check for a given period
+    - isShopOpenNow(shopType) - checks current game time
+    - getOpenShopsNow() / getClosedShopsNow() - all open/closed shops now
+    - getHoursUntilOpen(shopType) - 0 if already open, hours until next open window
+    - getHoursUntilClose(shopType) - 0 if already closed, hours until shop closes
+    - formatShopStatus(shopType) - player-facing display string
+    - getShopAnnouncement(shopType, 'open'|'close') - announcement for broadcast
+    - onShopHoursChange(cb) - event: { event: 'shop_opened'|'shop_closed', shopType }
+  - Reset order: timeSvc.reset() THEN svc.reset() (same pattern as npcScheduleService)
+  - Tavern is the only shop open at night (22-23); food_vendor is the earliest (opens at dawn)
+  - All shops closed during midnight (0-3) and dawn (4-5) except food_vendor at dawn
+  - PERIOD_START_HOURS maps period names to their first hour (used for timing calculations)
+---
+
+## Iteration 100 - Add time display in UI
+- What was implemented:
+  - Created GET /api/time endpoint (server/routes/time.js) returning hour, minute, day, period, formatted string, description, shopOpen, isDaytime
+  - Registered /api/time route in server/index.js
+  - Added time display widget to game.html header (#time-display, #time-text, #time-period-label, #time-period-icon)
+  - Created public/js/timeDisplay.js module with polling (30s) and WsMessageHandler integration
+  - Created tests/timeDisplay.test.js with 14 tests covering icon selection and DOM updates
+
+- Files changed:
+  - server/routes/time.js (new)
+  - server/index.js (added timeRoutes)
+  - public/game.html (added time display widget in header)
+  - public/js/timeDisplay.js (new)
+  - tests/timeDisplay.test.js (new)
+
+- Learnings for future iterations:
+  - Time display sits between header-stats and the right-side controls (ws-status, logout)
+  - timeOfDayService.formatCurrentTime() returns "Day N, H:MM AM (period)" - strip the (period) suffix for the text element
+  - Icon color: amber-400 for daytime, slate-400 for nighttime
+  - Poll interval 30s is sufficient since game hour = 60 real seconds
+---

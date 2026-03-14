@@ -17,6 +17,7 @@ const guildRoutes = require('./routes/guild');
 const questRoutes = require('./routes/quest');
 const adminRoutes = require('./routes/admin');
 const leaderboardRoutes = require('./routes/leaderboard');
+const timeRoutes = require('./routes/time');
 
 const path = require('path');
 
@@ -51,6 +52,7 @@ app.use('/api/guild', generalLimiter, guildRoutes);
 app.use('/api/quest', generalLimiter, questRoutes);
 app.use('/api/admin', adminLimiter, adminRoutes);
 app.use('/api/leaderboard', generalLimiter, leaderboardRoutes);
+app.use('/api/time', generalLimiter, timeRoutes);
 
 // Basic routes
 app.get('/', (req, res) => {
