@@ -693,7 +693,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 
 ### Anti-Cheat Measures
 - [x] Create movement validation (prevent teleport hacks)
-- [ ] Add inventory validation (prevent item duplication)
+- [x] Add inventory validation (prevent item duplication)
 - [ ] Create action timing validation (prevent speed hacks)
 - [ ] Add currency transaction auditing
 - [ ] Create automated ban system for flagged accounts
