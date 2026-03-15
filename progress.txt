@@ -14566,3 +14566,120 @@ Total tests: 3299 passing
   - .env.staging.example is safe to commit (no real secrets); actual .env.staging should be gitignored
   - Staging nginx admin location restricts to 127.0.0.1 + 10.0.0.0/8 (internal only)
 ---
+
+## Iteration 476 - Register domain name
+- What was implemented:
+  - Created server/services/domainRegistrationService.js with:
+    - validateDomainFormat(domain): RFC-1123 validation (length, label rules, regex)
+    - getDomain(env) / setDomain(domain, env): read/write GAME_DOMAIN env var with validation
+    - parseDomain(domain): splits into tld, sld, subdomain, apex components
+    - isDomainRegistered(domain, opts): async DNS A-record check via injectable resolve4
+    - checkDnsRecord(domain, type, opts): async check for any DNS record type (A/CNAME/MX/TXT/NS)
+    - generateRegistrationChecklist(domain): 10-step actionable checklist (registrar → SSL cert)
+    - verifyConfiguredDomain(opts): end-to-end check of GAME_DOMAIN format + DNS resolution
+  - 38 tests in tests/domainRegistrationService.test.js — all passing
+
+- Files changed:
+  - server/services/domainRegistrationService.js (new)
+  - tests/domainRegistrationService.test.js (new - 38 tests)
+  - package.json (prepended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - domainRegistrationService is at server/services/domainRegistrationService.js
+  - Import: const domainSvc = require('./services/domainRegistrationService')
+  - Key exports: validateDomainFormat, getDomain, setDomain, parseDomain, isDomainRegistered, checkDnsRecord, generateRegistrationChecklist, verifyConfiguredDomain
+  - Domain stored in GAME_DOMAIN environment variable
+  - All async DNS functions accept injectable opts.resolve4 / opts.resolve for unit testing
+  - DNS errors ENOTFOUND / ENODATA / ESERVFAIL / ECONNREFUSED all return registered:false (not thrown)
+  - Top-level await is NOT valid in CommonJS test files — wrap async tests in main() + main().catch()
+  - Next Phase 25 task: "Configure DNS settings (A records, CNAME)"
+---
+
+## Iteration 477 - Configure DNS settings (A records, CNAME)
+- What was implemented:
+  - Created server/services/dnsConfigService.js with:
+    - buildRequiredRecords(apex, serverIp, stagingIp): returns 4 required DNS records (apex A, www A, staging A, api CNAME)
+    - isValidIpv4(ip): validates IPv4 address format
+    - checkARecord(hostname, expectedIp, opts): async check that A record resolves to expected IP (injectable)
+    - checkCnameRecord(hostname, expectedTarget, opts): async check that CNAME resolves to expected target (injectable)
+    - verifyDnsConfig(apex, serverIp, stagingIp, opts): verifies all required records, returns allRequired boolean + summary
+    - generateZoneFileTemplate(apex, serverIp, stagingIp, ttl): generates full DNS zone file template string
+    - generateDnsConfigReport(apex, serverIp, stagingIp): returns array of record configs with dig commands
+    - getDnsConfigFromEnv(env): reads GAME_DOMAIN, SERVER_IP, STAGING_IP from environment
+  - 40 tests in tests/dnsConfigService.test.js - all passing
+
+- Files changed:
+  - server/services/dnsConfigService.js (new)
+  - tests/dnsConfigService.test.js (new - 40 tests)
+  - package.json (prepended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - dnsConfigService is at server/services/dnsConfigService.js
+  - Import: const dnsConfig = require('./services/dnsConfigService')
+  - Key exports: buildRequiredRecords, isValidIpv4, checkARecord, checkCnameRecord, verifyDnsConfig, generateZoneFileTemplate, generateDnsConfigReport, getDnsConfigFromEnv
+  - Required records: apex A, www A, staging A (all 3 required=true); api CNAME (required=false)
+  - All async DNS functions accept injectable opts.resolve4 / opts.resolveCname for unit testing
+  - CNAME resolution: strip trailing dot from results before comparing (dns.resolveCname may return trailing dot)
+  - Zone file uses $ORIGIN and $TTL directives; serial format is YYYYMMDDnn
+  - Server IP from SERVER_IP env var, staging IP from STAGING_IP env var
+  - Next Phase 25 task: "Set up GoDaddy hosting or VPS"
+---
+
+## Iteration 478 - Set up GoDaddy hosting or VPS
+- What was implemented:
+  - Created server/services/vpsSetupService.js with:
+    - calculateResourceRequirements(maxPlayers): scales RAM/CPU/disk/bandwidth from a 10-player base
+    - getProviderOptions(provider?): comparison table for 6 providers (digitalocean, vultr, linode, godaddy, aws, hetzner)
+    - generateProvisioningChecklist(provider, domain): 12-step VPS setup checklist (SSH, DNS, Node, MySQL, Redis, Nginx, PM2, SSL, UFW, deploy)
+    - validateSshConfig(config): validates host/port/user/keyPath with errors + warnings (root user, default port 22)
+    - checkDeploymentEnv(env): checks required env vars (GAME_DOMAIN, SERVER_IP, DB_*, JWT_SECRET) with warnings for short secret / localhost DB
+    - getVpsConfigFromEnv(env): reads VPS_PROVIDER, VPS_IP, VPS_REGION from environment
+    - generateVerificationChecklist(domain, serverIp): 10 post-provision checks (DNS, HTTP, HTTPS, Node, PM2, MySQL, Redis, Nginx, UFW, SSL)
+  - 82 tests in tests/vpsSetupService.test.js — all passing
+
+- Files changed:
+  - server/services/vpsSetupService.js (new)
+  - tests/vpsSetupService.test.js (new - 82 tests)
+  - package.json (prepended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - vpsSetupService is at server/services/vpsSetupService.js
+  - Import: const vps = require('./services/vpsSetupService')
+  - Key exports: calculateResourceRequirements, getProviderOptions, generateProvisioningChecklist, validateSshConfig, checkDeploymentEnv, getVpsConfigFromEnv, generateVerificationChecklist
+  - Provider lookup is case-insensitive (lowercased before matching PROVIDERS array)
+  - Redis note threshold is >= 50 players; DB replica note is > 100 players
+  - checkDeploymentEnv warns (not errors) for localhost DB_HOST — valid in single-server deployments
+  - Next Phase 25 task: "Add CDN for static assets (optional)"
+---
+
+## Iteration 479 - Add CDN for static assets (optional)
+- What was implemented:
+  - Created server/services/cdnService.js with:
+    - getProviderOptions(opts): returns CDN provider list; supports freeOnly filter (Cloudflare, CloudFront, BunnyCDN, Fastly, KeyCDN)
+    - getAssetCategory(filePath): maps file extension to category (images/fonts/css/js/audio/json/html/unknown)
+    - buildCacheControlHeader(filePath): generates Cache-Control header string based on asset category
+    - buildAssetUrl(assetPath, opts): prepends CDN base URL when CDN_ENABLED=true and CDN_URL is set; no-op otherwise
+    - validateCdnUrl(url): validates CDN URL format (must be http/https, no spaces)
+    - getCdnConfigFromEnv(env): reads CDN_ENABLED, CDN_URL, CDN_PROVIDER from environment
+    - generateSetupChecklist(provider, domain): 12+ step CDN setup checklist (provider-specific for cloudflare/cloudfront)
+    - generateCdnConfigSummary(cdnUrl, provider): generates config summary string with env vars and cache settings
+  - 57 passing tests in tests/cdnService.test.js
+
+- Files changed:
+  - server/services/cdnService.js (new)
+  - tests/cdnService.test.js (new - 57 tests)
+  - package.json (prepended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - cdnService is at server/services/cdnService.js
+  - Import: const cdn = require('./services/cdnService')
+  - CDN controlled by CDN_ENABLED=true/false and CDN_URL env vars
+  - buildAssetUrl() is safe to call regardless of CDN state - returns original path when CDN disabled
+  - Cache max-ages: images/fonts=31536000 (immutable), css/js=86400 (stale-while-revalidate), html=0 (no-store)
+  - STATIC_DIRS exported for use by build tools or Nginx config generators
+  - Next Phase 25 task: "Configure firewall rules"
+---
