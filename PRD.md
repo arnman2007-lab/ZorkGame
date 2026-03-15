@@ -711,7 +711,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add PM2 process manager setup
 - [x] Create database backup automation (daily)
 - [x] Add log rotation configuration
-- [ ] Create server monitoring (uptime, CPU, memory)
+- [x] Create server monitoring (uptime, CPU, memory)
 
 ### Domain & Hosting
 - [ ] Register domain name
