@@ -23,6 +23,27 @@ module.exports = {
       max_restarts: 10,
       min_uptime: '10s',
       kill_timeout: 5000
+    },
+    {
+      name: 'zork-mmorpg-staging',
+      script: 'server/index.js',
+      instances: 1,
+      exec_mode: 'fork',
+      watch: false,
+      env_staging: {
+        NODE_ENV: 'staging',
+        PORT: 3001,
+        DOTENV_CONFIG_PATH: '.env.staging'
+      },
+      max_memory_restart: '256M',
+      log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
+      error_file: 'logs/pm2-staging-error.log',
+      out_file: 'logs/pm2-staging-out.log',
+      merge_logs: true,
+      restart_delay: 5000,
+      max_restarts: 10,
+      min_uptime: '10s',
+      kill_timeout: 5000
     }
   ],
 
@@ -35,6 +56,16 @@ module.exports = {
       path: '/var/www/zork-mmorpg',
       'pre-deploy-local': '',
       'post-deploy': 'npm install && pm2 reload ecosystem.config.js --env production',
+      'pre-setup': ''
+    },
+    staging: {
+      user: 'deploy',
+      host: 'your-server-ip',
+      ref: 'origin/main',
+      repo: 'git@github.com:yourusername/ZorkStyleGame.git',
+      path: '/var/www/zork-mmorpg-staging',
+      'pre-deploy-local': '',
+      'post-deploy': 'npm install && pm2 reload ecosystem.config.js --only zork-mmorpg-staging --env staging',
       'pre-setup': ''
     }
   }

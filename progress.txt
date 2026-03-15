@@ -14332,3 +14332,237 @@ Total tests: 3299 passing
   - CHEAT_TYPES array exported for validation reuse
   - Auth.test.js has 46 pre-existing failures unrelated to this work - safe to ignore
   - Phase 24 is now complete; next work is Phase 25 (Deployment Preparation)
+
+## Iteration N - Create production environment configuration
+- What was implemented:
+  - Created .env.production.example — commented template with all production env vars
+  - Created server/services/productionConfigService.js with:
+    - isProduction(): checks NODE_ENV === 'production'
+    - validateProductionEnv(): checks production-required vars (DB_PASSWORD, REDIS_PASSWORD, CORS_ORIGIN) are set; skips check in non-prod
+    - getSecurityWarnings(): warns about short JWT_SECRET, disabled HTTPS, insecure placeholder values
+    - getProductionConfig(): typed config object covering server, database, auth, redis, ssl, cors, rateLimit, logging, game
+  - 26 tests in tests/productionConfigService.test.js - all passing
+
+- Files changed:
+  - .env.production.example (new)
+  - server/services/productionConfigService.js (new)
+  - tests/productionConfigService.test.js (new - 26 tests)
+  - package.json (appended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - productionConfigService is at server/services/productionConfigService.js
+  - Import: const { validateProductionEnv, getSecurityWarnings, getProductionConfig } = require('./services/productionConfigService')
+  - Test env var override pattern: set vars to '' (empty string) instead of undefined to prevent dotenv re-injection from .env
+  - dotenv does NOT override existing env vars (unless override:true), so deleting a var causes dotenv to re-inject it on re-require
+  - Next Phase 25 task: "Add HTTPS/SSL certificate setup"
+---
+
+## Iteration N - Add HTTPS/SSL certificate setup
+- What was implemented:
+  - Created server/services/sslService.js with:
+    - isEnabled(): checks HTTPS_ENABLED env var
+    - validatePaths(certPath, keyPath, caPath): checks paths are set and files are readable via fs.accessSync
+    - loadCertificateOptions(certPath, keyPath, caPath): reads cert/key/CA files and returns https.createServer options
+    - checkCertificateExpiry(certBuffer): parses cert expiry via Node 20 X509Certificate API
+    - getExpiryWarnings(certBuffer): returns warning strings for expired/critical/warning cert states
+    - isLetsEncryptCert(certPath): detects /etc/letsencrypt/live/ and /etc/letsencrypt/archive/ paths
+    - getSslOptions(): high-level function combining all of the above using env vars
+    - Exports EXPIRY_WARNING_DAYS=30 and EXPIRY_CRITICAL_DAYS=7 constants
+  - 39 tests in tests/sslService.test.js - all passing
+
+- Files changed:
+  - server/services/sslService.js (new)
+  - tests/sslService.test.js (new - 39 tests)
+  - package.json (prepended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - sslService is at server/services/sslService.js
+  - Import: const { isEnabled, validatePaths, loadCertificateOptions, getSslOptions } = require('./services/sslService')
+  - X509Certificate (Node 15+) at require('crypto').X509Certificate - use for cert parsing
+  - CRITICAL: stubbing fs.readFileSync globally BEFORE require() crashes Node module loader (it uses readFileSync internally to load .js files)
+  - Pattern: require the service module FIRST, then stub fs, then call the method directly (don't re-require inside fs stub)
+  - Safe to stub fs.accessSync globally as module loader doesn't use it
+  - withEnv + requireService inside it is safe only when fs.readFileSync is NOT stubbed
+  - Next Phase 25 task: "Create Nginx reverse proxy configuration"
+---
+
+## Iteration N - Create Nginx reverse proxy configuration
+- What was implemented:
+  - Created nginx/nginx.conf - full Nginx reverse proxy config
+  - Created server/services/nginxConfigService.js - validation and generation service
+  - Created tests/nginxConfigService.test.js - 36 tests (all passing)
+
+- Files changed:
+  - nginx/nginx.conf (new)
+  - server/services/nginxConfigService.js (new)
+  - tests/nginxConfigService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - nginx.conf at nginx/nginx.conf in project root
+  - nginxConfigService exports: readNginxConf, validateNginxConf, hasHttpsRedirect, hasWebSocketProxy, hasSecurityHeaders, hasRateLimiting, hasGzipCompression, generateNginxConf
+  - gzip directive in nginx.conf uses extra spaces ("gzip              on;") - check with regex /gzip\s+on/ not includes('gzip on')
+  - WebSocket proxy requires both Upgrade header and "upgrade" connection value
+  - Rate limiting zones defined at top-level (not inside server block): limit_req_zone
+  - Security headers: HSTS, X-Frame-Options, X-Content-Type-Options, X-XSS-Protection
+  - Next Phase 25 tasks: "Add PM2 process manager setup"
+---
+
+## Iteration N - Add PM2 Process Manager Setup
+- What was implemented:
+  - Created ecosystem.config.js in project root
+  - PM2 app config: name 'zork-mmorpg', script 'server/index.js', fork mode
+  - env/env_production sections with NODE_ENV and PORT
+  - max_memory_restart: '512M', restart_delay: 5000, max_restarts: 10
+  - Log files: logs/pm2-error.log and logs/pm2-out.log
+  - deploy section with production target template
+  - Created tests/pm2Config.test.js (9 assertions, all passing)
+
+- Files changed:
+  - ecosystem.config.js (new)
+  - tests/pm2Config.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - PM2 ecosystem file lives at project root as ecosystem.config.js
+  - Use env_production (not env.production) for NODE_ENV=production config
+  - exec_mode: 'fork' (not 'cluster') since WebSocket state is in-process
+  - Start with: pm2 start ecosystem.config.js --env production
+  - Reload (zero-downtime): pm2 reload ecosystem.config.js --env production
+  - kill_timeout: 5000 gives graceful shutdown handler time to flush state
+---
+
+## Iteration N - Create database backup automation (daily)
+- What was implemented:
+  - Created server/services/backupSchedulerService.js with:
+    - start({ db, hour, minute, backupDir, keepDays }): starts the daily backup scheduler
+    - stop(): stops the scheduler, clears the pending timeout
+    - isRunning(): scheduler state check
+    - getConfig() / getLastResult(): introspection helpers
+    - runBackup(cfg): executes one backup cycle (dump + rotate)
+    - executeBackup(dbConfig, outputPath): spawns mysqldump | gzip to outputPath
+    - rotateOldBackups(backupDir, keepDays): deletes backup files older than keepDays
+    - msUntilNext(hour, minute, now): calculates ms until next scheduled time
+    - getNextBackupTime(hour, minute, now): returns next backup Date
+    - formatDateForFilename(date): formats YYYY-MM-DD_HH-MM-SS for backup filenames
+    - buildDumpCommand(dbConfig, outputPath): builds mysqldump cmd args + MYSQL_PWD env
+    - reset(): clears all state (for testing)
+  - Default schedule: 2 AM, keep 7 days, backups/ in project root
+  - Password passed via MYSQL_PWD env var (not shell argument) to avoid exposure
+  - Uses setTimeout (reschedules itself after each run, no external cron library needed)
+  - 26 tests in tests/backupSchedulerService.test.js - all passing
+
+- Files changed:
+  - server/services/backupSchedulerService.js (new)
+  - tests/backupSchedulerService.test.js (new - 26 tests)
+  - package.json (appended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - backupSchedulerService is at server/services/backupSchedulerService.js
+  - Import: const scheduler = require('./services/backupSchedulerService')
+  - Key functions: start, stop, isRunning, runBackup, rotateOldBackups, msUntilNext
+  - Backup filenames: db-backup-YYYY-MM-DD_HH-MM-SS.sql.gz
+  - Rotation deletes files starting with BACKUP_FILENAME_PREFIX older than keepDays
+  - Tests use os.tmpdir() + fs.mkdtempSync() for isolated filesystem tests
+  - utimesSync(path, atime, mtime) to set file mtime for rotation testing
+  - Next Phase 25 task: "Add log rotation configuration"
+---
+
+## Iteration N - Add log rotation configuration
+- What was implemented:
+  - Created server/services/logRotationService.js with:
+    - start({ logDir, logFiles, maxSizeBytes, keepFiles, checkIntervalMs }): starts hourly check scheduler
+    - stop(): stops scheduler, clears pending timer
+    - isRunning() / getConfig() / getLastResult(): introspection helpers
+    - reset(): clears all state (for testing)
+    - shouldRotateBySize(filePath, maxSizeBytes): returns true when file size >= threshold
+    - shouldRotateByDay(filePath, now): returns true when file mtime is a different calendar day
+    - buildArchivePath(logDir, baseName, date): constructs archive filename with timestamp
+    - compressLog(sourcePath, destPath): spawns gzip, pipes source to dest, removes source
+    - pruneOldArchives(logDir, baseName, keepFiles): deletes oldest .gz archives beyond keepFiles
+    - rotateFile(logFilePath, cfg): copies active log → tmp, truncates original, compresses, prunes
+    - runRotation(cfg): iterates all watched logFiles, rotates those meeting size or daily criteria
+  - Defaults: 10 MB max size, 14 rotated archives kept, 1 hour check interval
+  - copytruncate strategy: copy then truncate (no SIGHUP needed, safe with PM2)
+  - Created config/logrotate.conf - system logrotate config for:
+    - app.log / error.log (daily, rotate 14, compress, delaycompress, maxsize 10M)
+    - pm2-out.log / pm2-error.log (daily, rotate 7, maxsize 50M)
+    - nginx access/error logs (daily, rotate 30, maxsize 100M, postrotate nginx reload)
+  - 31 tests in tests/logRotationService.test.js - all passing
+
+- Files changed:
+  - server/services/logRotationService.js (new)
+  - config/logrotate.conf (new)
+  - tests/logRotationService.test.js (new - 31 tests)
+  - package.json (prepended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - logRotationService is at server/services/logRotationService.js
+  - Import: const logRotation = require('./services/logRotationService')
+  - Key exports: start, stop, isRunning, runRotation, rotateFile, pruneOldArchives, shouldRotateBySize, shouldRotateByDay
+  - copytruncate pattern: copyFileSync(src, tmp) then truncateSync(src, 0) then compressLog(tmp, archive)
+  - Archive naming: {baseName}-YYYY-MM-DD_HH-MM-SS.gz (e.g. app-2026-03-15_02-00-00.gz)
+  - System logrotate conf lives at config/logrotate.conf; install with: sudo cp config/logrotate.conf /etc/logrotate.d/zork-mmorpg
+  - pruneOldArchives sorts by mtime ascending, deletes the oldest (archives.length - keepFiles) files
+  - Next Phase 25 task: "Create server monitoring (uptime, CPU, memory)"
+---
+
+## Iteration N - Create server monitoring (uptime, CPU, memory)
+- What was implemented:
+  - Created server/services/serverMonitorService.js with:
+    - start({ intervalMs, historyLimit }): starts polling loop (default 30s, keep 60 snapshots)
+    - stop(): clears pending timer, sets _running=false
+    - isRunning() / getMetrics() / reset(): introspection and test helpers
+    - buildSnapshot(opts): constructs one metrics snapshot (injectable for testing)
+    - getUptimeSeconds(startTime, now): ms since monitor.start()
+    - getProcessUptime(uptimeFn): floor(process.uptime()) in seconds
+    - getCpuPercent(cpusFn, loadavgFn): os.loadavg()[0] / numCpus * 100
+    - getMemoryMetrics(totalMemFn, freeMemFn): totalBytes, freeBytes, usedBytes, usedPercent
+    - getProcessMemory(memUsageFn): heapUsedBytes, heapTotalBytes, rssBytes
+    - _collectSnapshot(): internal snapshot builder called on interval
+  - Snapshot shape: { timestamp, uptimeSeconds, processUptimeSeconds, cpu: { loadAvgPercent, numCpus }, memory: { totalBytes, freeBytes, usedBytes, usedPercent }, processMemory: { heapUsedBytes, heapTotalBytes, rssBytes } }
+  - History ring-buffer: shifts oldest entry when length exceeds historyLimit
+  - getMetrics() returns copy of history (mutation-safe)
+  - 25 tests in tests/serverMonitorService.test.js - all passing
+
+- Files changed:
+  - server/services/serverMonitorService.js (new)
+  - tests/serverMonitorService.test.js (new - 25 tests)
+  - package.json (prepended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - serverMonitorService is at server/services/serverMonitorService.js
+  - Import: const monitor = require('./services/serverMonitorService')
+  - Key exports: start, stop, isRunning, getMetrics, reset, buildSnapshot
+  - CPU metric uses 1-minute load average (os.loadavg()[0]) divided by CPU count
+  - All helpers accept injected functions for unit testing without real OS calls
+  - History is ring-buffered (shift oldest when over historyLimit)
+  - Next Phase 25 task: "Register domain name"
+---
+
+## Iteration 475 - Create staging environment for testing
+- What was implemented:
+  - server/services/stagingConfigService.js: staging config service (isStaging, validateStagingEnv, getStagingWarnings, loadStagingConfig, shouldSeedDatabase, shouldResetOnDeploy)
+  - nginx/nginx.staging.conf: staging Nginx reverse proxy config (port 3001, permissive rate limits, admin restricted to internal network)
+  - .env.staging.example: template for staging environment variables
+  - ecosystem.config.js: added zork-mmorpg-staging PM2 app entry + staging deploy block
+  - tests/stagingConfigService.test.js: 20 passing tests
+
+- Files changed:
+  - server/services/stagingConfigService.js (new)
+  - nginx/nginx.staging.conf (new)
+  - .env.staging.example (new)
+  - ecosystem.config.js (updated)
+  - tests/stagingConfigService.test.js (new)
+
+- Learnings for future iterations:
+  - config.js optionalVariables has PORT='3000' as fallback — staging service reads process.env.PORT directly to use 3001 default
+  - Staging PM2 app uses env_staging key (not env_production); start with: pm2 start ecosystem.config.js --only zork-mmorpg-staging --env staging
+  - .env.staging.example is safe to commit (no real secrets); actual .env.staging should be gitignored
+  - Staging nginx admin location restricts to 127.0.0.1 + 10.0.0.0/8 (internal only)
+---
