@@ -719,7 +719,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Set up GoDaddy hosting or VPS
 - [x] Create staging environment for testing
 - [x] Add CDN for static assets (optional)
-- [ ] Configure firewall rules
+- [x] Configure firewall rules
 - [ ] Create database migration scripts
 
 ### Launch Preparation

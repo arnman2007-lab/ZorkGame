@@ -14683,3 +14683,35 @@ Total tests: 3299 passing
   - STATIC_DIRS exported for use by build tools or Nginx config generators
   - Next Phase 25 task: "Configure firewall rules"
 ---
+
+## Iteration 480 - Configure firewall rules
+- What was implemented:
+  - Created server/services/firewallService.js with:
+    - validatePort(port): validates port numbers (1-65535, integer)
+    - validateRule(rule): validates a firewall rule object (port, protocol, action, direction)
+    - getDefaultRules(opts): returns default game server rules (SSH limit, HTTP/HTTPS allow, MySQL/Redis/Node.js deny); accepts sshPort and gamePort overrides
+    - generateUfwCommands(rules): generates UFW shell commands from rule list (reset, defaults, per-rule, enable, status)
+    - generateIptablesCommands(rules): generates iptables commands (flush, default DROP, loopback, established, per-rule ACCEPT, netfilter-persistent save)
+    - generateFirewallChecklist(opts): returns setup checklist; supports tool (ufw/iptables), sshPort, hasRedis options
+    - getFirewallConfigFromEnv(env): reads FIREWALL_TOOL, SSH_PORT, GAME_WS_PORT, ENABLE_FAIL2BAN from environment
+    - generateVerificationChecklist(sshPort): 10-step post-setup verification list
+    - isSensitivePort(port): returns true for database/cache ports (MySQL, Redis, Postgres, MongoDB, etc.)
+    - generateFirewallReport(rules): generates summary string of allowed/denied ports
+  - 93 tests in tests/firewallService.test.js — all passing
+
+- Files changed:
+  - server/services/firewallService.js (new)
+  - tests/firewallService.test.js (new - 93 tests)
+  - package.json (prepended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - firewallService is at server/services/firewallService.js
+  - Import: const fw = require('./services/firewallService')
+  - Key exports: validatePort, validateRule, getDefaultRules, generateUfwCommands, generateIptablesCommands, generateFirewallChecklist, getFirewallConfigFromEnv, generateVerificationChecklist, isSensitivePort, generateFirewallReport
+  - Default rules: SSH (limit/22), HTTP (allow/80), HTTPS (allow/443), Node.js (deny/3000), MySQL (deny/3306), Redis (deny/6379)
+  - getDefaultRules() returns shallow copies — does not mutate DEFAULT_RULES constant
+  - generateUfwCommands always wraps rules with reset + default deny incoming/allow outgoing + enable + status
+  - Sensitive ports: 3306 (MySQL), 5432 (Postgres), 6379 (Redis), 27017 (MongoDB), 5984 (CouchDB), 9200 (Elasticsearch), 2181 (ZooKeeper)
+  - Next Phase 25 task: "Create database migration scripts"
+---
