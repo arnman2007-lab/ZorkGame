@@ -723,7 +723,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create database migration scripts
 
 ### Launch Preparation
-- [ ] Create player terms of service
+- [x] Create player terms of service
 - [ ] Add privacy policy page
 - [ ] Create FAQ/help documentation
 - [ ] Add bug report system
