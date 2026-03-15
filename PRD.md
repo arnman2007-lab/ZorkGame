@@ -728,7 +728,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create FAQ/help documentation
 - [x] Add bug report system
 - [x] Create player feedback form
-- [ ] Add social media links (future)
+- [x] Add social media links (future)
 - [ ] Create launch announcement plan
 
 ---
