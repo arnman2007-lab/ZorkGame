@@ -696,7 +696,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Add inventory validation (prevent item duplication)
 - [x] Create action timing validation (prevent speed hacks)
 - [x] Add currency transaction auditing
-- [ ] Create automated ban system for flagged accounts
+- [x] Create automated ban system for flagged accounts
 - [ ] Add manual review queue for moderators
 - [ ] Create cheat report system for players
 

@@ -14214,3 +14214,63 @@ Total tests: 3299 passing
   - resetCharacterState(characterId) clears all state on logout
   - Next Phase 24 task: "Add currency transaction auditing"
 ---
+
+## Iteration N - Add currency transaction auditing
+- What was implemented:
+  - Created server/services/currencyTransactionAuditService.js
+  - Records all currency transactions (add/remove/transfer) with type, amount, character IDs, balances, reason, success flag, and timestamp
+  - Three anomaly detectors:
+    1. Large transaction (> 100,000 copper / 10 gold) → low severity report
+    2. Rapid transactions (> 20 per 60s per character) → medium/high severity based on volume
+    3. Failed transaction burst (> 10 failures per 60s per character) → high severity (duplication attempt signal)
+  - Integrates with suspiciousActivityDetector (reportSuspiciousActivity)
+  - Admin API: getAuditLog(characterId), getRecentTransactions(characterId, windowMs), getLargeTransactions([threshold]), getFailedTransactions(), getAllTransactions(), getCharacterRate(characterId)
+  - Audit log capped at 10,000 entries to prevent unbounded memory growth
+  - 30 tests in tests/currencyTransactionAuditService.test.js - all passing
+
+- Files changed:
+  - server/services/currencyTransactionAuditService.js (new)
+  - tests/currencyTransactionAuditService.test.js (new - 30 tests)
+  - package.json (appended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - currencyTransactionAuditService is at server/services/currencyTransactionAuditService.js
+  - Import: const { recordTransaction, getAuditLog, getRecentTransactions } = require('./services/currencyTransactionAuditService')
+  - Call recordTransaction({type, characterId, amount, previousBalance, newBalance, reason, success}) after every currency operation
+  - For transfers: use fromCharacterId and toCharacterId instead of characterId; both get rate-tracked
+  - suspicious activity stub pattern: set require.cache[require.resolve('../server/middleware/suspiciousActivityDetector')] before requiring service
+  - Next Phase 24 task: "Create automated ban system for flagged accounts"
+---
+
+## Iteration N - Create automated ban system for flagged accounts
+- What was implemented:
+  - Created server/services/automatedBanService.js
+  - evaluateFlag(key, flagInfo): evaluates a single flagged entity against thresholds:
+    1. Permanent ban for reason substrings matching permanentBanTriggers (item duplication, speed hack, teleport hack, currency manipulation)
+    2. 7-day ban when flag count >= excessiveFlagsThreshold (10) — any severity
+    3. 24-hour ban when severity === 'high' && count >= highSeverityThreshold (3)
+  - processFlaggedEntities(): scans all listFlagged() results and bans those meeting thresholds; skips already-banned keys
+  - banAccount(key, reason, durationMs, autoBanned): stores ban in bannedAccounts Map; also calls banIp() for non-user keys
+  - unbanAccount(key), getBanInfo(key), isBanned(key), listBannedAccounts()
+  - Expired temporary bans are pruned on read (getBanInfo / listBannedAccounts)
+  - Full config API: updateConfig, resetConfig, getConfig, DEFAULT_CONFIG
+  - 34 tests in tests/automatedBanService.test.js — all passing
+
+- Files changed:
+  - server/services/automatedBanService.js (new)
+  - tests/automatedBanService.test.js (new - 34 tests)
+  - package.json (appended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - automatedBanService is at server/services/automatedBanService.js
+  - Import: const { evaluateFlag, processFlaggedEntities, isBanned, banAccount } = require('./services/automatedBanService')
+  - Call evaluateFlag(key, getFlagInfo(key)) after every reportSuspiciousActivity call to act on new flags
+  - IP keys (no 'user:' prefix) → also bans via ipBanMiddleware.banIp()
+  - User keys ('user:42') → stored only in bannedAccounts Map
+  - processFlaggedEntities() is a sweep that can be run on a schedule to catch missed flags
+  - Stub pattern for ipBanMiddleware: set require.cache before requiring the service (same as suspiciousActivityDetector stub)
+  - Timing-sensitive sort tests: assert both keys present + bannedAt ordering rather than exact index position
+  - Next Phase 24 task: "Add manual review queue for moderators"
+---
