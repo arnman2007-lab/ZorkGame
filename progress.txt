@@ -14715,3 +14715,78 @@ Total tests: 3299 passing
   - Sensitive ports: 3306 (MySQL), 5432 (Postgres), 6379 (Redis), 27017 (MongoDB), 5984 (CouchDB), 9200 (Elasticsearch), 2181 (ZooKeeper)
   - Next Phase 25 task: "Create database migration scripts"
 ---
+
+## Iteration N - Create database migration scripts
+- What was implemented:
+  - Created database/migrationScripts.js with production-ready migration management
+  - Features: getMigrationStatus, runMigrations (with dryRun option), rollbackMigrations, validateEnvironment
+  - CLI commands: run, status, dry-run, rollback, validate
+  - Created tests/migrationScripts.test.js with 13 tests (all passing)
+
+- Files changed:
+  - database/migrationScripts.js (new)
+  - tests/migrationScripts.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - DB_NAME env var maps to 'database' config key, not 'name' - watch this mapping
+  - Use Module._load patching to mock mysql2/promise without jest
+  - rollbackMigrations extracts table name from pattern: NNN_create_TABLE_table.sql
+  - validateEnvironment accepts config object with lowercase keys: { host, user, password, database }
+---
+
+## Iteration N - Create player terms of service
+- What was implemented:
+  - Created public/terms.html with full Terms of Service page
+  - 13 sections: Acceptance, Eligibility, Account Responsibility, Prohibited Conduct, Virtual Items, Enforcement, Service Availability, Intellectual Property, Privacy, Disclaimers, Liability, Changes, Contact
+  - Matches existing dark theme (slate-900 bg, amber-400 headings, Tailwind CSS)
+  - Links to login, register, privacy policy, feedback, and bug report pages
+  - Created tests/termsOfService.test.js with 11 tests (all passing)
+
+- Files changed:
+  - public/terms.html (new)
+  - tests/termsOfService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Launch preparation pages (terms, privacy, FAQ, etc.) are static HTML in public/
+  - Tests for static HTML pages use fs.readFileSync and string matching - no server needed
+  - Follow dark theme: bg-slate-900 body, text-slate-300 body text, text-amber-300/400 headings
+  - Navigation links at bottom of page: login.html, register.html, related pages
+---
+
+## Iteration 483 - Add Privacy Policy Page
+- What was implemented:
+  - Created public/privacy.html with full privacy policy (11 sections)
+  - Created tests/privacyPolicy.test.js with 12 tests (all pass)
+  - Sections: Introduction, Information We Collect, How We Use, Retention, Sharing, Cookies, Security, Children's Privacy, Your Rights, Changes, Contact
+
+- Files changed:
+  - public/privacy.html (new)
+  - tests/privacyPolicy.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Follow same HTML/test pattern as terms.html / termsOfService.test.js for static legal pages
+  - Tests use fs.readFileSync + string assertions (no server needed)
+  - Dark theme: bg-slate-900 text-slate-100, amber-400 headings, tailwind.min.css
+---
+
+## Iteration N - Create FAQ/help documentation
+- What was implemented:
+  - Created public/faq.html - comprehensive FAQ and help page
+  - Covers 10 sections: Getting Started, Characters & Races, Commands & Controls, Combat, Inventory & Items, Economy & Trading, Quests, Crafting, Chat & Social, Account & Technical
+  - Includes quick navigation links to each section
+  - Full command reference with monospace code blocks
+  - Consistent dark theme (bg-slate-900, amber-400 headings, tailwind.min.css) matching terms.html and privacy.html
+
+- Files changed:
+  - public/faq.html (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Static HTML pages go in public/ - served automatically by Express static middleware
+  - Follow same HTML pattern as terms.html / privacy.html (dark theme, amber headings, tailwind.min.css)
+  - No route registration needed for static files in public/
+  - 46 pre-existing test failures exist (auth/CSRF tests) - unrelated to static page work
+---
