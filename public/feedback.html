@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zork MMORPG — Player Feedback</title>
+  <link rel="stylesheet" href="/css/tailwind.min.css" />
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+
+  <div class="max-w-2xl mx-auto px-6 py-12">
+    <div class="mb-8">
+      <h1 class="text-3xl font-bold text-amber-400 mb-1">Zork MMORPG</h1>
+      <h2 class="text-xl text-slate-300">Player Feedback</h2>
+      <p class="text-slate-500 text-sm mt-1">Help us improve the game. All feedback is appreciated.</p>
+    </div>
+
+    <!-- Success message (hidden by default) -->
+    <div id="success-msg" class="hidden mb-6 bg-green-900 border border-green-600 text-green-200 rounded-lg px-5 py-4 text-sm">
+      <p class="font-semibold text-green-300 mb-1">Thank you for your feedback!</p>
+      <p>Your submission has been received. We read every response.</p>
+    </div>
+
+    <!-- Error message (hidden by default) -->
+    <div id="error-msg" class="hidden mb-6 bg-red-900 border border-red-600 text-red-200 rounded-lg px-5 py-4 text-sm">
+      <p id="error-text">An error occurred. Please try again.</p>
+    </div>
+
+    <form id="feedback-form" class="space-y-6" novalidate>
+
+      <!-- Category -->
+      <div>
+        <label for="category" class="block text-sm font-medium text-slate-300 mb-1">
+          Category <span class="text-red-400">*</span>
+        </label>
+        <select id="category" name="category" required
+          class="w-full bg-slate-800 border border-slate-600 text-slate-100 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+          <option value="">— Select a category —</option>
+          <option value="gameplay">Gameplay</option>
+          <option value="ui">User Interface</option>
+          <option value="performance">Performance</option>
+          <option value="suggestion">Suggestion / Feature Request</option>
+          <option value="balance">Balance</option>
+          <option value="other">Other</option>
+        </select>
+        <p id="category-error" class="hidden text-red-400 text-xs mt-1">Please select a category.</p>
+      </div>
+
+      <!-- Subject -->
+      <div>
+        <label for="subject" class="block text-sm font-medium text-slate-300 mb-1">
+          Subject <span class="text-slate-500 font-normal">(optional)</span>
+        </label>
+        <input type="text" id="subject" name="subject" maxlength="120"
+          placeholder="Brief summary of your feedback"
+          class="w-full bg-slate-800 border border-slate-600 text-slate-100 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 placeholder-slate-500" />
+      </div>
+
+      <!-- Message -->
+      <div>
+        <label for="message" class="block text-sm font-medium text-slate-300 mb-1">
+          Feedback <span class="text-red-400">*</span>
+        </label>
+        <textarea id="message" name="message" required rows="5" maxlength="2000"
+          placeholder="Tell us what you think — what's working well, what could be improved, or any ideas you have..."
+          class="w-full bg-slate-800 border border-slate-600 text-slate-100 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 placeholder-slate-500 resize-y"></textarea>
+        <div class="flex justify-between items-center mt-1">
+          <p id="message-error" class="hidden text-red-400 text-xs">Please enter your feedback.</p>
+          <p id="char-count" class="text-slate-500 text-xs ml-auto">0 / 2000</p>
+        </div>
+      </div>
+
+      <!-- Rating -->
+      <div>
+        <label class="block text-sm font-medium text-slate-300 mb-2">
+          Overall Rating <span class="text-slate-500 font-normal">(optional)</span>
+        </label>
+        <div class="flex gap-2" role="group" aria-label="Rating">
+          <template id="star-tpl">
+            <!-- rendered by JS -->
+          </template>
+          <button type="button" data-rating="1" aria-label="1 star"
+            class="star-btn text-2xl text-slate-600 hover:text-amber-400 focus:outline-none focus:text-amber-400 transition-colors">★</button>
+          <button type="button" data-rating="2" aria-label="2 stars"
+            class="star-btn text-2xl text-slate-600 hover:text-amber-400 focus:outline-none focus:text-amber-400 transition-colors">★</button>
+          <button type="button" data-rating="3" aria-label="3 stars"
+            class="star-btn text-2xl text-slate-600 hover:text-amber-400 focus:outline-none focus:text-amber-400 transition-colors">★</button>
+          <button type="button" data-rating="4" aria-label="4 stars"
+            class="star-btn text-2xl text-slate-600 hover:text-amber-400 focus:outline-none focus:text-amber-400 transition-colors">★</button>
+          <button type="button" data-rating="5" aria-label="5 stars"
+            class="star-btn text-2xl text-slate-600 hover:text-amber-400 focus:outline-none focus:text-amber-400 transition-colors">★</button>
+          <span id="rating-label" class="text-slate-500 text-sm self-center ml-2"></span>
+        </div>
+        <input type="hidden" id="rating" name="rating" value="" />
+      </div>
+
+      <!-- Contact (optional) -->
+      <div>
+        <label for="contact" class="block text-sm font-medium text-slate-300 mb-1">
+          Email / Username <span class="text-slate-500 font-normal">(optional — if you'd like a reply)</span>
+        </label>
+        <input type="text" id="contact" name="contact" maxlength="200"
+          placeholder="your@email.com or in-game username"
+          class="w-full bg-slate-800 border border-slate-600 text-slate-100 rounded-lg px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 placeholder-slate-500" />
+      </div>
+
+      <!-- Submit -->
+      <div class="pt-2">
+        <button type="submit" id="submit-btn"
+          class="w-full sm:w-auto bg-amber-500 hover:bg-amber-400 active:bg-amber-600 text-slate-900 font-semibold px-8 py-3 rounded-lg text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-amber-400">
+          Submit Feedback
+        </button>
+      </div>
+
+    </form>
+
+    <!-- Other links -->
+    <div class="mt-10 pt-6 border-t border-slate-700 text-sm text-slate-500 space-y-1">
+      <p>Found a bug? Use the <a href="/faq.html#support" class="text-amber-400 hover:text-amber-200">bug report form</a> for technical issues.</p>
+      <p><a href="/faq.html" class="text-amber-400 hover:text-amber-200">FAQ &amp; Help</a> &mdash;
+         <a href="/terms.html" class="text-amber-400 hover:text-amber-200">Terms of Service</a> &mdash;
+         <a href="/privacy.html" class="text-amber-400 hover:text-amber-200">Privacy Policy</a></p>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const form = document.getElementById('feedback-form');
+      const successMsg = document.getElementById('success-msg');
+      const errorMsg = document.getElementById('error-msg');
+      const errorText = document.getElementById('error-text');
+      const submitBtn = document.getElementById('submit-btn');
+      const messageInput = document.getElementById('message');
+      const charCount = document.getElementById('char-count');
+      const ratingInput = document.getElementById('rating');
+      const ratingLabel = document.getElementById('rating-label');
+      const starBtns = document.querySelectorAll('.star-btn');
+
+      const RATING_LABELS = ['', 'Poor', 'Fair', 'Good', 'Great', 'Excellent'];
+
+      // ── Character counter ──
+      messageInput.addEventListener('input', () => {
+        const len = messageInput.value.length;
+        charCount.textContent = `${len} / 2000`;
+        charCount.className = len > 1800
+          ? 'text-amber-400 text-xs ml-auto'
+          : 'text-slate-500 text-xs ml-auto';
+      });
+
+      // ── Star rating ──
+      let selectedRating = 0;
+
+      function updateStars(rating) {
+        starBtns.forEach(btn => {
+          const val = parseInt(btn.dataset.rating, 10);
+          btn.className = btn.className.replace(/text-(slate-600|amber-400)/g,
+            val <= rating ? 'text-amber-400' : 'text-slate-600');
+        });
+        ratingLabel.textContent = rating ? RATING_LABELS[rating] : '';
+      }
+
+      starBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = parseInt(btn.dataset.rating, 10);
+          if (val === selectedRating) {
+            // Toggle off
+            selectedRating = 0;
+            ratingInput.value = '';
+          } else {
+            selectedRating = val;
+            ratingInput.value = val;
+          }
+          updateStars(selectedRating);
+        });
+
+        btn.addEventListener('mouseenter', () => updateStars(parseInt(btn.dataset.rating, 10)));
+        btn.addEventListener('mouseleave', () => updateStars(selectedRating));
+      });
+
+      // ── Validation helpers ──
+      function showFieldError(id, show) {
+        const el = document.getElementById(id);
+        if (el) el.className = el.className.replace('hidden', '').trim() + (show ? '' : ' hidden');
+      }
+
+      function validate() {
+        let ok = true;
+        const category = document.getElementById('category').value;
+        const message = messageInput.value.trim();
+
+        if (!category) { showFieldError('category-error', true); ok = false; }
+        else { showFieldError('category-error', false); }
+
+        if (!message) { showFieldError('message-error', true); ok = false; }
+        else { showFieldError('message-error', false); }
+
+        return ok;
+      }
+
+      // ── Submit ──
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        successMsg.classList.add('hidden');
+        errorMsg.classList.add('hidden');
+
+        if (!validate()) return;
+
+        const payload = {
+          category: document.getElementById('category').value,
+          subject: document.getElementById('subject').value.trim(),
+          message: messageInput.value.trim(),
+          contact: document.getElementById('contact').value.trim()
+        };
+        const rval = parseInt(ratingInput.value, 10);
+        if (rval >= 1 && rval <= 5) payload.rating = rval;
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Submitting…';
+
+        try {
+          const res = await fetch('/api/feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (res.ok) {
+            form.reset();
+            selectedRating = 0;
+            ratingInput.value = '';
+            updateStars(0);
+            charCount.textContent = '0 / 2000';
+            successMsg.classList.remove('hidden');
+            successMsg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          } else {
+            const data = await res.json().catch(() => ({}));
+            errorText.textContent = data.message || 'Submission failed. Please try again.';
+            errorMsg.classList.remove('hidden');
+          }
+        } catch (_) {
+          // Offline or network error — store locally and show success anyway
+          const pending = JSON.parse(localStorage.getItem('pendingFeedback') || '[]');
+          pending.push({ ...payload, submittedAt: new Date().toISOString() });
+          localStorage.setItem('pendingFeedback', JSON.stringify(pending));
+
+          form.reset();
+          selectedRating = 0;
+          ratingInput.value = '';
+          updateStars(0);
+          charCount.textContent = '0 / 2000';
+          successMsg.classList.remove('hidden');
+          successMsg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } finally {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Submit Feedback';
+        }
+      });
+    })();
+  </script>
+
+</body>
+</html>
