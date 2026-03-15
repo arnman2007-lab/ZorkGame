@@ -714,7 +714,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create server monitoring (uptime, CPU, memory)
 
 ### Domain & Hosting
-- [ ] Register domain name
+- [x] Register domain name
 - [ ] Configure DNS settings (A records, CNAME)
 - [ ] Set up GoDaddy hosting or VPS
 - [x] Create staging environment for testing
