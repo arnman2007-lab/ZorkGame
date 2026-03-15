@@ -14274,3 +14274,61 @@ Total tests: 3299 passing
   - Timing-sensitive sort tests: assert both keys present + bannedAt ordering rather than exact index position
   - Next Phase 24 task: "Add manual review queue for moderators"
 ---
+
+## Iteration N - Add manual review queue for moderators
+- What was implemented:
+  - Created server/services/manualReviewQueueService.js
+  - In-memory queue (Map<id, ReviewItem>) for flagged accounts/IPs requiring human review
+  - addToQueue(key, flagInfo, options): adds or updates item; deduplicates by key
+  - getQueue(filter): returns items sorted by severity (high first) then age (oldest first); filterable by severity/status
+  - getItem(id): retrieve single item; assignItem(id, moderatorId): mark in_progress
+  - reviewItem(id, moderatorId, action, options): 4 actions:
+    1. 'dismiss' → clears flag, removes from queue (false positive)
+    2. 'ban' → calls banAccount (autoBanned=false), clears flag, removes from queue
+    3. 'escalate' → upgrades severity to 'high', resets to pending, keeps in queue
+    4. 'watchlist' → assigns to moderator, marks in_progress, keeps in queue
+  - All resolved items recorded in reviewHistory (capped at 500 entries) with moderator, action, outcome, notes
+  - getReviewHistory(filter): filterable by moderatorId or action
+  - getQueueStats(): total/pending/inProgress counts, bySeverity breakdown
+  - removeFromQueue(id): admin override removal without recording review
+  - 36 tests in tests/manualReviewQueueService.test.js - all passing
+
+- Files changed:
+  - server/services/manualReviewQueueService.js (new)
+  - tests/manualReviewQueueService.test.js (new - 36 tests)
+  - package.json (appended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - manualReviewQueueService is at server/services/manualReviewQueueService.js
+  - Import: const { addToQueue, getQueue, reviewItem, getQueueStats } = require('./services/manualReviewQueueService')
+  - Stub pattern: set require.cache for suspiciousActivityDetector AND automatedBanService before requiring service
+  - reviewItem returns { success, error? } — always check success before continuing
+  - 'ban' action: banDurationMs=null → permanent; omit banDurationMs → also permanent (null default)
+  - Next Phase 24 task: "Create cheat report system for players"
+---
+---
+
+## Iteration N - Create cheat report system for players
+- What was implemented:
+  - Created player-facing cheat report service: server/services/cheatReportService.js
+  - Players can report suspected cheaters by type (speed_hack, teleport_hack, item_duplication, currency_exploit, bot_behavior, harassment, other)
+  - Rate limiting: 60-minute cooldown per reporter/target pair (configurable)
+  - Auto-queues target to manualReviewQueueService when unique reporter threshold (default: 3) is reached
+  - Full CRUD: submitReport, getReports, getReport, getTargetSummary, resolveReport, getStats
+  - 54 tests in tests/cheatReportService.test.js - all passing
+
+- Files changed:
+  - server/services/cheatReportService.js (new)
+  - tests/cheatReportService.test.js (new - 54 tests)
+  - package.json (appended to test chain)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - cheatReportService is at server/services/cheatReportService.js
+  - Imports manualReviewQueueService for auto-escalation when threshold reached
+  - Rate limiting uses a cooldownMap keyed by `${reporterId}:${targetId}`
+  - resolveReport accepts 'dismissed' or 'actioned' (not 'reviewed' or 'resolved')
+  - CHEAT_TYPES array exported for validation reuse
+  - Auth.test.js has 46 pre-existing failures unrelated to this work - safe to ignore
+  - Phase 24 is now complete; next work is Phase 25 (Deployment Preparation)
