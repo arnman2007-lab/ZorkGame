@@ -720,7 +720,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 - [x] Create staging environment for testing
 - [x] Add CDN for static assets (optional)
 - [x] Configure firewall rules
-- [ ] Create database migration scripts
+- [x] Create database migration scripts
 
 ### Launch Preparation
 - [ ] Create player terms of service
