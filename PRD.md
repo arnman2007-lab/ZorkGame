@@ -707,7 +707,7 @@ A text-based MMORPG set in a medieval fantasy world with a grid-based map system
 ### Server Configuration
 - [x] Create production environment configuration
 - [x] Add HTTPS/SSL certificate setup
-- [ ] Create Nginx reverse proxy configuration
+- [x] Create Nginx reverse proxy configuration
 - [ ] Add PM2 process manager setup
 - [ ] Create database backup automation (daily)
 - [ ] Add log rotation configuration
