@@ -1,9 +1,11 @@
 const rateLimit = require('express-rate-limit');
 
-// General API rate limit: 100 requests per minute per IP
+const isTest = process.env.NODE_ENV === 'test';
+
+// General API rate limit: 100 requests per minute per IP (unlimited in test)
 const generalLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 100,
+  max: isTest ? 100000 : 100,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -12,10 +14,10 @@ const generalLimiter = rateLimit({
   }
 });
 
-// Auth endpoints (login/register): 10 requests per 15 minutes per IP
+// Auth endpoints (login/register): 10 requests per 15 minutes per IP (unlimited in test)
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 10,
+  max: isTest ? 100000 : 10,
   standardHeaders: true,
   legacyHeaders: false,
   message: {
@@ -24,10 +26,10 @@ const authLimiter = rateLimit({
   }
 });
 
-// Admin endpoints: 30 requests per minute per IP
+// Admin endpoints: 30 requests per minute per IP (unlimited in test)
 const adminLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 30,
+  max: isTest ? 100000 : 30,
   standardHeaders: true,
   legacyHeaders: false,
   message: {

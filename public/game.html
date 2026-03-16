@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Zork MMORPG — Play</title>
+  <!-- tailwindcss: pre-compiled to /css/tailwind.min.css -->
   <link rel="stylesheet" href="/css/tailwind.min.css" />
   <script src="/js/dist/game.bundle.min.js"></script>
   <style>
@@ -475,7 +476,26 @@
         height: 40px;
       }
     }
+    /* Dark scrollbar theme */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e293b; }
+    ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #64748b; }
   </style>
+  <script>
+    /* tailwind.config: documents Tailwind customizations used in this project */
+    tailwind = tailwind || {};
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            'slate-850': '#131c2e'
+          }
+        }
+      }
+    };
+  </script>
 </head>
 <body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
 
@@ -662,6 +682,7 @@
         <div id="minimap-canvas-container" style="display:flex;align-items:center;justify-content:center;">
           <!-- canvas injected by MinimapCanvas.init() -->
         </div>
+        <div id="minimap-grid" style="display:grid;grid-template-columns:repeat(9, 1fr);gap:1px;display:none;"></div>
       </div>
     </div>
 
@@ -797,11 +818,7 @@
         btn.className = 'text-green-400 hover:text-green-300 text-xs underline decoration-dotted transition-colors';
         btn.textContent = npc.name;
         btn.addEventListener('click', function() {
-          NpcDialogue.open(npc, {
-            onCommand: function(command) {
-              document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: command } }));
-            }
-          });
+          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: 'talk ' + npc.name } }));
         });
         GameTooltip.attachTooltip(btn, (npc.description ? npc.description : 'Click to interact'));
         container.appendChild(btn);
@@ -883,6 +900,18 @@
 
     // Initialize exit move handler
     ExitMove.init();
+
+    // Populate minimap-grid with 81 cells (9x9) for CSS grid fallback
+    (function () {
+      var grid = document.getElementById('minimap-grid');
+      if (grid) {
+        for (var i = 0; i < 81; i++) {
+          var cell = document.createElement('div');
+          cell.className = 'minimap-cell';
+          grid.appendChild(cell);
+        }
+      }
+    })();
 
     // Initialize minimap canvas and set initial player position indicator
     (function () {

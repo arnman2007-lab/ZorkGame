@@ -860,10 +860,10 @@ async function runAllAsyncTests() {
   // Test level up detection
   await asyncTest('addSkillExperience should detect level up', async () => {
     resetMockDb();
-    // Set up character at level 1 with 90 exp (close to level 2)
-    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 90 };
+    // Set up character at level 1 with 140 exp (close to level 2, which requires 150 exp)
+    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 140 };
 
-    // Add 20 exp to cross level 2 threshold (100 exp needed)
+    // Add 20 exp to cross level 2 threshold (150 exp needed)
     const result = await skillExpServiceMocked.addSkillExperience(1, 'swords', 20);
 
     assertEqual(result.success, true, 'Should succeed');
@@ -1008,9 +1008,9 @@ async function runAllAsyncTests() {
 
   await asyncTest('addMultipleSkillExperience should track level ups', async () => {
     resetMockDb();
-    // Set up character close to level up
-    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 90 };
-    mockDbData['1_defense'] = { id: 2, skill_level: 1, experience: 90 };
+    // Set up character close to level up (level 2 requires 150 exp)
+    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 140 };
+    mockDbData['1_defense'] = { id: 2, skill_level: 1, experience: 140 };
 
     const result = await skillExpServiceMocked.addMultipleSkillExperience(1, [
       { skillName: 'swords', expAmount: 20 },
@@ -1038,7 +1038,7 @@ async function runAllAsyncTests() {
   // Test previewSkillExperience
   await asyncTest('previewSkillExperience should preview without modifying', async () => {
     resetMockDb();
-    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 90 };
+    mockDbData['1_swords'] = { id: 1, skill_level: 1, experience: 140 };
     const initialQueryCount = mockQueryResults.length;
 
     const result = await skillExpServiceMocked.previewSkillExperience(1, 'swords', 20);

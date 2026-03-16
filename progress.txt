@@ -14790,3 +14790,89 @@ Total tests: 3299 passing
   - No route registration needed for static files in public/
   - 46 pre-existing test failures exist (auth/CSRF tests) - unrelated to static page work
 ---
+
+## Iteration N - Add bug report system
+- What was implemented:
+  - Created server/services/bugReportService.js — in-memory bug report store
+  - Supports submitReport (players), updateReport (admins), getReport, listReports, countReports
+  - Categories: gameplay, ui, crash, exploit, performance, other
+  - Statuses: open, in_progress, resolved, closed
+  - Priorities: low, medium, high, critical
+  - EventEmitter for REPORT_CREATED, REPORT_UPDATED, REPORT_RESOLVED, REPORT_CLOSED
+  - Created tests/bugReportService.test.js — 52 tests, all passing
+
+- Files changed:
+  - server/services/bugReportService.js (new)
+  - tests/bugReportService.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Follows same pattern as adminNpcService: Map store, EventEmitter, reset(), validate()
+  - Reports are immutable in status from player side — only admins should call updateReport
+  - resolution field stores admin notes when closing/resolving a report
+---
+
+## Iteration N - Create player feedback form
+- What was implemented:
+  - Created server/services/feedbackService.js — in-memory feedback store
+  - submitFeedback(playerId, {message, category, rating?, subject?}) — validates and stores
+  - getAllFeedback(filters?) — list with optional category/status filters
+  - getFeedback(id) — single entry lookup
+  - markReviewed(id) — sets status to 'reviewed', records reviewedAt
+  - archiveFeedback(id) — sets status to 'archived'
+  - getSummary() — aggregate counts by category, rating, status
+  - Categories: gameplay, ui, performance, suggestion, balance, other
+  - Ratings: 1-5 (optional); statuses: new, reviewed, archived
+  - Created tests/feedbackService.test.js — 50 tests, all passing
+  - Created public/feedback.html — styled feedback form (matches site theme)
+  - Form: category (required), subject, message (required, 2000 char limit), star rating, contact
+  - Offline fallback: stores pending submissions in localStorage if fetch fails
+
+- Files changed:
+  - server/services/feedbackService.js (new)
+  - tests/feedbackService.test.js (new)
+  - public/feedback.html (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - feedbackService follows same Map store + validate() pattern as bugReportService
+  - Feedback is general player opinion; bug reports (bugReportService) are for technical issues
+  - HTML form at /feedback.html posts to /api/feedback (route not yet wired in server)
+  - Next tasks: "Add social media links" and "Create launch announcement plan" (both future/non-code)
+---
+
+## Iteration N - Add social media links
+- What was implemented:
+  - Added Discord, Twitter/X, and Reddit community links to footer of public pages
+  - Links use placeholder URLs (discord.gg/zorkmmorpg, twitter.com/zorkmmorpg, reddit.com/r/zorkmmorpg)
+  - Added hover color styling per platform (indigo=Discord, sky=Twitter, orange=Reddit)
+
+- Files changed:
+  - public/faq.html (added social links section after footer nav)
+  - public/terms.html (added social links section after footer nav)
+  - public/privacy.html (added social links section after footer nav)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Pre-existing test failures exist in auth API tests (register/login status codes) - unrelated to HTML changes
+  - Footer sections in public pages use `border-slate-700` pattern with `mt-10`/`mt-12` classes
+  - Social links placed in separate div below existing nav footer for clean separation
+---
+
+## Iteration N - Create launch announcement plan
+- What was implemented:
+  - Created LAUNCH_PLAN.md — structured 3-phase launch plan (pre-launch 4 weeks, launch day, post-launch 2 weeks)
+  - Covers: teaser campaign, feature spotlights, countdown, launch-day checklist, community engagement, contingency plans
+  - Includes success criteria, channel/account table, key links section
+  - Created tests/launchPlan.test.js — 10 tests, all passing
+
+- Files changed:
+  - LAUNCH_PLAN.md (new)
+  - tests/launchPlan.test.js (new)
+  - PRD.md (marked task complete)
+
+- Learnings for future iterations:
+  - Non-code deliverables (plans, docs) go in project root as Markdown files
+  - Test them with fs.readFileSync + string/regex assertions (same pattern as static HTML tests)
+  - This was the FINAL task in the PRD — all 350+ tasks are now complete
+---

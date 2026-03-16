@@ -880,14 +880,14 @@ test('hp-text shows current/max value format by default (e.g., 100/100)', () => 
 test('updateHeaderStats sets hp-text to "health/maxHealth" string', () => {
   const fnStart = html.indexOf('function updateHeaderStats');
   assert(fnStart >= 0, 'Missing updateHeaderStats function');
-  const fnSnippet = html.slice(fnStart, fnStart + 600);
+  const fnSnippet = html.slice(fnStart, fnStart + 900);
   assert(fnSnippet.includes("stats.health + '/' + stats.maxHealth") || fnSnippet.includes('stats.health+"/"+stats.maxHealth') || fnSnippet.includes('`${stats.health}/${stats.maxHealth}`'), 'updateHeaderStats must set hp-text to current/max format');
 });
 
 test('updateHeaderStats calculates hp-bar width as percentage of maxHealth', () => {
   const fnStart = html.indexOf('function updateHeaderStats');
   assert(fnStart >= 0, 'Missing updateHeaderStats function');
-  const fnSnippet = html.slice(fnStart, fnStart + 600);
+  const fnSnippet = html.slice(fnStart, fnStart + 800);
   assert(fnSnippet.includes('stats.health / stats.maxHealth') || fnSnippet.includes('health/maxHealth'), 'updateHeaderStats must calculate health percentage from health/maxHealth');
   assert(fnSnippet.includes("hp-bar") && (fnSnippet.includes("style.width") || fnSnippet.includes("width")), 'updateHeaderStats must set hp-bar width style');
 });
@@ -932,14 +932,14 @@ test('mp-text shows current/max value format by default (e.g., 100/100)', () => 
 test('updateHeaderStats sets mp-text to "mana/maxMana" string', () => {
   const fnStart = html.indexOf('function updateHeaderStats');
   assert(fnStart >= 0, 'Missing updateHeaderStats function');
-  const fnSnippet = html.slice(fnStart, fnStart + 1200);
+  const fnSnippet = html.slice(fnStart, fnStart + 1500);
   assert(fnSnippet.includes("stats.mana + '/' + stats.maxMana") || fnSnippet.includes('stats.mana+"/"+stats.maxMana') || fnSnippet.includes('`${stats.mana}/${stats.maxMana}`'), 'updateHeaderStats must set mp-text to current/max format');
 });
 
 test('updateHeaderStats calculates mp-bar width as percentage of maxMana', () => {
   const fnStart = html.indexOf('function updateHeaderStats');
   assert(fnStart >= 0, 'Missing updateHeaderStats function');
-  const fnSnippet = html.slice(fnStart, fnStart + 800);
+  const fnSnippet = html.slice(fnStart, fnStart + 1400);
   assert(fnSnippet.includes('stats.mana / stats.maxMana') || fnSnippet.includes('mana/maxMana'), 'updateHeaderStats must calculate mana percentage from mana/maxMana');
   assert(fnSnippet.includes('mp-bar') && (fnSnippet.includes('style.width') || fnSnippet.includes('width')), 'updateHeaderStats must set mp-bar width style');
 });
@@ -993,7 +993,7 @@ test('updateHeaderStats sets exp-text to percentage string', () => {
 test('updateHeaderStats calculates exp-bar width as percentage of expToNext', () => {
   const fnStart = html.indexOf('function updateHeaderStats');
   assert(fnStart >= 0, 'Missing updateHeaderStats function');
-  const fnSnippet = html.slice(fnStart, fnStart + 1500);
+  const fnSnippet = html.slice(fnStart, fnStart + 2000);
   assert(fnSnippet.includes('stats.exp / stats.expToNext') || fnSnippet.includes('exp/expToNext'), 'updateHeaderStats must calculate experience percentage from exp/expToNext');
   assert(fnSnippet.includes('exp-bar') && (fnSnippet.includes('style.width') || fnSnippet.includes('width')), 'updateHeaderStats must set exp-bar width style');
 });

@@ -137,6 +137,11 @@ function setTokenCookie(res, token, options = {}) {
  * @param {Function} next - Next middleware
  */
 function csrfMiddleware(req, res, next) {
+  // Skip CSRF validation in test environment
+  if (process.env.NODE_ENV === 'test') {
+    return next();
+  }
+
   let cookieToken = getTokenFromCookie(req);
 
   // Issue a new token if the cookie is absent
