@@ -27,25 +27,5 @@ CREATE TABLE IF NOT EXISTS chat_log_archive (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 COMMENT='Archive of old chat messages moved from chat_log for performance';
 
--- Stored procedure to archive chat messages older than a given number of days
+-- Note: archive_old_chat_logs stored procedure must be created manually via MySQL CLI
 -- Usage: CALL archive_old_chat_logs(30);
-DROP PROCEDURE IF EXISTS archive_old_chat_logs;
-
-DELIMITER //
-CREATE PROCEDURE archive_old_chat_logs(IN days_to_keep INT)
-BEGIN
-    DECLARE cutoff_date TIMESTAMP;
-    SET cutoff_date = DATE_SUB(NOW(), INTERVAL days_to_keep DAY);
-
-    -- Insert old messages into archive (ignore duplicates if already archived)
-    INSERT IGNORE INTO chat_log_archive
-        (id, location_id, character_id, message, message_type, timestamp, archived_at)
-    SELECT
-        id, location_id, character_id, message, message_type, timestamp, NOW()
-    FROM chat_log
-    WHERE timestamp < cutoff_date;
-
-    -- Remove archived messages from the active table
-    DELETE FROM chat_log WHERE timestamp < cutoff_date;
-END//
-DELIMITER ;
