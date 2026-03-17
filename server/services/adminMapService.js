@@ -96,11 +96,15 @@ function getMap(mapId) {
 }
 
 function listMaps({ search = '', limit = 50, offset = 0 } = {}) {
-  const q = `%${search}%`;
+  // LIMIT/OFFSET are interpolated directly (not params) — mysql2 execute() rejects
+  // parameterized LIMIT/OFFSET in GROUP BY queries. Values are always validated integers.
+  const lim = Math.max(1, Math.floor(Number(limit)));
+  const off = Math.max(0, Math.floor(Number(offset)));
+  const base = `SELECT m.*, COUNT(l.id) AS location_count FROM maps m LEFT JOIN locations l ON l.map_id = m.id`;
   const sql = search
-    ? 'SELECT m.*, (SELECT COUNT(*) FROM locations l WHERE l.map_id = m.id) AS location_count FROM maps m WHERE m.name LIKE ? OR m.description LIKE ? ORDER BY m.id LIMIT ? OFFSET ?'
-    : 'SELECT m.*, (SELECT COUNT(*) FROM locations l WHERE l.map_id = m.id) AS location_count FROM maps m ORDER BY m.id LIMIT ? OFFSET ?';
-  const params = search ? [q, q, limit, offset] : [limit, offset];
+    ? `${base} WHERE m.name LIKE ? OR m.description LIKE ? GROUP BY m.id ORDER BY m.id LIMIT ${lim} OFFSET ${off}`
+    : `${base} GROUP BY m.id ORDER BY m.id LIMIT ${lim} OFFSET ${off}`;
+  const params = search ? [`%${search}%`, `%${search}%`] : [];
   return db.query(sql, params).then(rows =>
     rows.map(m => ({ id: m.id, name: m.name, description: m.description, width: m.width, height: m.height, is_instance: !!m.is_instance, location_count: m.location_count }))
   );

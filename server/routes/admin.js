@@ -669,6 +669,21 @@ router.delete('/maps/:id', authenticate, requireEditContent, async (req, res) =>
   } catch (e) { return res.error(e.message, {}, 500); }
 });
 
+/** GET /api/admin/maps/:mapId/locations */
+router.get('/maps/:mapId/locations', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const mapId = parseInt(req.params.mapId, 10);
+    const { x, y } = req.query;
+    if (x !== undefined && y !== undefined) {
+      const loc = await mapMgmt.getLocationAt(mapId, Number(x), Number(y));
+      if (!loc) return res.error('Location not found', { code: ErrorCodes.NOT_FOUND }, 404);
+      return res.success({ location: loc });
+    }
+    const locations = await mapMgmt.getLocationsForMap(mapId);
+    return res.success({ locations, total: locations.length });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
 /** POST /api/admin/maps/:mapId/locations */
 router.post('/maps/:mapId/locations', authenticate, requireEditContent, async (req, res) => {
   try {
