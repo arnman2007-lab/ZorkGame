@@ -1710,6 +1710,7 @@ async function deleteNpc(npcId) {
 let editingMapId = null;
 let selectedMapId = null;
 let selectedMapData = null;
+let gridLocMap = {};   // cache of locations visible in current viewport
 let editingLocId = null;
 let editingLocX = null;
 let editingLocY = null;
@@ -1774,12 +1775,12 @@ async function renderGrid() {
   // Fetch only the visible viewport from the server
   const xMax = offsetX + COLS - 1;
   const yMax = offsetY + ROWS - 1;
-  let locMap = {};
+  gridLocMap = {};
   try {
     const res = await apiFetch(`/api/admin/maps/${selectedMapId}/locations?x_min=${offsetX}&y_min=${offsetY}&x_max=${xMax}&y_max=${yMax}`);
     if (res.status === 'success') {
       for (const loc of res.data.locations) {
-        locMap[`${loc.x},${loc.y}`] = loc;
+        gridLocMap[`${loc.x},${loc.y}`] = loc;
       }
     }
   } catch(e) { /* render grid with empty cells on error */ }
@@ -1795,10 +1796,11 @@ async function renderGrid() {
         continue;
       }
 
-      const loc = locMap[`${x},${y}`];
-      let bg = loc ? (loc.is_safe_zone ? 'bg-blue-700 hover:bg-blue-600 border-blue-600' : 'bg-green-700 hover:bg-green-600 border-green-600') : 'bg-slate-600 hover:bg-slate-500 border-slate-500';
-      const title = loc ? `${loc.title} (${x},${y})` : `Empty (${x},${y})`;
-      html += `<div class="w-6 h-6 border ${bg} cursor-pointer transition-colors" onclick="openLocationModal(${x},${y})" title="${title}"></div>`;
+      const loc = gridLocMap[`${x},${y}`];
+      const bg = loc ? (loc.is_safe_zone ? 'bg-blue-700 hover:bg-blue-600 border-blue-600' : 'bg-green-700 hover:bg-green-600 border-green-600') : 'bg-slate-600 hover:bg-slate-500 border-slate-500';
+      // Show just the title (no appended coords — many titles already contain coords from the seed)
+      const tooltip = loc ? loc.title : `Empty (${x},${y})`;
+      html += `<div class="w-6 h-6 border ${bg} cursor-pointer transition-colors" onclick="openLocationModal(${x},${y})" title="${tooltip}"></div>`;
     }
   }
   grid.innerHTML = html;
@@ -1871,40 +1873,27 @@ async function deleteMap(mapId) {
 
 // ── Location Modal ─────────────────────────────────────────────────────────
 
-async function openLocationModal(x, y) {
+function openLocationModal(x, y) {
   if (!selectedMapData) return;
   editingLocX = x;
   editingLocY = y;
-  editingLocId = null;
 
-  document.getElementById('location-modal-title').textContent = 'Loading…';
-  document.getElementById('location-coords').textContent = `Coordinates: (${x}, ${y}) on map "${selectedMapData.name}"`;
-  document.getElementById('loc-title').value = '';
-  document.getElementById('loc-desc').value = '';
-  document.getElementById('loc-safe').checked = false;
+  // Use the cached viewport data — no extra fetch needed
+  const loc = gridLocMap[`${x},${y}`] || null;
+  editingLocId = loc ? loc.id : null;
+
+  document.getElementById('location-modal-title').textContent = loc ? 'Edit Location' : 'Add Location';
+  document.getElementById('location-coords').textContent = `(${x}, ${y}) — ${selectedMapData.name}`;
+  document.getElementById('loc-title').value = loc ? loc.title : `Location (${x},${y})`;
+  document.getElementById('loc-desc').value = loc ? (loc.description || '') : '';
+  document.getElementById('loc-safe').checked = loc ? !!loc.is_safe_zone : false;
   document.getElementById('location-modal-error').classList.add('hidden');
-  document.getElementById('location-delete-btn').classList.add('hidden');
-  document.getElementById('location-modal').classList.remove('hidden');
 
-  // Fetch the actual location data from the server
-  try {
-    const res = await apiFetch(`/api/admin/maps/${selectedMapId}/locations?x=${x}&y=${y}`);
-    if (res.status === 'success') {
-      const loc = res.data.location;
-      editingLocId = loc.id;
-      document.getElementById('location-modal-title').textContent = 'Edit Location';
-      document.getElementById('loc-title').value = loc.title || '';
-      document.getElementById('loc-desc').value = loc.description || '';
-      document.getElementById('loc-safe').checked = !!loc.is_safe_zone;
-      document.getElementById('location-delete-btn').classList.remove('hidden');
-    } else {
-      document.getElementById('location-modal-title').textContent = 'Add Location';
-      document.getElementById('loc-title').value = `Location (${x},${y})`;
-    }
-  } catch(e) {
-    document.getElementById('location-modal-title').textContent = 'Add Location';
-    document.getElementById('loc-title').value = `Location (${x},${y})`;
-  }
+  const delBtn = document.getElementById('location-delete-btn');
+  if (loc) delBtn.classList.remove('hidden');
+  else delBtn.classList.add('hidden');
+
+  document.getElementById('location-modal').classList.remove('hidden');
 }
 
 function closeLocationModal() {
