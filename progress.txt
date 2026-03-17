@@ -1,3 +1,45 @@
+## Session: 2026-03-17 — Claude (post-restart recovery)
+### Current Status
+All map work from the previous session survived the restart as uncommitted changes.
+
+### Problem that was being solved:
+The Main Island map and all other maps were programmatically generated in seed files
+rather than stored in MySQL. The admin map editor used an in-memory catalog
+(adminMapService.js) — maps were never persisted to MySQL, disappeared on restart,
+and couldn't be edited via admin UI.
+
+### What was completed in the pre-restart session:
+
+1. **Seeds created and run** (database/seed.js, database/seedExits.js, database/seeds/*.js)
+   - 17 seed files: races, classes, items, all map areas, NPCs, enemies, quests, recipes
+   - seedExits.js auto-generates bidirectional N/S/E/W exits between adjacent locations
+
+2. **Maps now in MySQL** (verified):
+   - 8 maps: Main Island (1000x1000), House/Shop/Inn/Castle interiors, Dungeon L1, Cave, Teleport Hub
+   - 1,001,225 locations in `locations` table
+   - 4,000,540 exits in `location_exits` table
+
+3. **adminMapService.js rewritten** — was in-memory, now all CRUD uses MySQL
+   - getMap avoids loading 1M locations at once (returns count + empty array, use pagination)
+
+4. **admin.js routes** — updated to async/await since service now returns Promises
+
+5. **websocket.js overhauled**:
+   - moveCharacter() — looks up location_exits in DB, updates character x/y
+   - getCharacterLocation() — reads location title/desc/exits/NPCs from DB
+   - Disconnect handling broadcasts departure message to location
+
+6. **Frontend**: game.html, admin/index.html, login.html, characters.html, service worker,
+   character/login/register API JS files updated
+
+### What's next:
+- [ ] Verify admin map editor lists all 8 maps correctly
+- [ ] Test player movement (n/s/e/w should use DB exits)
+- [ ] Test player spawns at starting location (500,500 on Main Island, map_id=1)
+- [ ] Admin grid view for large maps needs pagination (Main Island = 1M cells, capped at 2000)
+
+---
+
 ## Iteration 1 - Create database schema for users table
 - What was implemented:
   - Created SQL migration file: database/migrations/001_create_users_table.sql

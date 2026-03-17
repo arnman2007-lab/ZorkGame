@@ -1,6 +1,6 @@
 // Service Worker for Zork MMORPG - Offline Support
-const CACHE_NAME = 'zork-mmorpg-v1';
-const STATIC_CACHE_NAME = 'zork-static-v1';
+const CACHE_NAME = 'zork-mmorpg-v2';
+const STATIC_CACHE_NAME = 'zork-static-v2';
 
 const STATIC_ASSETS = [
   '/',
@@ -65,24 +65,25 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first for static assets
+  // HTML pages: always network-first so players get fresh content
+  if (url.pathname.endsWith('.html') || url.pathname === '/' || request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request).catch(() => caches.match(OFFLINE_PAGE))
+    );
+    return;
+  }
+
+  // Cache-first for JS/CSS static assets only
   event.respondWith(
     caches.match(request).then((cached) => {
       if (cached) return cached;
       return fetch(request).then((response) => {
-        // Cache successful responses for static assets
-        if (response.ok && (url.pathname.endsWith('.js') || url.pathname.endsWith('.css') || url.pathname.endsWith('.html'))) {
+        if (response.ok && (url.pathname.endsWith('.js') || url.pathname.endsWith('.css'))) {
           const clone = response.clone();
           caches.open(STATIC_CACHE_NAME).then((cache) => cache.put(request, clone));
         }
         return response;
-      }).catch(() => {
-        // Fallback to offline page for navigation requests
-        if (request.mode === 'navigate') {
-          return caches.match(OFFLINE_PAGE);
-        }
-        return new Response('Offline', { status: 503 });
-      });
+      }).catch(() => new Response('Offline', { status: 503 }));
     })
   );
 });

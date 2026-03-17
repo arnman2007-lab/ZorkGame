@@ -952,7 +952,24 @@ let adminState = {
   expiresAt: null
 };
 
+function saveAdminSession() {
+  sessionStorage.setItem('adminState', JSON.stringify(adminState));
+}
+
+function clearAdminSession() {
+  sessionStorage.removeItem('adminState');
+}
+
 // ─── Login ───────────────────────────────────────────────────────────────────
+function errMsg(e, fallback) {
+  return (e && typeof e === 'object' ? e.message : e) || fallback || 'Error';
+}
+
+function getCsrfToken() {
+  const match = document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/);
+  return match ? decodeURIComponent(match[1]) : '';
+}
+
 async function adminLogin() {
   const username = document.getElementById('login-username').value.trim();
   const password = document.getElementById('login-password').value;
@@ -964,16 +981,18 @@ async function adminLogin() {
     return;
   }
 
+  const csrfToken = getCsrfToken();
+
   try {
     // Step 1: normal user login to get JWT
     const authRes = await fetch('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password })
+      headers: { 'Content-Type': 'application/json', 'x-csrf-token': csrfToken },
+      body: JSON.stringify({ login: username, password })
     });
     const authData = await authRes.json();
-    if (!authData.success) {
-      showLoginError(authData.error || 'Login failed');
+    if (authData.status !== 'success') {
+      showLoginError((authData.data && authData.data.message) || authData.message || 'Login failed');
       return;
     }
     const token = authData.data && authData.data.token;
@@ -982,11 +1001,11 @@ async function adminLogin() {
     // Step 2: admin login to verify admin privilege + create admin session
     const adminRes = await fetch('/api/admin/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token }
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token, 'x-csrf-token': csrfToken }
     });
     const adminData = await adminRes.json();
-    if (!adminData.success) {
-      showLoginError(adminData.error || 'Not an admin account');
+    if (adminData.status !== 'success') {
+      showLoginError((adminData.data && adminData.data.message) || adminData.message || 'Not an admin account');
       return;
     }
 
@@ -996,6 +1015,7 @@ async function adminLogin() {
     adminState.username = username;
     adminState.expiresAt = adminData.data.expiresAt;
 
+    saveAdminSession();
     showAdminPanel();
   } catch (e) {
     showLoginError('Connection error: ' + e.message);
@@ -1033,7 +1053,8 @@ async function adminLogout() {
       body: JSON.stringify({ sessionId: adminState.sessionId })
     }).catch(() => {});
   }
-  adminState = { token: null, sessionId: null, level: null, username: null };
+  adminState = { token: null, sessionId: null, level: null, username: null, expiresAt: null };
+  clearAdminSession();
   document.getElementById('admin-panel').classList.add('hidden');
   document.getElementById('login-screen').classList.remove('hidden');
   document.getElementById('login-password').value = '';
@@ -1107,8 +1128,8 @@ async function loadStats() {
 
   try {
     const data = await apiFetch('/api/admin/stats');
-    if (!data.success) {
-      console.error('Stats load failed:', data.error);
+    if (data.status !== 'success') {
+      console.error('Stats load failed:', errMsg(data.error));
       ['stats-uptime'].forEach(id => setText(id, 'Error'));
       return;
     }
@@ -1164,8 +1185,8 @@ async function loadActionLog() {
 
   try {
     const data = await apiFetch('/api/admin/action-log?' + params.toString());
-    if (!data.success) {
-      el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error || 'Failed'}</p>`;
+    if (data.status !== 'success') {
+      el.innerHTML = `<p class="text-red-400 text-sm p-4">${errMsg(data.error, 'Failed')}</p>`;
       return;
     }
     const entries = data.data.entries || [];
@@ -1203,8 +1224,8 @@ async function loadAdmins() {
   const el = document.getElementById('admins-content');
   try {
     const data = await apiFetch('/api/admin/roles');
-    if (!data.success) {
-      el.innerHTML = `<p class="text-red-400 text-sm">${data.error || 'Not authorized'}</p>`;
+    if (data.status !== 'success') {
+      el.innerHTML = `<p class="text-red-400 text-sm">${errMsg(data.error, 'Not authorized')}</p>`;
       return;
     }
     const admins = data.data.admins || [];
@@ -1245,7 +1266,7 @@ async function loadMaintenance() {
 async function refreshMaintenanceStatus() {
   try {
     const data = await apiFetch('/api/admin/maintenance');
-    if (!data.success) return;
+    if (data.status !== 'success') return;
     const s = data.data.status;
     const badge = document.getElementById('maintenance-badge');
     const msgEl = document.getElementById('maintenance-message-display');
@@ -1287,7 +1308,7 @@ async function loadMaintenanceLog() {
   const el = document.getElementById('maintenance-log-content');
   try {
     const data = await apiFetch('/api/admin/maintenance/log?limit=20');
-    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error}</p>`; return; }
+    if (data.status !== 'success') { el.innerHTML = `<p class="text-red-400 text-sm p-4">${errMsg(data.error)}</p>`; return; }
     const entries = data.data.entries || [];
     if (!entries.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No log entries yet.</p>'; return; }
     el.innerHTML = `<table class="w-full text-xs">
@@ -1327,8 +1348,8 @@ async function submitEnableMaintenance() {
   const message = document.getElementById('maintenance-message-input').value.trim();
   const body = message ? { message } : {};
   const data = await apiFetch('/api/admin/maintenance/enable', { method: 'POST', body: JSON.stringify(body) });
-  if (!data.success) {
-    errEl.textContent = data.error || 'Failed to enable maintenance mode';
+  if (data.status !== 'success') {
+    errEl.textContent = errMsg(data.error, 'Failed to enable maintenance mode');
     errEl.classList.remove('hidden');
     return;
   }
@@ -1338,7 +1359,7 @@ async function submitEnableMaintenance() {
 
 async function disableMaintenance() {
   const data = await apiFetch('/api/admin/maintenance/disable', { method: 'POST', body: JSON.stringify({}) });
-  if (!data.success) { alert('Failed to disable: ' + (data.error || 'unknown error')); return; }
+  if (data.status !== 'success') { alert('Failed to disable: ' + (errMsg(data.error, 'unknown error'))); return; }
   await loadMaintenance();
 }
 
@@ -1350,7 +1371,7 @@ async function loadPlayers() {
   const search = document.getElementById('player-search').value.trim();
   try {
     const data = await apiFetch('/api/admin/players?search=' + encodeURIComponent(search) + '&limit=50');
-    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error}</p>`; return; }
+    if (data.status !== 'success') { el.innerHTML = `<p class="text-red-400 text-sm p-4">${errMsg(data.error)}</p>`; return; }
     const players = data.data.players || [];
     if (!players.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No players found.</p>'; return; }
     el.innerHTML = `<table class="w-full text-sm">
@@ -1381,7 +1402,7 @@ async function showBans() {
   const el = document.getElementById('players-content');
   try {
     const data = await apiFetch('/api/admin/players/bans/list');
-    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error}</p>`; return; }
+    if (data.status !== 'success') { el.innerHTML = `<p class="text-red-400 text-sm p-4">${errMsg(data.error)}</p>`; return; }
     const bans = data.data.bans || [];
     if (!bans.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No active bans.</p>'; return; }
     el.innerHTML = `<table class="w-full text-sm">
@@ -1444,7 +1465,7 @@ async function loadItems() {
   const type = document.getElementById('item-type-filter').value;
   try {
     const data = await apiFetch(`/api/admin/items?search=${encodeURIComponent(search)}&type=${type}&limit=50`);
-    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error}</p>`; return; }
+    if (data.status !== 'success') { el.innerHTML = `<p class="text-red-400 text-sm p-4">${errMsg(data.error)}</p>`; return; }
 
     // Populate type dropdowns on first load
     const types = data.data.types || [];
@@ -1512,7 +1533,7 @@ async function openItemModal(itemId) {
   } else {
     titleEl.textContent = 'Edit Item';
     const res = await apiFetch(`/api/admin/items/${itemId}`);
-    if (!res.success) return;
+    if (res.status !== 'success') return;
     const item = res.data.item;
     document.getElementById('item-name').value = item.name;
     document.getElementById('item-desc').value = item.description || '';
@@ -1552,7 +1573,7 @@ async function submitItem() {
   const url = editingItemId ? `/api/admin/items/${editingItemId}` : '/api/admin/items';
   const method = editingItemId ? 'PATCH' : 'POST';
   const res = await apiFetch(url, { method, body: JSON.stringify(body) });
-  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+  if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed'); errEl.classList.remove('hidden'); return; }
 
   closeItemModal();
   loadItems();
@@ -1573,7 +1594,7 @@ async function loadNpcs() {
   const npc_type = document.getElementById('npc-type-filter').value;
   try {
     const data = await apiFetch(`/api/admin/npcs?search=${encodeURIComponent(search)}&npc_type=${npc_type}&limit=50`);
-    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-sm p-4">${data.error}</p>`; return; }
+    if (data.status !== 'success') { el.innerHTML = `<p class="text-red-400 text-sm p-4">${errMsg(data.error)}</p>`; return; }
 
     const types = data.data.types || [];
     const filterSel = document.getElementById('npc-type-filter');
@@ -1636,7 +1657,7 @@ async function openNpcModal(npcId) {
     document.getElementById('npc-dialogue').value = '{}';
   } else {
     const res = await apiFetch(`/api/admin/npcs/${npcId}`);
-    if (!res.success) return;
+    if (res.status !== 'success') return;
     const n = res.data.npc;
     document.getElementById('npc-name').value = n.name;
     document.getElementById('npc-desc').value = n.description || '';
@@ -1674,7 +1695,7 @@ async function submitNpc() {
   const url = editingNpcId ? `/api/admin/npcs/${editingNpcId}` : '/api/admin/npcs';
   const method = editingNpcId ? 'PATCH' : 'POST';
   const res = await apiFetch(url, { method, body: JSON.stringify(body) });
-  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+  if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed'); errEl.classList.remove('hidden'); return; }
   closeNpcModal();
   loadNpcs();
 }
@@ -1697,7 +1718,7 @@ async function loadMaps() {
   const el = document.getElementById('map-list');
   try {
     const data = await apiFetch('/api/admin/maps?limit=100');
-    if (!data.success) { el.innerHTML = `<p class="text-red-400 text-xs p-2">${data.error}</p>`; return; }
+    if (data.status !== 'success') { el.innerHTML = `<p class="text-red-400 text-xs p-2">${errMsg(data.error)}</p>`; return; }
     const maps = data.data.maps || [];
     if (!maps.length) { el.innerHTML = '<p class="text-slate-500 text-xs p-2">No maps yet. Click "+ New" to create one.</p>'; return; }
     el.innerHTML = maps.map(m => `
@@ -1717,7 +1738,7 @@ async function selectMap(mapId) {
   const empty = document.getElementById('map-editor-empty');
   try {
     const data = await apiFetch(`/api/admin/maps/${mapId}`);
-    if (!data.success) return;
+    if (data.status !== 'success') return;
     selectedMapData = data.data.map;
 
     panel.classList.remove('hidden');
@@ -1786,7 +1807,7 @@ async function openMapModal(mapId) {
   } else {
     document.getElementById('map-modal-title').textContent = 'Edit Map';
     const res = await apiFetch(`/api/admin/maps/${mapId}`);
-    if (!res.success) return;
+    if (res.status !== 'success') return;
     const m = res.data.map;
     document.getElementById('map-name').value = m.name;
     document.getElementById('map-desc').value = m.description || '';
@@ -1817,7 +1838,7 @@ async function submitMap() {
   const url = editingMapId ? `/api/admin/maps/${editingMapId}` : '/api/admin/maps';
   const method = editingMapId ? 'PATCH' : 'POST';
   const res = await apiFetch(url, { method, body: JSON.stringify(body) });
-  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+  if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed'); errEl.classList.remove('hidden'); return; }
 
   const savedId = res.data.map && res.data.map.id;
   closeMapModal();
@@ -1887,7 +1908,7 @@ async function submitLocation() {
       { method: 'POST', body: JSON.stringify(body) });
   }
 
-  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+  if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed'); errEl.classList.remove('hidden'); return; }
   closeLocationModal();
   selectMap(selectedMapId);
 }
@@ -1909,7 +1930,7 @@ async function loadRaces() {
   const el = document.getElementById('races-content');
   el.innerHTML = '<p class="text-slate-400 text-sm p-4">Loading…</p>';
   const data = await apiFetch(`/api/admin/races?search=${encodeURIComponent(search)}&limit=100`);
-  if (!data.success) { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load races.</p>'; return; }
+  if (data.status !== 'success') { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load races.</p>'; return; }
   const races = data.data && data.data.races || [];
   if (!races.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No races found.</p>'; return; }
   el.innerHTML = `
@@ -1949,7 +1970,7 @@ function openRaceModal(raceId) {
   if (raceId) {
     document.getElementById('race-modal-title').textContent = 'Edit Race';
     apiFetch(`/api/admin/races/${raceId}`).then(data => {
-      if (!data.success) return;
+      if (data.status !== 'success') return;
       const r = data.data.race;
       document.getElementById('race-name').value = r.name;
       document.getElementById('race-desc').value = r.description || '';
@@ -2004,7 +2025,7 @@ async function submitRace() {
     res = await apiFetch('/api/admin/races', { method: 'POST', body: JSON.stringify(body) });
   }
 
-  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+  if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed'); errEl.classList.remove('hidden'); return; }
   closeRaceModal();
   loadRaces();
 }
@@ -2027,7 +2048,7 @@ async function loadClasses() {
   const el = document.getElementById('classes-content');
   el.innerHTML = '<p class="text-slate-400 text-sm p-4">Loading…</p>';
   const data = await apiFetch(`/api/admin/classes?search=${encodeURIComponent(search)}&limit=100`);
-  if (!data.success) { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load classes.</p>'; return; }
+  if (data.status !== 'success') { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load classes.</p>'; return; }
   const classes = data.data && data.data.classes || [];
   if (!classes.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No classes found.</p>'; return; }
   el.innerHTML = `
@@ -2067,7 +2088,7 @@ function openClassModal(classId) {
   if (classId) {
     document.getElementById('class-modal-title').textContent = 'Edit Class';
     apiFetch(`/api/admin/classes/${classId}`).then(data => {
-      if (!data.success) return;
+      if (data.status !== 'success') return;
       const c = data.data.class;
       document.getElementById('class-name').value = c.name;
       document.getElementById('class-desc').value = c.description || '';
@@ -2122,7 +2143,7 @@ async function submitClass() {
     res = await apiFetch('/api/admin/classes', { method: 'POST', body: JSON.stringify(body) });
   }
 
-  if (!res.success) { errEl.textContent = res.error || 'Save failed'; errEl.classList.remove('hidden'); return; }
+  if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed'); errEl.classList.remove('hidden'); return; }
   closeClassModal();
   loadClasses();
 }
@@ -2145,7 +2166,7 @@ async function loadSkills() {
   const category = document.getElementById('skill-category-filter').value;
   const el = document.getElementById('skills-content');
   const data = await apiFetch(`/api/admin/skills?search=${encodeURIComponent(search)}&category=${encodeURIComponent(category)}&limit=100`);
-  if (!data.success) { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load skills.</p>'; return; }
+  if (data.status !== 'success') { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load skills.</p>'; return; }
   const skills = data.data && data.data.skills || [];
   if (!skills.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No skills found.</p>'; return; }
   el.innerHTML = `<table class="w-full text-sm">
@@ -2180,7 +2201,7 @@ function openSkillModal(skillId) {
     document.getElementById('skill-modal-title').textContent = 'Edit Skill';
     document.getElementById('skill-delete-btn').classList.remove('hidden');
     apiFetch(`/api/admin/skills/${skillId}`).then(data => {
-      if (!data.success) return;
+      if (data.status !== 'success') return;
       const s = data.data && data.data.skill;
       document.getElementById('skill-name').value = s.name || '';
       document.getElementById('skill-desc').value = s.description || '';
@@ -2224,7 +2245,7 @@ async function submitSkill() {
   } else {
     res = await apiFetch('/api/admin/skills', { method: 'POST', body: JSON.stringify(body) });
   }
-  if (!res.success) { errEl.textContent = res.error || 'Save failed.'; errEl.classList.remove('hidden'); return; }
+  if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed.'); errEl.classList.remove('hidden'); return; }
   closeSkillModal();
   loadSkills();
 }
@@ -2246,7 +2267,7 @@ async function loadLocations() {
   const search = document.getElementById('location-search').value.trim();
   const el = document.getElementById('locations-content');
   const data = await apiFetch(`/api/admin/locations?search=${encodeURIComponent(search)}&limit=100`);
-  if (!data.success) { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load locations.</p>'; return; }
+  if (data.status !== 'success') { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load locations.</p>'; return; }
   const locations = data.data && data.data.locations || [];
   if (!locations.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No locations found.</p>'; return; }
   el.innerHTML = `<table class="w-full text-sm">
@@ -2281,7 +2302,7 @@ function openLocationModal(locationId) {
     document.getElementById('location-modal-title').textContent = 'Edit Location';
     document.getElementById('location-delete-btn').classList.remove('hidden');
     apiFetch(`/api/admin/locations/${locationId}`).then(data => {
-      if (!data.success) return;
+      if (data.status !== 'success') return;
       const l = data.data && data.data.location;
       document.getElementById('location-title').value = l.title || '';
       document.getElementById('location-desc').value = l.description || '';
@@ -2347,7 +2368,7 @@ async function submitLocation() {
   } else {
     res = await apiFetch('/api/admin/locations', { method: 'POST', body: JSON.stringify(body) });
   }
-  if (!res.success) { errEl.textContent = res.error || 'Save failed.'; errEl.classList.remove('hidden'); return; }
+  if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed.'); errEl.classList.remove('hidden'); return; }
   closeLocationModal();
   loadLocations();
 }
@@ -2376,7 +2397,7 @@ async function loadTutorials() {
   if (activeFilter === 'inactive') url += '&is_active=false';
 
   const data = await apiFetch(url);
-  if (!data.success) { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load tutorials.</p>'; return; }
+  if (data.status !== 'success') { el.innerHTML = '<p class="text-red-400 text-sm p-4">Failed to load tutorials.</p>'; return; }
   const tutorials = data.data && data.data.tutorials || [];
   if (!tutorials.length) { el.innerHTML = '<p class="text-slate-400 text-sm p-4">No tutorials found.</p>'; return; }
   el.innerHTML = `<table class="w-full text-sm">
@@ -2411,7 +2432,7 @@ function openTutorialModal(tutorialId) {
     document.getElementById('tutorial-modal-title').textContent = 'Edit Tutorial';
     document.getElementById('tutorial-delete-btn').classList.remove('hidden');
     apiFetch(`/api/admin/tutorials/${tutorialId}`).then(data => {
-      if (!data.success) return;
+      if (data.status !== 'success') return;
       const t = data.data && data.data.tutorial;
       document.getElementById('tutorial-title').value = t.title || '';
       document.getElementById('tutorial-desc').value = t.description || '';
@@ -2469,7 +2490,7 @@ async function submitTutorial() {
   } else {
     res = await apiFetch('/api/admin/tutorials', { method: 'POST', body: JSON.stringify(body) });
   }
-  if (!res.success) { errEl.textContent = res.error || 'Save failed.'; errEl.classList.remove('hidden'); return; }
+  if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed.'); errEl.classList.remove('hidden'); return; }
   closeTutorialModal();
   loadTutorials();
 }
@@ -2491,6 +2512,23 @@ document.getElementById('login-password').addEventListener('keydown', e => {
 document.getElementById('login-username').addEventListener('keydown', e => {
   if (e.key === 'Enter') document.getElementById('login-password').focus();
 });
+
+// Restore session on page load/refresh
+(function restoreSession() {
+  try {
+    const saved = sessionStorage.getItem('adminState');
+    if (!saved) return;
+    const s = JSON.parse(saved);
+    if (!s.token || !s.sessionId) return;
+    // If session has an expiry, check it hasn't passed
+    if (s.expiresAt && new Date(s.expiresAt) < new Date()) {
+      clearAdminSession();
+      return;
+    }
+    adminState = s;
+    showAdminPanel();
+  } catch (_) {}
+})();
 </script>
 </body>
 </html>

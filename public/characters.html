@@ -90,8 +90,13 @@
       window.location.href = '/login.html';
     }
 
+    // Map of characterId -> admin_level, populated when character list loads
+    var _characterAdminLevels = {};
+
     function handleCharacterSelect(characterId) {
-      CharacterSelectionHandler.select(characterId);
+      sessionStorage.setItem('selected_character_id', String(characterId));
+      // Navigate with cache-bust so game.html always loads fresh
+      window.location.href = '/game.html?t=' + Date.now();
     }
 
     let _pendingDeleteCharacterId = null;
@@ -155,6 +160,12 @@
       }
 
       const characters = (result.data && result.data.data && result.data.data.characters) ? result.data.data.characters : [];
+
+      // Cache admin levels for use when a character is selected
+      _characterAdminLevels = {};
+      characters.forEach(function(c) {
+        if (c.admin_level) _characterAdminLevels[c.id] = c.admin_level;
+      });
 
       if (characters.length === 0) {
         emptyEl.classList.remove('hidden');

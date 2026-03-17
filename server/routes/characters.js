@@ -79,6 +79,7 @@ router.get('/', authenticate, async (req, res, next) => {
         current_map,
         x_coord,
         y_coord,
+        admin_level,
         created_at
       FROM characters
       WHERE user_id = ?
@@ -258,7 +259,7 @@ router.post('/', authenticate, async (req, res, next) => {
     // Insert new character
     const result = await db.query(
       `INSERT INTO characters (user_id, name, race, class, level, exp, health, mana, current_map, x_coord, y_coord)
-       VALUES (?, ?, ?, ?, 1, 0, ?, ?, NULL, 0, 0)`,
+       VALUES (?, ?, ?, ?, 1, 0, ?, ?, 1, 500, 470)`,
       [userId, trimmedName, trimmedRace, trimmedClass, baseHealth, baseMana]
     );
 

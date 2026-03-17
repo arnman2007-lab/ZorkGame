@@ -1,4 +1,10 @@
+require('dotenv').config({ path: require('path').resolve(__dirname, '../.env') });
 const express = require('express');
+const { configure: configureJwt } = require('./utils/jwtHelper');
+configureJwt({ secret: process.env.JWT_SECRET });
+const db = require('./database');
+const { bootstrapFromDb: bootstrapAdmins } = require('./services/adminAuthService');
+bootstrapAdmins(db).catch(() => {});
 const http = require('http');
 const { createWebSocketServer } = require('./websocket');
 const { requestLogger, notFoundHandler, errorHandler } = require('./middleware/errorLogger');
@@ -31,16 +37,22 @@ const server = http.createServer(app);
 // Create WebSocket server attached to HTTP server
 const wss = createWebSocketServer(server);
 
-// Serve static files (admin panel, future frontend)
-app.use(express.static(path.join(__dirname, '..', 'public')));
-
 // Middleware
 app.use(express.json());
 app.use(requestLogger);
 app.use(responseFormatterMiddleware);
 
-// CSRF protection (validates X-CSRF-Token header on state-changing requests)
+// CSRF protection must run before static files so the cookie is set on page loads
 app.use(csrfMiddleware);
+
+// Serve static files — HTML files never cached, assets cached 1 hour
+app.use(express.static(path.join(__dirname, '..', 'public'), {
+  setHeaders(res, filePath) {
+    if (filePath.endsWith('.html')) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    }
+  }
+}));
 
 // API routes (with rate limiting)
 app.use('/api/auth', authLimiter, authRoutes);

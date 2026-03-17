@@ -83,8 +83,28 @@ const ADMIN_AUTH_ERRORS = {
 };
 
 // In-memory admin registry (maps userId → admin record)
-// In production this would read/write to the database
 const adminRegistry = new Map();
+
+/**
+ * Bootstrap admin registry from the admin_users database table.
+ * Called once at server startup so the registry survives restarts.
+ * @param {Object} db - database module with query()
+ */
+async function bootstrapFromDb(db) {
+  try {
+    const rows = await db.query('SELECT user_id, permissions_json FROM admin_users');
+    for (const row of rows) {
+      const uid = String(row.user_id);
+      if (adminRegistry.has(uid)) continue;
+      let perms = {};
+      try { perms = JSON.parse(row.permissions_json || '{}'); } catch (_) {}
+      const level = perms.level || PERMISSION_LEVELS.MODERATOR;
+      const defaults = DEFAULT_PERMISSIONS[level] || DEFAULT_PERMISSIONS[PERMISSION_LEVELS.MODERATOR];
+      const permissions = Object.assign({}, defaults, perms, { level });
+      adminRegistry.set(uid, { userId: uid, level, permissions, createdAt: new Date().toISOString() });
+    }
+  } catch (_) {}
+}
 
 const emitter = new EventEmitter();
 
@@ -327,6 +347,7 @@ module.exports = {
   DEFAULT_PERMISSIONS,
   ADMIN_AUTH_ERRORS,
   EVENTS,
+  bootstrapFromDb,
   createAdmin,
   removeAdmin,
   isAdmin,

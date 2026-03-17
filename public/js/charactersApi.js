@@ -112,6 +112,10 @@ const CharactersApi = (() => {
       };
     }
 
+    const csrfToken = typeof document !== 'undefined'
+      ? (document.cookie.match(/(?:^|;\s*)csrf_token=([^;]*)/) || [])[1] || ''
+      : '';
+
     let response;
     try {
       response = await fetchFn(apiUrl, {
@@ -119,6 +123,7 @@ const CharactersApi = (() => {
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
+          'x-csrf-token': csrfToken,
         },
         body: JSON.stringify({ name, race, class: characterClass }),
       });

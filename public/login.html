@@ -145,8 +145,9 @@
           errorEl.textContent = result.message;
           errorEl.classList.remove('hidden');
         } else {
-          if (result.data && result.data.token) {
-            TokenStorage.saveTokens(result.data.token, result.data.refreshToken || null, { rememberMe });
+          const userData = result.data && result.data.data ? result.data.data : result.data;
+          if (userData && userData.token) {
+            TokenStorage.saveTokens(userData.token, userData.refreshToken || null, { rememberMe });
           }
           TokenStorage.saveRememberMe(rememberMe, identifier);
           successEl.textContent = 'Login successful! Redirecting...';

@@ -613,83 +613,101 @@ router.delete('/quests/:id', authenticate, requireEditContent, (req, res) => {
 // ─── Map Management ───────────────────────────────────────────────────────────
 
 /** GET /api/admin/maps */
-router.get('/maps', authenticate, requireViewPlayers, (req, res) => {
-  const { search = '', limit, offset } = req.query;
-  const maps = mapMgmt.listMaps({ search, limit: parseInt(limit, 10) || 50, offset: parseInt(offset, 10) || 0 });
-  const total = mapMgmt.countMaps(search);
-  return res.success({ maps, total });
+router.get('/maps', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const { search = '', limit, offset } = req.query;
+    const [maps, total] = await Promise.all([
+      mapMgmt.listMaps({ search, limit: parseInt(limit, 10) || 50, offset: parseInt(offset, 10) || 0 }),
+      mapMgmt.countMaps(search)
+    ]);
+    return res.success({ maps, total });
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** GET /api/admin/maps/:id */
-router.get('/maps/:id', authenticate, requireViewPlayers, (req, res) => {
-  const map = mapMgmt.getMap(parseInt(req.params.id, 10));
-  if (!map) return res.error('Map not found', { code: ErrorCodes.NOT_FOUND }, 404);
-  return res.success({ map });
+router.get('/maps/:id', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const map = await mapMgmt.getMap(parseInt(req.params.id, 10));
+    if (!map) return res.error('Map not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    return res.success({ map });
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** POST /api/admin/maps */
-router.post('/maps', authenticate, requireEditContent, (req, res) => {
-  const result = mapMgmt.createMap(req.user.id, req.body || {});
-  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
-  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
-    action: 'map_created', details: { id: result.map.id, name: result.map.name }, ip: req.ip });
-  return res.success({ map: result.map }, 201);
+router.post('/maps', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await mapMgmt.createMap(req.user.id, req.body || {});
+    if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'map_created', details: { id: result.map.id, name: result.map.name }, ip: req.ip });
+    return res.success({ map: result.map }, {}, 201);
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** PATCH /api/admin/maps/:id */
-router.patch('/maps/:id', authenticate, requireEditContent, (req, res) => {
-  const result = mapMgmt.updateMap(req.user.id, parseInt(req.params.id, 10), req.body || {});
-  if (!result.success) {
-    if (result.error === mapMgmt.MAP_ERRORS.NOT_FOUND) return res.error('Map not found', { code: ErrorCodes.NOT_FOUND }, 404);
-    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
-  }
-  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
-    action: 'map_updated', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
-  return res.success({ map: result.map });
+router.patch('/maps/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await mapMgmt.updateMap(req.user.id, parseInt(req.params.id, 10), req.body || {});
+    if (!result.success) {
+      if (result.error === mapMgmt.MAP_ERRORS.NOT_FOUND) return res.error('Map not found', { code: ErrorCodes.NOT_FOUND }, 404);
+      return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'map_updated', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+    return res.success({ map: result.map });
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** DELETE /api/admin/maps/:id */
-router.delete('/maps/:id', authenticate, requireEditContent, (req, res) => {
-  const result = mapMgmt.deleteMap(req.user.id, parseInt(req.params.id, 10));
-  if (!result.success) return res.error('Map not found', { code: ErrorCodes.NOT_FOUND }, 404);
-  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
-    action: 'map_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
-  return res.success({ message: 'Map deleted' });
+router.delete('/maps/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await mapMgmt.deleteMap(req.user.id, parseInt(req.params.id, 10));
+    if (!result.success) return res.error('Map not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'map_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+    return res.success({ message: 'Map deleted' });
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** POST /api/admin/maps/:mapId/locations */
-router.post('/maps/:mapId/locations', authenticate, requireEditContent, (req, res) => {
-  const mapId = parseInt(req.params.mapId, 10);
-  const result = mapMgmt.createLocation(req.user.id, mapId, req.body || {});
-  if (!result.success) {
-    if (result.error === mapMgmt.MAP_ERRORS.NOT_FOUND) return res.error('Map not found', { code: ErrorCodes.NOT_FOUND }, 404);
-    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
-  }
-  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
-    action: 'location_created', details: { mapId, x: result.location.x, y: result.location.y }, ip: req.ip });
-  return res.success({ location: result.location }, 201);
+router.post('/maps/:mapId/locations', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const mapId = parseInt(req.params.mapId, 10);
+    const result = await mapMgmt.createLocation(req.user.id, mapId, req.body || {});
+    if (!result.success) {
+      if (result.error === mapMgmt.MAP_ERRORS.NOT_FOUND) return res.error('Map not found', { code: ErrorCodes.NOT_FOUND }, 404);
+      return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'location_created', details: { mapId, x: result.location.x, y: result.location.y }, ip: req.ip });
+    return res.success({ location: result.location }, {}, 201);
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** PATCH /api/admin/maps/:mapId/locations/:locId */
-router.patch('/maps/:mapId/locations/:locId', authenticate, requireEditContent, (req, res) => {
-  const mapId = parseInt(req.params.mapId, 10);
-  const locId = parseInt(req.params.locId, 10);
-  const result = mapMgmt.updateLocation(req.user.id, mapId, locId, req.body || {});
-  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
-  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
-    action: 'location_updated', details: { mapId, locId }, ip: req.ip });
-  return res.success({ location: result.location });
+router.patch('/maps/:mapId/locations/:locId', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const mapId = parseInt(req.params.mapId, 10);
+    const locId = parseInt(req.params.locId, 10);
+    const result = await mapMgmt.updateLocation(req.user.id, mapId, locId, req.body || {});
+    if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'location_updated', details: { mapId, locId }, ip: req.ip });
+    return res.success({ location: result.location });
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** DELETE /api/admin/maps/:mapId/locations/:locId */
-router.delete('/maps/:mapId/locations/:locId', authenticate, requireEditContent, (req, res) => {
-  const mapId = parseInt(req.params.mapId, 10);
-  const locId = parseInt(req.params.locId, 10);
-  const result = mapMgmt.deleteLocation(req.user.id, mapId, locId);
-  if (!result.success) return res.error(result.error, { code: ErrorCodes.NOT_FOUND }, 404);
-  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
-    action: 'location_deleted', details: { mapId, locId }, ip: req.ip });
-  return res.success({ message: 'Location deleted' });
+router.delete('/maps/:mapId/locations/:locId', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const mapId = parseInt(req.params.mapId, 10);
+    const locId = parseInt(req.params.locId, 10);
+    const result = await mapMgmt.deleteLocation(req.user.id, mapId, locId);
+    if (!result.success) return res.error(result.error, { code: ErrorCodes.NOT_FOUND }, 404);
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'location_deleted', details: { mapId, locId }, ip: req.ip });
+    return res.success({ message: 'Location deleted' });
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 // ─── Server Statistics ────────────────────────────────────────────────────────

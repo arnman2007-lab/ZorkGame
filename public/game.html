@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/css/tailwind.min.css" />
   <script src="/js/dist/game.bundle.min.js"></script>
   <style>
+    html, body { height: 100%; max-height: 100%; overflow: hidden; margin: 0; padding: 0; }
     /* Mobile responsive layout (max-width: 640px) */
     @media (max-width: 640px) {
       /* Wrap header stats so they don't overflow on small screens */
@@ -21,7 +22,7 @@
       /* Single-column stacked game grid on mobile */
       #game-layout {
         grid-template-columns: 1fr !important;
-        grid-template-rows: 1fr auto auto !important;
+        grid-template-rows: 1fr auto auto auto !important;
       }
       /* Sidebar: fixed slide-in panel from right on mobile */
       #game-sidebar {
@@ -360,7 +361,7 @@
       /* Two-column layout: main content + compact sidebar */
       #game-layout {
         grid-template-columns: 1fr 200px !important;
-        grid-template-rows: 1fr 120px auto !important;
+        grid-template-rows: 1fr 120px auto auto !important;
       }
 
       /* Sidebar: normal inline panel (not slide-in) in landscape */
@@ -407,6 +408,11 @@
        for cases where JS-driven layout tweaks are needed.                    */
     body.orientation-landscape #game-layout {
       /* Ensure landscape two-column layout when JS confirms landscape */
+    }
+
+    /* ── Settings panel: hidden on desktop (mobile-only slide-in) ───────────── */
+    @media (min-width: 641px) {
+      #settings-panel, #settings-backdrop { display: none !important; }
     }
 
     /* ── Quickslot Bar ──────────────────────────────────────────────────────── */
@@ -497,7 +503,7 @@
     };
   </script>
 </head>
-<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col overflow-hidden">
+<body class="bg-slate-900 text-slate-100 h-full flex flex-col overflow-hidden">
 
   <!-- Server Announcement Banner -->
   <div id="server-announcement-banner" style="display:none;opacity:0;position:fixed;top:0;left:0;right:0;z-index:9999;background:#1e293b;text-align:center;padding:8px 16px;font-weight:bold;font-size:14px;border-bottom:2px solid #f59e0b;"></div>
@@ -554,6 +560,7 @@
         <button id="mobile-inv-btn" style="display:none;" class="text-slate-400 hover:text-slate-200 text-xs transition-colors border border-slate-600 rounded px-2 py-0.5">Inv</button>
         <!-- Hamburger menu button (hidden on desktop, shown on mobile via CSS) -->
         <button id="hamburger-btn" style="display:none;" aria-label="Open settings" class="text-slate-400 hover:text-slate-200 transition-colors border border-slate-600 rounded px-2 py-0.5 text-base leading-none">&#9776;</button>
+        <a id="admin-link" href="/admin/" style="display:none;" class="text-amber-400 hover:text-amber-300 text-xs font-semibold transition-colors border border-amber-700 rounded px-2 py-0.5">Admin</a>
         <button id="logout-btn" class="text-slate-400 hover:text-slate-200 text-xs transition-colors">Logout</button>
       </div>
     </div>
@@ -569,10 +576,10 @@
 
   <!-- Main Game Grid -->
   <div id="game-layout" class="flex-1 grid overflow-hidden"
-       style="grid-template-columns: 1fr 240px; grid-template-rows: 1fr 180px auto;">
+       style="grid-template-columns: 1fr 240px; grid-template-rows: 1fr 180px auto auto; min-height:0;">
 
     <!-- Location Display (main content) -->
-    <main id="game-main" class="bg-slate-900 overflow-y-auto p-4 border-r border-slate-700">
+    <main id="game-main" class="bg-slate-900 overflow-y-auto p-4 border-r border-slate-700" style="min-height:0;">
       <div id="location-display" class="flex flex-col gap-3">
         <!-- Location Title Display -->
         <div id="location-header" class="flex flex-col gap-0.5">
@@ -602,7 +609,7 @@
     </main>
 
     <!-- Inventory Sidebar -->
-    <aside id="game-sidebar" class="bg-slate-850 border-l border-slate-700 overflow-y-auto flex flex-col">
+    <aside id="game-sidebar" class="bg-slate-850 border-l border-slate-700 overflow-y-auto flex flex-col" style="min-height:0;">
       <div class="px-3 py-2 border-b border-slate-700 flex items-center justify-between">
         <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Inventory</span>
         <div class="flex items-center gap-2">
@@ -655,7 +662,7 @@
     </aside>
 
     <!-- Chat Messages -->
-    <section id="game-chat" class="bg-slate-900 flex flex-col border-t border-r border-slate-700">
+    <section id="game-chat" class="bg-slate-900 flex flex-col border-t border-r border-slate-700" style="min-height:0;overflow:hidden;">
       <div id="chat-tabs" class="flex border-b border-slate-700 flex-shrink-0">
         <button id="tab-local" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-200 border-b-2 border-cyan-400 bg-slate-800">Local</button>
         <button id="tab-party" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-300 border-b-2 border-transparent">Party</button>
@@ -670,7 +677,7 @@
 
     <!-- Minimap Placeholder -->
     <div id="game-minimap" class="bg-slate-800 border-l border-t border-slate-700 flex flex-col"
-         style="grid-column: 2; grid-row: 2;">
+         style="grid-column: 2; grid-row: 2; min-height:0; overflow:hidden;">
       <div class="px-2 py-1.5 border-b border-slate-700 flex items-center justify-between flex-shrink-0">
         <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Map</span>
         <div class="flex items-center gap-2">
@@ -715,6 +722,7 @@
         window.location.href = '/login.html';
       }
     })();
+
 
     document.getElementById('logout-btn').addEventListener('click', function () {
       TokenStorage.clearTokens();
@@ -1072,6 +1080,12 @@
       });
 
       window.ChatTabs = {
+        clearLocal: function () {
+          chatData['local'] = [];
+          if (activeTab === 'local') {
+            document.getElementById('chat-messages').innerHTML = '';
+          }
+        },
         addMessage: function (type, text) {
           var tab = typeToTab[type] || 'local';
           var timestamp = getTimestamp();
@@ -1338,6 +1352,120 @@
           }
         }
       });
+    })();
+
+    // ---------------------------------------------------------------
+    // WebSocket game connection
+    // ---------------------------------------------------------------
+    (function () {
+      var token = TokenStorage.getToken();
+      var characterId = parseInt(sessionStorage.getItem('selected_character_id') || localStorage.getItem('selected_character_id'), 10);
+      var wsUrl = (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host;
+      var ws = null;
+      var reconnectTimer = null;
+      var currentLocationId = null;
+
+      function updateWsStatus(connected) {
+        var dot = document.getElementById('ws-status-dot');
+        var label = document.getElementById('ws-status-label');
+        if (dot) dot.style.backgroundColor = connected ? 'rgb(34,197,94)' : 'rgb(239,68,68)';
+        if (label) { label.textContent = connected ? 'Online' : 'Offline'; label.style.color = connected ? 'rgb(134,239,172)' : 'rgb(252,165,165)'; }
+      }
+
+      function connect() {
+        ws = new WebSocket(wsUrl);
+
+        ws.onopen = function () {
+          updateWsStatus(true);
+          if (token) ws.send(JSON.stringify({ type: 'auth', data: { token: token } }));
+          if (characterId) ws.send(JSON.stringify({ type: 'join', data: { characterId: characterId } }));
+        };
+
+        ws.onclose = function () {
+          updateWsStatus(false);
+          reconnectTimer = setTimeout(connect, 5000);
+        };
+
+        ws.onerror = function () { ws.close(); };
+
+        ws.onmessage = function (event) {
+          var msg;
+          try { msg = JSON.parse(event.data); } catch (e) { return; }
+          handleServerMessage(msg);
+        };
+      }
+
+      function handleServerMessage(msg) {
+        if (!msg || !msg.type) return;
+        switch (msg.type) {
+          case 'location_update':
+            if (msg.data) {
+              var newLocId = msg.data.locationId || msg.data.title;
+              if (newLocId && newLocId !== currentLocationId) {
+                currentLocationId = newLocId;
+                // Clear local chat when entering a different room
+                var chatEl = document.getElementById('chat-messages');
+                if (chatEl) chatEl.innerHTML = '';
+                if (window.ChatTabs) window.ChatTabs.clearLocal();
+              }
+              updateLocationDisplay(msg.data);
+              if (msg.data.exits) updateLocationExits(msg.data.exits);
+              if (msg.data.npcs) updateLocationNpcs(msg.data.npcs);
+            }
+            break;
+          case 'admin_info':
+            if (msg.adminLevel) {
+              var adminLink = document.getElementById('admin-link');
+              if (adminLink) adminLink.style.display = 'inline-flex';
+            }
+            break;
+          case 'players_update':
+            updateLocationPlayers(msg.players || []);
+            break;
+          case 'chat':
+            if (msg.data) {
+              if (msg.data.type === 'say') {
+                var speaker = msg.data.speaker || 'Someone';
+                addChatMessage('say', speaker + ' says: "' + msg.data.text + '"');
+              } else if (msg.data.type === 'shout') {
+                var shouter = msg.data.speaker || 'Someone';
+                addChatMessage('shout', shouter + ' shouts: "' + msg.data.text + '"');
+              } else {
+                addChatMessage('system', msg.data.text || '');
+              }
+            }
+            break;
+          case 'output':
+            if (msg.data && msg.data.text) addChatMessage('system', msg.data.text);
+            break;
+        }
+      }
+
+      // Listen for gameCommand events from buttons/input and send to server.
+      // Button-dispatched commands never have a '/' prefix, so add one automatically
+      // so the server treats them as commands rather than chat.
+      document.addEventListener('gameCommand', function (e) {
+        var cmd = e.detail && e.detail.command;
+        if (!cmd || !ws || ws.readyState !== 1) return;
+        // Ensure button/shortcut commands are sent as /commands
+        if (!cmd.startsWith('/')) cmd = '/' + cmd;
+        ws.send(JSON.stringify({ type: 'command', data: { command: cmd } }));
+      });
+
+      // Wire command input send button — sends typed text directly (no /prefix added)
+      var sendBtn = document.getElementById('game-send-btn');
+      var inputEl = document.getElementById('game-input');
+      function sendCommand() {
+        var cmd = inputEl && inputEl.value.trim();
+        if (!cmd) return;
+        inputEl.value = '';
+        if (!ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'command', data: { command: cmd } }));
+      }
+      if (sendBtn) sendBtn.addEventListener('click', sendCommand);
+      if (inputEl) inputEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') sendCommand(); });
+
+      connect();
     })();
   </script>
 
