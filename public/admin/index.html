@@ -444,11 +444,11 @@
           </div>
           <div id="location-modal-error" class="hidden text-red-400 text-xs mt-3"></div>
           <div class="flex gap-2 mt-4">
-            <button onclick="submitLocation()"
+            <button onclick="submitGridLocation()"
               class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900">Save</button>
-            <button id="location-delete-btn" onclick="deleteLocation()"
+            <button id="location-delete-btn" onclick="deleteGridLocation()"
               class="hidden px-4 py-2 bg-red-700 hover:bg-red-600 rounded text-sm text-white">Delete</button>
-            <button onclick="closeLocationModal()"
+            <button onclick="closeGridLocation()"
               class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
           </div>
         </div>
@@ -1800,7 +1800,7 @@ async function renderGrid() {
       const bg = loc ? (loc.is_safe_zone ? 'bg-blue-700 hover:bg-blue-600 border-blue-600' : 'bg-green-700 hover:bg-green-600 border-green-600') : 'bg-slate-600 hover:bg-slate-500 border-slate-500';
       // Show just the title (no appended coords — many titles already contain coords from the seed)
       const tooltip = loc ? loc.title : `Empty (${x},${y})`;
-      html += `<div class="w-6 h-6 border ${bg} cursor-pointer transition-colors" onclick="openLocationModal(${x},${y})" title="${tooltip}"></div>`;
+      html += `<div class="w-6 h-6 border ${bg} cursor-pointer transition-colors" onclick="openGridLocation(${x},${y})" title="${tooltip}"></div>`;
     }
   }
   grid.innerHTML = html;
@@ -1873,7 +1873,7 @@ async function deleteMap(mapId) {
 
 // ── Location Modal ─────────────────────────────────────────────────────────
 
-function openLocationModal(x, y) {
+function openGridLocation(x, y) {
   if (!selectedMapData) return;
   editingLocX = x;
   editingLocY = y;
@@ -1896,14 +1896,14 @@ function openLocationModal(x, y) {
   document.getElementById('location-modal').classList.remove('hidden');
 }
 
-function closeLocationModal() {
+function closeGridLocation() {
   editingLocId = null;
   editingLocX = null;
   editingLocY = null;
   document.getElementById('location-modal').classList.add('hidden');
 }
 
-async function submitLocation() {
+async function submitGridLocation() {
   const errEl = document.getElementById('location-modal-error');
   errEl.classList.add('hidden');
 
@@ -1925,15 +1925,15 @@ async function submitLocation() {
   }
 
   if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed'); errEl.classList.remove('hidden'); return; }
-  closeLocationModal();
+  closeGridLocation();
   selectMap(selectedMapId);
 }
 
-async function deleteLocation() {
+async function deleteGridLocation() {
   if (!editingLocId) return;
   if (!confirm('Remove this location?')) return;
   await apiFetch(`/api/admin/maps/${selectedMapId}/locations/${editingLocId}`, { method: 'DELETE' });
-  closeLocationModal();
+  closeGridLocation();
   selectMap(selectedMapId);
 }
 
