@@ -669,16 +669,27 @@ router.delete('/maps/:id', authenticate, requireEditContent, async (req, res) =>
   } catch (e) { return res.error(e.message, {}, 500); }
 });
 
-/** GET /api/admin/maps/:mapId/locations */
+/** GET /api/admin/maps/:mapId/locations
+ *  ?x=&y=               → single location lookup
+ *  ?x_min=&y_min=&x_max=&y_max=  → viewport rectangle (used by map grid editor)
+ *  (no params)          → all locations up to 2000
+ */
 router.get('/maps/:mapId/locations', authenticate, requireViewPlayers, async (req, res) => {
   try {
     const mapId = parseInt(req.params.mapId, 10);
-    const { x, y } = req.query;
+    const { x, y, x_min, y_min, x_max, y_max } = req.query;
+
     if (x !== undefined && y !== undefined) {
       const loc = await mapMgmt.getLocationAt(mapId, Number(x), Number(y));
       if (!loc) return res.error('Location not found', { code: ErrorCodes.NOT_FOUND }, 404);
       return res.success({ location: loc });
     }
+
+    if (x_min !== undefined && y_min !== undefined && x_max !== undefined && y_max !== undefined) {
+      const locations = await mapMgmt.getLocationsInViewport(mapId, Number(x_min), Number(y_min), Number(x_max), Number(y_max));
+      return res.success({ locations, total: locations.length });
+    }
+
     const locations = await mapMgmt.getLocationsForMap(mapId);
     return res.success({ locations, total: locations.length });
   } catch (e) { return res.error(e.message, {}, 500); }

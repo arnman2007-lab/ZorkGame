@@ -171,6 +171,13 @@ function getLocationsForMap(mapId) {
     .then(rows => rows.map(l => ({ id: l.id, map_id: l.map_id, x: l.x_coord, y: l.y_coord, title: l.title, description: l.description, is_safe_zone: !!l.is_safe_zone })));
 }
 
+function getLocationsInViewport(mapId, xMin, yMin, xMax, yMax) {
+  return db.query(
+    'SELECT * FROM locations WHERE map_id = ? AND x_coord >= ? AND x_coord <= ? AND y_coord >= ? AND y_coord <= ?',
+    [mapId, xMin, xMax, yMin, yMax]
+  ).then(rows => rows.map(l => ({ id: l.id, map_id: l.map_id, x: l.x_coord, y: l.y_coord, title: l.title, description: l.description, is_safe_zone: !!l.is_safe_zone })));
+}
+
 function getLocationAt(mapId, x, y) {
   return db.query('SELECT * FROM locations WHERE map_id = ? AND x_coord = ? AND y_coord = ? LIMIT 1', [mapId, x, y])
     .then(rows => {
@@ -186,6 +193,6 @@ function off(event, listener) { emitter.off(event, listener); }
 module.exports = {
   MAP_ERRORS, EVENTS,
   createMap, updateMap, deleteMap, getMap, listMaps, countMaps,
-  createLocation, updateLocation, deleteLocation, getLocationsForMap, getLocationAt,
+  createLocation, updateLocation, deleteLocation, getLocationsForMap, getLocationsInViewport, getLocationAt,
   on, off
 };

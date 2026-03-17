@@ -97,7 +97,11 @@ async function bootstrapFromDb(db) {
       const uid = String(row.user_id);
       if (adminRegistry.has(uid)) continue;
       let perms = {};
-      try { perms = JSON.parse(row.permissions_json || '{}'); } catch (_) {}
+      try {
+        // mysql2 auto-parses JSON columns into objects; handle both string and object
+        const raw = row.permissions_json;
+        perms = (raw && typeof raw === 'object') ? raw : JSON.parse(raw || '{}');
+      } catch (_) {}
       const level = perms.level || PERMISSION_LEVELS.MODERATOR;
       const defaults = DEFAULT_PERMISSIONS[level] || DEFAULT_PERMISSIONS[PERMISSION_LEVELS.MODERATOR];
       const permissions = Object.assign({}, defaults, perms, { level });

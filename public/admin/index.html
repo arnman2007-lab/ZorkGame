@@ -1062,7 +1062,7 @@ async function adminLogout() {
 
 // ─── API helper ───────────────────────────────────────────────────────────────
 async function apiFetch(url, opts = {}) {
-  const headers = { 'Content-Type': 'application/json' };
+  const headers = { 'Content-Type': 'application/json', 'x-csrf-token': getCsrfToken() };
   if (adminState.token) headers['Authorization'] = 'Bearer ' + adminState.token;
   const res = await fetch(url, { ...opts, headers: { ...headers, ...(opts.headers || {}) } });
   return res.json();
@@ -1756,20 +1756,29 @@ async function selectMap(mapId) {
   } catch(e) {}
 }
 
-function renderGrid() {
+async function renderGrid() {
   if (!selectedMapData) return;
   const COLS = 20;
   const ROWS = 20;
   const offsetX = parseInt(document.getElementById('grid-offset-x').value) || 0;
   const offsetY = parseInt(document.getElementById('grid-offset-y').value) || 0;
 
-  const locMap = {};
-  for (const loc of (selectedMapData.locations || [])) {
-    locMap[`${loc.x},${loc.y}`] = loc;
-  }
-
   const grid = document.getElementById('map-grid');
   grid.style.gridTemplateColumns = `repeat(${COLS}, 1.5rem)`;
+  grid.innerHTML = '<div class="text-slate-500 text-xs p-2 col-span-20">Loading…</div>';
+
+  // Fetch only the visible viewport from the server
+  const xMax = offsetX + COLS - 1;
+  const yMax = offsetY + ROWS - 1;
+  let locMap = {};
+  try {
+    const res = await apiFetch(`/api/admin/maps/${selectedMapId}/locations?x_min=${offsetX}&y_min=${offsetY}&x_max=${xMax}&y_max=${yMax}`);
+    if (res.status === 'success') {
+      for (const loc of res.data.locations) {
+        locMap[`${loc.x},${loc.y}`] = loc;
+      }
+    }
+  } catch(e) { /* render grid with empty cells on error */ }
 
   let html = '';
   for (let row = 0; row < ROWS; row++) {
