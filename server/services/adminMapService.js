@@ -173,9 +173,51 @@ function getLocationsForMap(mapId) {
 
 function getLocationsInViewport(mapId, xMin, yMin, xMax, yMax) {
   return db.query(
-    'SELECT * FROM locations WHERE map_id = ? AND x_coord >= ? AND x_coord <= ? AND y_coord >= ? AND y_coord <= ?',
+    `SELECT l.*, GROUP_CONCAT(le.direction) AS exit_dirs
+     FROM locations l
+     LEFT JOIN location_exits le ON le.location_id = l.id
+     WHERE l.map_id = ? AND l.x_coord >= ? AND l.x_coord <= ? AND l.y_coord >= ? AND l.y_coord <= ?
+     GROUP BY l.id`,
     [mapId, xMin, xMax, yMin, yMax]
-  ).then(rows => rows.map(l => ({ id: l.id, map_id: l.map_id, x: l.x_coord, y: l.y_coord, title: l.title, description: l.description, is_safe_zone: !!l.is_safe_zone })));
+  ).then(rows => rows.map(l => ({
+    id: l.id, map_id: l.map_id, x: l.x_coord, y: l.y_coord,
+    title: l.title, description: l.description, is_safe_zone: !!l.is_safe_zone,
+    exits: l.exit_dirs ? l.exit_dirs.split(',') : []
+  })));
+}
+
+const OPPOSITE_DIR = { n: 's', s: 'n', e: 'w', w: 'e' };
+const DIR_DELTA    = { n: [0,1], s: [0,-1], e: [1,0], w: [-1,0] };
+
+async function setLocationExits(mapId, locId, x, y, directions) {
+  const current = await db.query(
+    'SELECT direction, target_location_id FROM location_exits WHERE location_id = ?', [locId]
+  );
+  const currentDirs = new Set(current.map(e => e.direction));
+  const newDirs = new Set(directions);
+
+  // Remove exits no longer wanted
+  for (const e of current) {
+    if (!newDirs.has(e.direction)) {
+      await db.query('DELETE FROM location_exits WHERE location_id = ? AND direction = ?', [locId, e.direction]);
+      await db.query('DELETE FROM location_exits WHERE location_id = ? AND direction = ?', [e.target_location_id, OPPOSITE_DIR[e.direction]]);
+    }
+  }
+
+  // Add new exits
+  for (const dir of directions) {
+    if (currentDirs.has(dir)) continue;
+    const [dx, dy] = DIR_DELTA[dir];
+    const neighbor = await db.queryOne(
+      'SELECT id FROM locations WHERE map_id = ? AND x_coord = ? AND y_coord = ?',
+      [mapId, x + dx, y + dy]
+    );
+    if (neighbor) {
+      await db.query('INSERT IGNORE INTO location_exits (location_id, direction, target_location_id) VALUES (?,?,?)', [locId, dir, neighbor.id]);
+      await db.query('INSERT IGNORE INTO location_exits (location_id, direction, target_location_id) VALUES (?,?,?)', [neighbor.id, OPPOSITE_DIR[dir], locId]);
+    }
+  }
+  return { success: true };
 }
 
 function getLocationAt(mapId, x, y) {
@@ -193,6 +235,6 @@ function off(event, listener) { emitter.off(event, listener); }
 module.exports = {
   MAP_ERRORS, EVENTS,
   createMap, updateMap, deleteMap, getMap, listMaps, countMaps,
-  createLocation, updateLocation, deleteLocation, getLocationsForMap, getLocationsInViewport, getLocationAt,
+  createLocation, updateLocation, deleteLocation, getLocationsForMap, getLocationsInViewport, getLocationAt, setLocationExits,
   on, off
 };

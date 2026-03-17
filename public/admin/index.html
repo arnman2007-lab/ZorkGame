@@ -364,6 +364,8 @@
                 <span class="text-xs text-slate-400">Location</span>
                 <span class="w-3 h-3 rounded-sm bg-blue-700 inline-block border border-blue-600"></span>
                 <span class="text-xs text-slate-400">Safe Zone</span>
+                <span class="w-3 h-3 bg-green-700 inline-block" style="border-top:2px solid #f1f5f9;border-right:1px solid transparent;border-bottom:1px solid transparent;border-left:1px solid transparent;"></span>
+                <span class="text-xs text-slate-400">Wall</span>
               </div>
             </div>
 
@@ -440,6 +442,15 @@
             <div class="flex items-center gap-2">
               <input id="loc-safe" type="checkbox" class="rounded" />
               <label class="text-sm text-slate-300">Safe Zone (no combat)</label>
+            </div>
+            <div>
+              <label class="block text-xs text-slate-400 mb-1">Exits <span class="text-slate-500">(unchecked = wall)</span></label>
+              <div class="flex gap-4">
+                <label class="flex items-center gap-1 text-sm text-slate-300"><input type="checkbox" id="loc-exit-n" class="rounded" /> N</label>
+                <label class="flex items-center gap-1 text-sm text-slate-300"><input type="checkbox" id="loc-exit-s" class="rounded" /> S</label>
+                <label class="flex items-center gap-1 text-sm text-slate-300"><input type="checkbox" id="loc-exit-e" class="rounded" /> E</label>
+                <label class="flex items-center gap-1 text-sm text-slate-300"><input type="checkbox" id="loc-exit-w" class="rounded" /> W</label>
+              </div>
             </div>
           </div>
           <div id="location-modal-error" class="hidden text-red-400 text-xs mt-3"></div>
@@ -1797,10 +1808,17 @@ async function renderGrid() {
       }
 
       const loc = gridLocMap[`${x},${y}`];
-      const bg = loc ? (loc.is_safe_zone ? 'bg-blue-700 hover:bg-blue-600 border-blue-600' : 'bg-green-700 hover:bg-green-600 border-green-600') : 'bg-slate-600 hover:bg-slate-500 border-slate-500';
-      // Show just the title (no appended coords — many titles already contain coords from the seed)
       const tooltip = loc ? loc.title : `Empty (${x},${y})`;
-      html += `<div class="w-6 h-6 border ${bg} cursor-pointer transition-colors" onclick="openGridLocation(${x},${y})" title="${tooltip}"></div>`;
+      if (loc) {
+        const exits = new Set(loc.exits || []);
+        const wall = '2px solid #f1f5f9';
+        const open = '1px solid transparent';
+        const style = `border-top:${exits.has('n')?open:wall};border-right:${exits.has('e')?open:wall};border-bottom:${exits.has('s')?open:wall};border-left:${exits.has('w')?open:wall}`;
+        const bg = loc.is_safe_zone ? 'bg-blue-700 hover:bg-blue-600' : 'bg-green-700 hover:bg-green-600';
+        html += `<div class="w-6 h-6 ${bg} cursor-pointer transition-colors" style="${style}" onclick="openGridLocation(${x},${y})" title="${tooltip}"></div>`;
+      } else {
+        html += `<div class="w-6 h-6 bg-slate-600 hover:bg-slate-500 cursor-pointer transition-colors" style="border:1px solid #475569" onclick="openGridLocation(${x},${y})" title="${tooltip}"></div>`;
+      }
     }
   }
   grid.innerHTML = html;
@@ -1887,6 +1905,11 @@ function openGridLocation(x, y) {
   document.getElementById('loc-title').value = loc ? loc.title : `Location (${x},${y})`;
   document.getElementById('loc-desc').value = loc ? (loc.description || '') : '';
   document.getElementById('loc-safe').checked = loc ? !!loc.is_safe_zone : false;
+  const exits = loc ? (loc.exits || []) : [];
+  document.getElementById('loc-exit-n').checked = exits.includes('n');
+  document.getElementById('loc-exit-s').checked = exits.includes('s');
+  document.getElementById('loc-exit-e').checked = exits.includes('e');
+  document.getElementById('loc-exit-w').checked = exits.includes('w');
   document.getElementById('location-modal-error').classList.add('hidden');
 
   const delBtn = document.getElementById('location-delete-btn');
@@ -1925,8 +1948,17 @@ async function submitGridLocation() {
   }
 
   if (res.status !== 'success') { errEl.textContent = errMsg(res.error, 'Save failed'); errEl.classList.remove('hidden'); return; }
+
+  // Update exits (bidirectional, handled server-side)
+  const locId = editingLocId || (res.data && res.data.location && res.data.location.id);
+  if (locId) {
+    const exitDirs = ['n','s','e','w'].filter(d => document.getElementById(`loc-exit-${d}`).checked);
+    await apiFetch(`/api/admin/maps/${selectedMapId}/locations/${locId}/exits`,
+      { method: 'PUT', body: JSON.stringify({ directions: exitDirs, x: editingLocX, y: editingLocY }) });
+  }
+
   closeGridLocation();
-  selectMap(selectedMapId);
+  renderGrid(); // stay at current viewport position
 }
 
 async function deleteGridLocation() {
@@ -1934,7 +1966,7 @@ async function deleteGridLocation() {
   if (!confirm('Remove this location?')) return;
   await apiFetch(`/api/admin/maps/${selectedMapId}/locations/${editingLocId}`, { method: 'DELETE' });
   closeGridLocation();
-  selectMap(selectedMapId);
+  renderGrid(); // stay at current viewport position
 }
 
 // ─── Race Editor ─────────────────────────────────────────────────────────────

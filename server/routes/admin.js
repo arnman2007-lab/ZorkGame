@@ -736,6 +736,22 @@ router.delete('/maps/:mapId/locations/:locId', authenticate, requireEditContent,
   } catch (e) { return res.error(e.message, {}, 500); }
 });
 
+/** PUT /api/admin/maps/:mapId/locations/:locId/exits
+ *  Body: { directions: ['n','s','e','w'], x: number, y: number }
+ *  Sets exits bidirectionally — removes exits not in the list, adds new ones.
+ */
+router.put('/maps/:mapId/locations/:locId/exits', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const mapId = parseInt(req.params.mapId, 10);
+    const locId = parseInt(req.params.locId, 10);
+    const { directions = [], x, y } = req.body || {};
+    const valid = ['n','s','e','w'];
+    const dirs = directions.filter(d => valid.includes(d));
+    await mapMgmt.setLocationExits(mapId, locId, Number(x), Number(y), dirs);
+    return res.success({ message: 'Exits updated' });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
 // ─── Server Statistics ────────────────────────────────────────────────────────
 
 /**
