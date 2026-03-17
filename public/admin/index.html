@@ -346,14 +346,14 @@
 
             <!-- Grid controls -->
             <div class="flex items-center gap-3 mb-3 flex-wrap">
-              <span class="text-slate-400 text-xs">Viewport offset:</span>
+              <span class="text-slate-400 text-xs">Center X/Y:</span>
               <label class="text-xs text-slate-400">X:
-                <input id="grid-offset-x" type="number" min="0" value="0"
+                <input id="grid-offset-x" type="number" min="0" value="10"
                   class="w-16 bg-slate-700 border border-slate-600 rounded px-2 py-0.5 text-xs ml-1"
                   onchange="renderGrid()" />
               </label>
               <label class="text-xs text-slate-400">Y:
-                <input id="grid-offset-y" type="number" min="0" value="0"
+                <input id="grid-offset-y" type="number" min="0" value="10"
                   class="w-16 bg-slate-700 border border-slate-600 rounded px-2 py-0.5 text-xs ml-1"
                   onchange="renderGrid()" />
               </label>
@@ -374,7 +374,7 @@
                 style="grid-template-columns: repeat(20, 1.5rem);">
               </div>
             </div>
-            <p class="text-xs text-slate-500 mt-2">Showing 20×20 cells. Adjust X/Y offset to navigate. Click a cell to add/edit a location.</p>
+            <p class="text-xs text-slate-500 mt-2">Showing 20×20 cells. Enter a coordinate in Center X/Y to navigate — that point will be in the middle of the grid. Click a cell to edit.</p>
           </div>
         </div>
       </div>
@@ -1750,8 +1750,9 @@ async function selectMap(mapId) {
     document.getElementById('map-edit-btn').onclick = () => openMapModal(mapId);
     document.getElementById('map-delete-btn').onclick = () => deleteMap(mapId);
 
-    document.getElementById('grid-offset-x').value = 0;
-    document.getElementById('grid-offset-y').value = 0;
+    // Default center to middle of map
+    document.getElementById('grid-offset-x').value = Math.floor(selectedMapData.width / 2);
+    document.getElementById('grid-offset-y').value = Math.floor(selectedMapData.height / 2);
     renderGrid();
   } catch(e) {}
 }
@@ -1760,8 +1761,11 @@ async function renderGrid() {
   if (!selectedMapData) return;
   const COLS = 20;
   const ROWS = 20;
-  const offsetX = parseInt(document.getElementById('grid-offset-x').value) || 0;
-  const offsetY = parseInt(document.getElementById('grid-offset-y').value) || 0;
+  // Treat input as center coordinate — subtract half the grid size
+  const centerX = parseInt(document.getElementById('grid-offset-x').value) || 0;
+  const centerY = parseInt(document.getElementById('grid-offset-y').value) || 0;
+  const offsetX = Math.max(0, centerX - Math.floor(COLS / 2));
+  const offsetY = Math.max(0, centerY - Math.floor(ROWS / 2));
 
   const grid = document.getElementById('map-grid');
   grid.style.gridTemplateColumns = `repeat(${COLS}, 1.5rem)`;
@@ -1867,26 +1871,40 @@ async function deleteMap(mapId) {
 
 // ── Location Modal ─────────────────────────────────────────────────────────
 
-function openLocationModal(x, y) {
+async function openLocationModal(x, y) {
   if (!selectedMapData) return;
   editingLocX = x;
   editingLocY = y;
+  editingLocId = null;
 
-  const loc = (selectedMapData.locations || []).find(l => l.x === x && l.y === y);
-  editingLocId = loc ? loc.id : null;
-
-  document.getElementById('location-modal-title').textContent = loc ? 'Edit Location' : 'Add Location';
+  document.getElementById('location-modal-title').textContent = 'Loading…';
   document.getElementById('location-coords').textContent = `Coordinates: (${x}, ${y}) on map "${selectedMapData.name}"`;
-  document.getElementById('loc-title').value = loc ? loc.title : `Location (${x},${y})`;
-  document.getElementById('loc-desc').value = loc ? (loc.description || '') : '';
-  document.getElementById('loc-safe').checked = loc ? loc.is_safe_zone : false;
+  document.getElementById('loc-title').value = '';
+  document.getElementById('loc-desc').value = '';
+  document.getElementById('loc-safe').checked = false;
   document.getElementById('location-modal-error').classList.add('hidden');
-
-  const delBtn = document.getElementById('location-delete-btn');
-  if (loc) delBtn.classList.remove('hidden');
-  else delBtn.classList.add('hidden');
-
+  document.getElementById('location-delete-btn').classList.add('hidden');
   document.getElementById('location-modal').classList.remove('hidden');
+
+  // Fetch the actual location data from the server
+  try {
+    const res = await apiFetch(`/api/admin/maps/${selectedMapId}/locations?x=${x}&y=${y}`);
+    if (res.status === 'success') {
+      const loc = res.data.location;
+      editingLocId = loc.id;
+      document.getElementById('location-modal-title').textContent = 'Edit Location';
+      document.getElementById('loc-title').value = loc.title || '';
+      document.getElementById('loc-desc').value = loc.description || '';
+      document.getElementById('loc-safe').checked = !!loc.is_safe_zone;
+      document.getElementById('location-delete-btn').classList.remove('hidden');
+    } else {
+      document.getElementById('location-modal-title').textContent = 'Add Location';
+      document.getElementById('loc-title').value = `Location (${x},${y})`;
+    }
+  } catch(e) {
+    document.getElementById('location-modal-title').textContent = 'Add Location';
+    document.getElementById('loc-title').value = `Location (${x},${y})`;
+  }
 }
 
 function closeLocationModal() {
