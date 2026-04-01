@@ -430,23 +430,37 @@
             <!-- LOOT TAB -->
             <div id="npc-tab-content-loot" class="hidden">
               <p class="text-xs text-slate-500 italic mb-4">These drops apply when this NPC is defeated in combat.</p>
-              <div class="grid grid-cols-2 gap-4 mb-5">
-                <div>
-                  <label class="block text-xs text-slate-400 mb-1">Gold Drop (Min / Max)</label>
-                  <div class="flex gap-2 items-center">
-                    <input id="loot-gold-min" type="number" min="0" value="0" placeholder="Min"
-                      class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm focus:outline-none" />
-                    <span class="text-slate-500 text-xs flex-shrink-0">to</span>
-                    <input id="loot-gold-max" type="number" min="0" value="0" placeholder="Max"
-                      class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm focus:outline-none" />
-                  </div>
-                  <p class="text-xs text-slate-500 mt-1">Same value = fixed. 0 = no gold drop.</p>
+              <div class="mb-5">
+                <label class="block text-xs text-slate-400 mb-2">Currency Drops <span class="text-slate-500">(same Min/Max = fixed amount · 0 = no drop)</span></label>
+                <div style="display:grid;grid-template-columns:80px 1fr 24px 1fr;align-items:center;gap:6px;">
+                  <div></div>
+                  <div class="text-center text-xs text-slate-500">Min</div>
+                  <div></div>
+                  <div class="text-center text-xs text-slate-500">Max</div>
+                  <div class="text-xs font-medium" style="color:#b45309;">🪙 Copper</div>
+                  <input id="loot-copper-min" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
+                  <span class="text-center text-slate-500 text-xs">–</span>
+                  <input id="loot-copper-max" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
+                  <div class="text-xs font-medium text-slate-300">🥈 Silver</div>
+                  <input id="loot-silver-min" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
+                  <span class="text-center text-slate-500 text-xs">–</span>
+                  <input id="loot-silver-max" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
+                  <div class="text-xs font-medium text-yellow-400">💰 Gold</div>
+                  <input id="loot-gold-min" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
+                  <span class="text-center text-slate-500 text-xs">–</span>
+                  <input id="loot-gold-max" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
                 </div>
-                <div>
-                  <label class="block text-xs text-slate-400 mb-1">XP Reward</label>
-                  <input id="loot-xp" type="number" min="0" value="0"
-                    class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm focus:outline-none" />
-                </div>
+              </div>
+              <div class="mb-5">
+                <label class="block text-xs text-slate-400 mb-1">XP Reward</label>
+                <input id="loot-xp" type="number" min="0" value="0"
+                  class="w-32 bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm focus:outline-none" />
               </div>
               <div class="mb-2 flex items-center justify-between">
                 <label class="text-xs text-slate-400 font-medium">Item Drops</label>
@@ -653,23 +667,37 @@
             <!-- LOOT TAB -->
             <div id="mob-tab-content-loot" class="hidden">
               <p class="text-xs text-slate-500 italic mb-4">These drops apply when this mob is defeated in combat.</p>
-              <div class="grid grid-cols-2 gap-4 mb-5">
-                <div>
-                  <label class="block text-xs text-slate-400 mb-1">Gold Drop (Min / Max)</label>
-                  <div class="flex gap-2 items-center">
-                    <input id="mob-loot-gold-min" type="number" min="0" value="0" placeholder="Min"
-                      class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm focus:outline-none" />
-                    <span class="text-slate-500 text-xs flex-shrink-0">to</span>
-                    <input id="mob-loot-gold-max" type="number" min="0" value="0" placeholder="Max"
-                      class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm focus:outline-none" />
-                  </div>
-                  <p class="text-xs text-slate-500 mt-1">Same value = fixed. 0 = no gold drop.</p>
+              <div class="mb-5">
+                <label class="block text-xs text-slate-400 mb-2">Currency Drops <span class="text-slate-500">(same Min/Max = fixed amount · 0 = no drop)</span></label>
+                <div style="display:grid;grid-template-columns:80px 1fr 24px 1fr;align-items:center;gap:6px;">
+                  <div></div>
+                  <div class="text-center text-xs text-slate-500">Min</div>
+                  <div></div>
+                  <div class="text-center text-xs text-slate-500">Max</div>
+                  <div class="text-xs font-medium" style="color:#b45309;">🪙 Copper</div>
+                  <input id="mob-loot-copper-min" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
+                  <span class="text-center text-slate-500 text-xs">–</span>
+                  <input id="mob-loot-copper-max" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
+                  <div class="text-xs font-medium text-slate-300">🥈 Silver</div>
+                  <input id="mob-loot-silver-min" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
+                  <span class="text-center text-slate-500 text-xs">–</span>
+                  <input id="mob-loot-silver-max" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
+                  <div class="text-xs font-medium text-yellow-400">💰 Gold</div>
+                  <input id="mob-loot-gold-min" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
+                  <span class="text-center text-slate-500 text-xs">–</span>
+                  <input id="mob-loot-gold-max" type="number" min="0" value="0"
+                    class="bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none" />
                 </div>
-                <div>
-                  <label class="block text-xs text-slate-400 mb-1">XP Reward</label>
-                  <input id="mob-loot-xp" type="number" min="0" value="0"
-                    class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm focus:outline-none" />
-                </div>
+              </div>
+              <div class="mb-5">
+                <label class="block text-xs text-slate-400 mb-1">XP Reward</label>
+                <input id="mob-loot-xp" type="number" min="0" value="0"
+                  class="w-32 bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm focus:outline-none" />
               </div>
               <div class="mb-2">
                 <label class="text-xs text-slate-400 font-medium">Item Drops</label>
@@ -3256,8 +3284,12 @@ function addLootItem(itemData) {
 }
 
 function buildLootJson() {
-  const goldMin = parseInt(document.getElementById('loot-gold-min').value) || 0;
-  const goldMax = parseInt(document.getElementById('loot-gold-max').value) || 0;
+  const copperMin = parseInt(document.getElementById('loot-copper-min').value) || 0;
+  const copperMax = parseInt(document.getElementById('loot-copper-max').value) || 0;
+  const silverMin = parseInt(document.getElementById('loot-silver-min').value) || 0;
+  const silverMax = parseInt(document.getElementById('loot-silver-max').value) || 0;
+  const goldMin   = parseInt(document.getElementById('loot-gold-min').value)   || 0;
+  const goldMax   = parseInt(document.getElementById('loot-gold-max').value)   || 0;
   const xp = parseInt(document.getElementById('loot-xp').value) || 0;
   const items = [];
   document.querySelectorAll('#loot-items-list .loot-item-row').forEach(row => {
@@ -3268,13 +3300,28 @@ function buildLootJson() {
     const qmax = parseInt(row.querySelector('.loot-item-qty-max').value) || 1;
     if (itemId) items.push({ itemId, name, chance, quantityMin: qmin, quantityMax: Math.max(qmin, qmax) });
   });
-  if (goldMin === 0 && goldMax === 0 && xp === 0 && items.length === 0) return null;
-  return { gold: { min: goldMin, max: Math.max(goldMin, goldMax) }, xp, items };
+  const hasCurrency = copperMin||copperMax||silverMin||silverMax||goldMin||goldMax;
+  if (!hasCurrency && xp === 0 && items.length === 0) return null;
+  return {
+    currency: {
+      copper: { min: copperMin, max: Math.max(copperMin, copperMax) },
+      silver: { min: silverMin, max: Math.max(silverMin, silverMax) },
+      gold:   { min: goldMin,   max: Math.max(goldMin, goldMax) }
+    },
+    xp, items
+  };
 }
 
 function loadLootIntoUi(json) {
-  document.getElementById('loot-gold-min').value = (json && json.gold && json.gold.min) || 0;
-  document.getElementById('loot-gold-max').value = (json && json.gold && json.gold.max) || 0;
+  // Support legacy format where only json.gold existed
+  const c = (json && json.currency) || {};
+  const legacyGold = json && json.gold;
+  document.getElementById('loot-copper-min').value = (c.copper && c.copper.min) || 0;
+  document.getElementById('loot-copper-max').value = (c.copper && c.copper.max) || 0;
+  document.getElementById('loot-silver-min').value = (c.silver && c.silver.min) || 0;
+  document.getElementById('loot-silver-max').value = (c.silver && c.silver.max) || 0;
+  document.getElementById('loot-gold-min').value   = (c.gold && c.gold.min) || (legacyGold && legacyGold.min) || 0;
+  document.getElementById('loot-gold-max').value   = (c.gold && c.gold.max) || (legacyGold && legacyGold.max) || 0;
   document.getElementById('loot-xp').value = (json && json.xp) || 0;
   document.getElementById('loot-items-list').innerHTML = '';
   if (json && Array.isArray(json.items)) json.items.forEach(i => addLootItem(i));
@@ -3530,8 +3577,12 @@ function addMobLootItem(itemData) {
 }
 
 function buildMobLootJson() {
-  const goldMin = parseInt(document.getElementById('mob-loot-gold-min').value) || 0;
-  const goldMax = parseInt(document.getElementById('mob-loot-gold-max').value) || 0;
+  const copperMin = parseInt(document.getElementById('mob-loot-copper-min').value) || 0;
+  const copperMax = parseInt(document.getElementById('mob-loot-copper-max').value) || 0;
+  const silverMin = parseInt(document.getElementById('mob-loot-silver-min').value) || 0;
+  const silverMax = parseInt(document.getElementById('mob-loot-silver-max').value) || 0;
+  const goldMin   = parseInt(document.getElementById('mob-loot-gold-min').value)   || 0;
+  const goldMax   = parseInt(document.getElementById('mob-loot-gold-max').value)   || 0;
   const xp = parseInt(document.getElementById('mob-loot-xp').value) || 0;
   const items = [];
   document.querySelectorAll('#mob-loot-items-list .loot-item-row').forEach(row => {
@@ -3542,13 +3593,27 @@ function buildMobLootJson() {
     const qmax = parseInt(row.querySelector('.loot-item-qty-max').value) || 1;
     if (itemId) items.push({ itemId, name, chance, quantityMin: qmin, quantityMax: Math.max(qmin, qmax) });
   });
-  if (goldMin === 0 && goldMax === 0 && xp === 0 && items.length === 0) return null;
-  return { gold: { min: goldMin, max: Math.max(goldMin, goldMax) }, xp, items };
+  const hasCurrency = copperMin||copperMax||silverMin||silverMax||goldMin||goldMax;
+  if (!hasCurrency && xp === 0 && items.length === 0) return null;
+  return {
+    currency: {
+      copper: { min: copperMin, max: Math.max(copperMin, copperMax) },
+      silver: { min: silverMin, max: Math.max(silverMin, silverMax) },
+      gold:   { min: goldMin,   max: Math.max(goldMin, goldMax) }
+    },
+    xp, items
+  };
 }
 
 function loadMobLootIntoUi(json) {
-  document.getElementById('mob-loot-gold-min').value = (json && json.gold && json.gold.min) || 0;
-  document.getElementById('mob-loot-gold-max').value = (json && json.gold && json.gold.max) || 0;
+  const c = (json && json.currency) || {};
+  const legacyGold = json && json.gold;
+  document.getElementById('mob-loot-copper-min').value = (c.copper && c.copper.min) || 0;
+  document.getElementById('mob-loot-copper-max').value = (c.copper && c.copper.max) || 0;
+  document.getElementById('mob-loot-silver-min').value = (c.silver && c.silver.min) || 0;
+  document.getElementById('mob-loot-silver-max').value = (c.silver && c.silver.max) || 0;
+  document.getElementById('mob-loot-gold-min').value   = (c.gold && c.gold.min) || (legacyGold && legacyGold.min) || 0;
+  document.getElementById('mob-loot-gold-max').value   = (c.gold && c.gold.max) || (legacyGold && legacyGold.max) || 0;
   document.getElementById('mob-loot-xp').value = (json && json.xp) || 0;
   document.getElementById('mob-loot-items-list').innerHTML = '';
   if (json && Array.isArray(json.items)) json.items.forEach(i => addMobLootItem(i));

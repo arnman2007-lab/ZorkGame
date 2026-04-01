@@ -15250,3 +15250,23 @@ Full Mobs admin system — hostile creatures (animals, monsters, undead, etc.) d
 - server/websocket.js — added mobs to location parallel queries, mobs[] in location_update result
 - public/admin/index.html — sidebar link, section HTML (list + modal with Info/Resistances/Loot tabs), JS functions
 - public/sw.js (cache v25 → v26)
+
+---
+
+## Session 2026-04-01 (continued) - Multi-tier currency in loot tabs
+
+### Change
+Both NPC and Mob loot tabs now show Copper / Silver / Gold drop fields instead of just "Gold".
+
+### loot_json structure (new)
+```json
+{ "currency": { "copper": {"min":0,"max":0}, "silver": {"min":0,"max":0}, "gold": {"min":0,"max":0} }, "xp": 0, "items": [] }
+```
+Old format (`json.gold`) still loads correctly (backward compat in loadLootIntoUi / loadMobLootIntoUi).
+
+### Rates (already in codebase)
+1 gold = 100 silver = 10,000 copper (defined in migration 029)
+
+### Files Changed
+- public/admin/index.html (loot HTML + buildLootJson/loadLootIntoUi + buildMobLootJson/loadMobLootIntoUi)
+- public/sw.js (cache v26 → v27)
