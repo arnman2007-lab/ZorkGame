@@ -24,6 +24,7 @@ const ACTION_CATEGORIES = {
   SERVER:    'server',
   CONTENT:   'content',
   GODMODE:   'godmode',
+  MOB:       'mob',
   OTHER:     'other'
 };
 

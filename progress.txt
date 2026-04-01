@@ -15227,3 +15227,26 @@ sprite library, assign them to location tiles, and have them render on the minim
 - public/game.html (sprite_catalog handler, setTileSprite in location_update)
 - public/admin/index.html (sprite library UI, setLocSprite, uploadTileSprite)
 - public/sw.js (cache v22 → v23)
+
+---
+
+## Session 2026-04-01 - Mobs system (admin + DB + websocket)
+
+### Feature
+Full Mobs admin system — hostile creatures (animals, monsters, undead, etc.) distinct from NPCs.
+
+### Architecture
+- mobs table: id, name, description, mob_type, level, max_health, behavior, stats_json, loot_json, location_id
+- mob_type: animal | monster | undead | elemental | humanoid | demon | construct | boss
+- behavior: aggressive (attacks on sight) | defensive (attacks if provoked) | passive (never attacks first)
+- stats_json: damage resistances per type, 0-100% each (blunt, slash, pierce, fire, cold, lightning, poison, magic, holy, shadow)
+- loot_json: same structure as NPC loot (gold min/max, xp, item drops with chance/qty)
+
+### Files Changed
+- database/migrations/066_create_mobs_table.sql (new)
+- server/services/adminMobService.js (new) — DB-backed CRUD, mirrors adminNpcService pattern
+- server/services/adminActionLog.js — added MOB category
+- server/routes/admin.js — added mobMgmt require + GET/POST/PATCH/DELETE /api/admin/mobs routes
+- server/websocket.js — added mobs to location parallel queries, mobs[] in location_update result
+- public/admin/index.html — sidebar link, section HTML (list + modal with Info/Resistances/Loot tabs), JS functions
+- public/sw.js (cache v25 → v26)

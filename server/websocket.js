@@ -315,6 +315,7 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
   const parallelQueries = [
     db.query('SELECT direction, is_door, door_name FROM location_exits WHERE location_id = ?', [location.id]),
     db.query('SELECT id, name, npc_type, description, dialogue_json FROM npcs WHERE location_id = ?', [location.id]),
+    db.query('SELECT id, name, mob_type, level, max_health, behavior, description FROM mobs WHERE location_id = ?', [location.id]),
     db.query(
       `SELECT li.id AS location_item_id, li.item_id, li.quantity, i.name, i.icon, i.rarity, i.description
        FROM location_items li JOIN items i ON i.id = li.item_id
@@ -334,7 +335,7 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
       [character.current_map, cx - vr, cx + vr, cy - vr, cy + vr]
     ) : Promise.resolve(null)
   ];
-  const [exitRows, npcs, groundItems, nearbyRows] = await Promise.all(parallelQueries);
+  const [exitRows, npcs, mobs, groundItems, nearbyRows] = await Promise.all(parallelQueries);
 
   const result = {
     locationId: location.id,
@@ -358,6 +359,15 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
           return d.greeting || d.text || null;
         } catch (e) { return null; }
       })()
+    })),
+    mobs: (mobs || []).map(m => ({
+      id: m.id,
+      name: m.name,
+      mob_type: m.mob_type || 'monster',
+      level: m.level || 1,
+      max_health: m.max_health || 100,
+      behavior: m.behavior || 'aggressive',
+      description: m.description || ''
     })),
     groundItems: (groundItems || []).map(g => ({
       locationItemId: g.location_item_id,

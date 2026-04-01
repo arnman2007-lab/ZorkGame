@@ -21,6 +21,7 @@ const {
 const playerMgmt = require('../services/adminPlayerService');
 const itemMgmt = require('../services/adminItemService');
 const npcMgmt = require('../services/adminNpcService');
+const mobMgmt = require('../services/adminMobService');
 const questMgmt = require('../services/adminQuestService');
 const mapMgmt = require('../services/adminMapService');
 const { ErrorCodes } = require('../utils/responseFormatter');
@@ -598,6 +599,65 @@ router.delete('/npcs/:id', authenticate, requireEditContent, async (req, res) =>
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.NPC,
       action: 'npc_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
     return res.success({ message: 'NPC deleted' });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+// ─── Mob Management ───────────────────────────────────────────────────────────
+
+/** GET /api/admin/mobs */
+router.get('/mobs', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const { search = '', mob_type = '', limit, offset } = req.query;
+    const [mobs, total] = await Promise.all([
+      mobMgmt.listMobs({ search, mob_type, limit: parseInt(limit, 10) || 50, offset: parseInt(offset, 10) || 0 }),
+      mobMgmt.countMobs(search, mob_type)
+    ]);
+    return res.success({ mobs, total, types: mobMgmt.MOB_TYPES, behaviors: mobMgmt.MOB_BEHAVIORS });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+/** GET /api/admin/mobs/:id */
+router.get('/mobs/:id', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const mob = await mobMgmt.getMob(parseInt(req.params.id, 10));
+    if (!mob) return res.error('Mob not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    return res.success({ mob });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+/** POST /api/admin/mobs */
+router.post('/mobs', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await mobMgmt.createMob(req.user.id, req.body || {});
+    if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.MOB,
+      action: 'mob_created', details: { id: result.mob.id, name: result.mob.name }, ip: req.ip });
+    return res.success({ mob: result.mob }, 201);
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+/** PATCH /api/admin/mobs/:id */
+router.patch('/mobs/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await mobMgmt.updateMob(req.user.id, parseInt(req.params.id, 10), req.body || {});
+    if (!result.success) {
+      if (result.error === mobMgmt.MOB_ERRORS.NOT_FOUND) return res.error('Mob not found', { code: ErrorCodes.NOT_FOUND }, 404);
+      return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.MOB,
+      action: 'mob_updated', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+    return res.success({ mob: result.mob });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+/** DELETE /api/admin/mobs/:id */
+router.delete('/mobs/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await mobMgmt.deleteMob(req.user.id, parseInt(req.params.id, 10));
+    if (!result.success) return res.error('Mob not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.MOB,
+      action: 'mob_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+    return res.success({ message: 'Mob deleted' });
   } catch (e) { return res.error('Failed', {}, 500); }
 });
 
