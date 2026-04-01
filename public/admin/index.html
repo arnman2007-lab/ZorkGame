@@ -1891,7 +1891,7 @@
 
 <!-- ── Global Map Picker Modal ─────────────────────────────────────────────── -->
 <div id="map-picker-modal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4" style="z-index:9999;">
-  <div class="bg-slate-800 border border-slate-700 rounded-lg shadow-2xl flex flex-col" style="width:560px;max-height:88vh;">
+  <div class="bg-slate-800 border border-slate-700 rounded-lg shadow-2xl flex flex-col" style="width:700px;max-width:95vw;height:82vh;">
 
     <!-- Header -->
     <div class="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-700 flex-shrink-0">
@@ -1902,23 +1902,23 @@
       <button onclick="closeMapPicker()" class="text-slate-400 hover:text-slate-200 text-2xl leading-none">&times;</button>
     </div>
 
-    <!-- Navigation -->
+    <!-- Jump controls -->
     <div class="flex items-center gap-2 px-5 py-2.5 border-b border-slate-700 flex-shrink-0 bg-slate-800/50">
-      <span class="text-xs text-slate-400">Center:</span>
-      <input id="picker-center-x" type="number" placeholder="X" min="0"
+      <span class="text-xs text-slate-400">Jump to:</span>
+      <input id="picker-jump-x" type="number" placeholder="X" min="0"
         class="w-16 bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none"
-        onkeydown="if(event.key==='Enter')renderPickerGrid()" />
+        onkeydown="if(event.key==='Enter')pickerJumpTo()" />
       <span class="text-slate-500 text-xs">,</span>
-      <input id="picker-center-y" type="number" placeholder="Y" min="0"
+      <input id="picker-jump-y" type="number" placeholder="Y" min="0"
         class="w-16 bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none"
-        onkeydown="if(event.key==='Enter')renderPickerGrid()" />
-      <button onclick="renderPickerGrid()" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs">Go</button>
-      <span class="text-xs text-slate-500 ml-2">— click any tile to select</span>
+        onkeydown="if(event.key==='Enter')pickerJumpTo()" />
+      <button onclick="pickerJumpTo()" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs">Go</button>
+      <span class="text-xs text-slate-500 ml-3">Scroll to explore · click a tile to select</span>
     </div>
 
-    <!-- Grid -->
-    <div class="flex-1 overflow-auto p-4 bg-slate-900/60 flex items-start justify-center">
-      <div id="map-picker-grid" class="inline-grid gap-px" onclick="onPickerGridClick(event)"></div>
+    <!-- Scrollable map -->
+    <div id="picker-scroll-container" class="flex-1 overflow-auto bg-slate-900/60" style="min-height:0;">
+      <div id="map-picker-grid" style="line-height:0;display:grid;gap:0;" onclick="onPickerGridClick(event)"></div>
     </div>
 
     <!-- Footer -->
@@ -3823,20 +3823,26 @@ async function deleteMob(mobId) {
 }
 
 // ─── Map Picker (reusable visual location selector) ──────────────────────────
-let _pickerMapId   = null;
-let _pickerMapData = null;
-let _pickerLocMap  = {};
-let _pickerSelected = null;  // { x, y, locationId }
-let _pickerOnSelect = null;  // callback(pick)
+let _pickerMapId      = null;
+let _pickerMapData    = null;
+let _pickerLocMap     = {};
+let _pickerSelected   = null;   // { x, y, locationId }
+let _pickerOnSelect   = null;   // callback(pick)
+let _pickerSelectedEl = null;   // DOM element of currently selected cell
+const PICKER_CELL     = 14;     // px per tile
 
 async function openMapPicker(mapId, onSelect, initialX, initialY) {
-  _pickerMapId    = mapId;
-  _pickerOnSelect = onSelect;
-  _pickerSelected = null;
+  _pickerMapId      = mapId;
+  _pickerOnSelect   = onSelect;
+  _pickerSelected   = null;
+  _pickerSelectedEl = null;
   const okBtn = document.getElementById('picker-ok-btn');
   okBtn.disabled = true;
   okBtn.classList.add('opacity-40', 'pointer-events-none');
   document.getElementById('picker-selected-label').textContent = 'No tile selected.';
+
+  // Show modal first so dimensions are available
+  document.getElementById('map-picker-modal').classList.remove('hidden');
 
   const data = await apiFetch(`/api/admin/maps/${mapId}`);
   if (data.status !== 'success') return;
@@ -3844,78 +3850,82 @@ async function openMapPicker(mapId, onSelect, initialX, initialY) {
   document.getElementById('picker-map-name').textContent =
     `${_pickerMapData.name}  (${_pickerMapData.width} × ${_pickerMapData.height})`;
 
-  const cx = (initialX !== undefined && !isNaN(initialX)) ? initialX : Math.floor(_pickerMapData.width  / 2);
-  const cy = (initialY !== undefined && !isNaN(initialY)) ? initialY : Math.floor(_pickerMapData.height / 2);
-  document.getElementById('picker-center-x').value = cx;
-  document.getElementById('picker-center-y').value = cy;
+  const jx = (initialX !== undefined && !isNaN(initialX)) ? initialX : Math.floor(_pickerMapData.width  / 2);
+  const jy = (initialY !== undefined && !isNaN(initialY)) ? initialY : Math.floor(_pickerMapData.height / 2);
+  document.getElementById('picker-jump-x').value = jx;
+  document.getElementById('picker-jump-y').value = jy;
 
-  document.getElementById('map-picker-modal').classList.remove('hidden');
   await renderPickerGrid();
+  // Scroll to initial position after render
+  setTimeout(() => pickerJumpTo(), 30);
 }
 
 function closeMapPicker() {
   document.getElementById('map-picker-modal').classList.add('hidden');
-  _pickerMapId = _pickerMapData = _pickerSelected = _pickerOnSelect = null;
+  document.getElementById('map-picker-grid').innerHTML = '';
+  _pickerMapId = _pickerMapData = _pickerSelected = _pickerOnSelect = _pickerSelectedEl = null;
   _pickerLocMap = {};
 }
 
 async function renderPickerGrid() {
   if (!_pickerMapData) return;
-  const COLS = Math.min(_pickerMapData.width,  20);
-  const ROWS = Math.min(_pickerMapData.height, 20);
-  const centerX = parseInt(document.getElementById('picker-center-x').value) || Math.floor(_pickerMapData.width  / 2);
-  const centerY = parseInt(document.getElementById('picker-center-y').value) || Math.floor(_pickerMapData.height / 2);
-  const offsetX = Math.max(0, Math.min(centerX - Math.floor(COLS / 2), _pickerMapData.width  - COLS));
-  const offsetY = Math.max(0, Math.min(centerY - Math.floor(ROWS / 2), _pickerMapData.height - ROWS));
+  const W = _pickerMapData.width;
+  const H = _pickerMapData.height;
+  const C = PICKER_CELL;
 
   const grid = document.getElementById('map-picker-grid');
-  grid.style.gridTemplateColumns = `repeat(${COLS}, 1.5rem)`;
-  grid.innerHTML = `<div class="text-slate-500 text-xs p-2" style="grid-column:span ${COLS}">Loading…</div>`;
+  grid.style.gridTemplateColumns = `repeat(${W}, ${C}px)`;
+  grid.style.width  = `${W * C}px`;
+  grid.style.height = `${H * C}px`;
+  grid.innerHTML = `<div style="color:#94a3b8;font-size:11px;padding:12px;grid-column:span ${W}">Loading map…</div>`;
 
   _pickerLocMap = {};
   try {
-    const res = await apiFetch(`/api/admin/maps/${_pickerMapId}/locations?x_min=${offsetX}&y_min=${offsetY}&x_max=${offsetX+COLS-1}&y_max=${offsetY+ROWS-1}`);
+    const res = await apiFetch(`/api/admin/maps/${_pickerMapId}/locations`);
     if (res.status === 'success') {
       for (const loc of res.data.locations) _pickerLocMap[`${loc.x},${loc.y}`] = loc;
     }
   } catch(e) {}
 
+  // Render full grid — rows from top (highest y) to bottom (lowest y)
   let html = '';
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
-      const x = offsetX + col;
-      const y = offsetY + (ROWS - 1 - row);
-
-      if (x >= _pickerMapData.width || y >= _pickerMapData.height || x < 0 || y < 0) {
-        html += `<div class="w-6 h-6 bg-slate-800/30" style="border:1px solid #1e293b"></div>`;
-        continue;
-      }
-
+  for (let row = 0; row < H; row++) {
+    const y = H - 1 - row;
+    for (let x = 0; x < W; x++) {
       const loc = _pickerLocMap[`${x},${y}`];
-      const isSel = _pickerSelected && _pickerSelected.x === x && _pickerSelected.y === y;
-      const selStyle = isSel ? 'outline:3px solid #f59e0b;outline-offset:-2px;position:relative;z-index:1;' : '';
-
       if (loc) {
         const exits = new Set(loc.exits || []);
         const doors = new Set(loc.doors || []);
-        const wall = '2px solid #f1f5f9', door = '2px solid #f59e0b', open = '1px solid transparent';
+        const wall = `1px solid #e2e8f0`, door = `1px solid #f59e0b`, open = `1px solid transparent`;
         const side = d => exits.has(d) ? open : (doors.has(d) ? door : wall);
         const border = `border-top:${side('n')};border-right:${side('e')};border-bottom:${side('s')};border-left:${side('w')}`;
-        let bgClass = loc.is_safe_zone ? 'bg-blue-700 hover:bg-blue-500' : 'bg-green-700 hover:bg-green-500';
-        let bgStyle = '';
-        if (loc.color) { bgClass = 'hover:opacity-75'; bgStyle = `background:${loc.color};`; }
-        const icon = loc.icon ? `<span style="font-size:11px;line-height:1;pointer-events:none;">${loc.icon}</span>` : '';
-        html += `<div class="w-6 h-6 ${bgClass} cursor-pointer flex items-center justify-center picker-cell transition-opacity"
-          data-x="${x}" data-y="${y}" data-lid="${loc.id}"
-          style="${border};${bgStyle}${selStyle}"
-          title="${escapeHtml(loc.title||'')} (${x},${y})">${icon}</div>`;
+        let bg = loc.is_safe_zone ? '#1d4ed8' : '#15803d';
+        if (loc.color) bg = loc.color;
+        html += `<div class="picker-cell" data-x="${x}" data-y="${y}" data-lid="${loc.id}"
+          style="width:${C}px;height:${C}px;background:${bg};cursor:pointer;box-sizing:border-box;${border}"
+          title="${escapeHtml(loc.title||'')} (${x},${y})"></div>`;
       } else {
-        html += `<div class="w-6 h-6 bg-slate-600 cursor-not-allowed opacity-40"
-          style="border:1px solid #475569;${selStyle}" title="Empty (${x},${y})"></div>`;
+        html += `<div style="width:${C}px;height:${C}px;background:#0f172a;" title="(${x},${y})"></div>`;
       }
     }
   }
   grid.innerHTML = html;
+}
+
+function pickerJumpTo() {
+  const x = parseInt(document.getElementById('picker-jump-x').value);
+  const y = parseInt(document.getElementById('picker-jump-y').value);
+  if (!_pickerMapData || isNaN(x) || isNaN(y)) return;
+  const C = PICKER_CELL;
+  const H = _pickerMapData.height;
+  const container = document.getElementById('picker-scroll-container');
+  const pixelX = x * C;
+  const pixelY = (H - 1 - y) * C;
+  container.scrollTo({
+    left:  Math.max(0, pixelX - container.clientWidth  / 2),
+    top:   Math.max(0, pixelY - container.clientHeight / 2),
+    behavior: 'smooth'
+  });
 }
 
 function onPickerGridClick(event) {
@@ -3926,6 +3936,18 @@ function onPickerGridClick(event) {
   const lid = cell.dataset.lid ? parseInt(cell.dataset.lid) : null;
   const loc = _pickerLocMap[`${x},${y}`];
 
+  // Move selection highlight without re-rendering
+  if (_pickerSelectedEl) {
+    _pickerSelectedEl.style.outline = '';
+    _pickerSelectedEl.style.position = '';
+    _pickerSelectedEl.style.zIndex = '';
+  }
+  cell.style.outline = '2px solid #f59e0b';
+  cell.style.outlineOffset = '-1px';
+  cell.style.position = 'relative';
+  cell.style.zIndex = '1';
+  _pickerSelectedEl = cell;
+
   _pickerSelected = { x, y, locationId: lid };
   const label = loc ? `${loc.title || 'Unnamed'} — (${x}, ${y})` : `(${x}, ${y})`;
   document.getElementById('picker-selected-label').textContent = `Selected: ${label}`;
@@ -3933,8 +3955,6 @@ function onPickerGridClick(event) {
   const okBtn = document.getElementById('picker-ok-btn');
   okBtn.disabled = false;
   okBtn.classList.remove('opacity-40', 'pointer-events-none');
-
-  renderPickerGrid();
 }
 
 function confirmMapPick() {
