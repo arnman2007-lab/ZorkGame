@@ -15270,3 +15270,24 @@ Old format (`json.gold`) still loads correctly (backward compat in loadLootIntoU
 ### Files Changed
 - public/admin/index.html (loot HTML + buildLootJson/loadLootIntoUi + buildMobLootJson/loadMobLootIntoUi)
 - public/sw.js (cache v26 → v27)
+
+---
+
+## Session 2026-04-01 (continued) - Visual map picker modal
+
+### Feature
+Reusable visual map picker for any admin form that needs a location.
+Select a map, click 📍, see the full map grid, click a tile → coords fill in automatically.
+
+### How it works
+- `openMapPicker(mapId, onSelect, initialX, initialY)` — generic function, works anywhere
+- Renders a 20×20 viewport using same data as map editor (color, icon, exits/doors/walls)
+- Center X/Y inputs + Go button to navigate large maps
+- Only existing tiles are clickable; empty tiles are dimmed/non-selectable
+- Selected tile highlighted with amber outline; Select button enables on pick
+- `openNpcMapPicker()` / `openMobMapPicker()` convenience wrappers for each form
+- 📍 button added next to location row in NPC and Mob modals
+
+### Files Changed
+- public/admin/index.html (global modal HTML + map picker JS + 📍 buttons in NPC/Mob modals)
+- public/sw.js (cache v27 → v28)

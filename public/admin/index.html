@@ -393,7 +393,7 @@
                 </div>
                 <div class="col-span-2 border-t border-slate-700 pt-3">
                   <label class="block text-xs text-slate-400 mb-2">Location <span class="text-slate-500">(optional — can be placed later)</span></label>
-                  <div class="flex gap-2 mb-2">
+                  <div class="flex gap-2 mb-2 items-center">
                     <select id="npc-map-select" class="flex-1 bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm">
                       <option value="">— Pick a map —</option>
                     </select>
@@ -401,6 +401,8 @@
                       class="w-20 bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm text-center" />
                     <input id="npc-loc-y" type="number" placeholder="Y" min="0"
                       class="w-20 bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm text-center" />
+                    <button type="button" onclick="openNpcMapPicker()" title="Pick location on map"
+                      class="px-2 py-1.5 bg-slate-600 hover:bg-slate-500 border border-slate-500 rounded text-sm flex-shrink-0">📍</button>
                   </div>
                   <input id="npc-location-id" type="hidden" value="" />
                   <p id="npc-location-label" class="text-xs text-slate-500 italic">No location assigned.</p>
@@ -562,7 +564,7 @@
                 </div>
                 <div class="col-span-2 border-t border-slate-700 pt-3">
                   <label class="block text-xs text-slate-400 mb-2">Location <span class="text-slate-500">(optional — can be placed later)</span></label>
-                  <div class="flex gap-2 mb-2">
+                  <div class="flex gap-2 mb-2 items-center">
                     <select id="mob-map-select" class="flex-1 bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm">
                       <option value="">— Pick a map —</option>
                     </select>
@@ -570,6 +572,8 @@
                       class="w-20 bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm text-center" />
                     <input id="mob-loc-y" type="number" placeholder="Y" min="0"
                       class="w-20 bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm text-center" />
+                    <button type="button" onclick="openMobMapPicker()" title="Pick location on map"
+                      class="px-2 py-1.5 bg-slate-600 hover:bg-slate-500 border border-slate-500 rounded text-sm flex-shrink-0">📍</button>
                   </div>
                   <input id="mob-location-id" type="hidden" value="" />
                   <p id="mob-location-label" class="text-xs text-slate-500 italic">No location assigned.</p>
@@ -1883,6 +1887,52 @@
     </section>
 
   </main>
+</div>
+
+<!-- ── Global Map Picker Modal ─────────────────────────────────────────────── -->
+<div id="map-picker-modal" class="hidden fixed inset-0 bg-black/75 flex items-center justify-center p-4" style="z-index:9999;">
+  <div class="bg-slate-800 border border-slate-700 rounded-lg shadow-2xl flex flex-col" style="width:560px;max-height:88vh;">
+
+    <!-- Header -->
+    <div class="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-700 flex-shrink-0">
+      <div>
+        <h3 class="font-semibold text-slate-200">Pick a Location</h3>
+        <p id="picker-map-name" class="text-xs text-slate-400 mt-0.5"></p>
+      </div>
+      <button onclick="closeMapPicker()" class="text-slate-400 hover:text-slate-200 text-2xl leading-none">&times;</button>
+    </div>
+
+    <!-- Navigation -->
+    <div class="flex items-center gap-2 px-5 py-2.5 border-b border-slate-700 flex-shrink-0 bg-slate-800/50">
+      <span class="text-xs text-slate-400">Center:</span>
+      <input id="picker-center-x" type="number" placeholder="X" min="0"
+        class="w-16 bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none"
+        onkeydown="if(event.key==='Enter')renderPickerGrid()" />
+      <span class="text-slate-500 text-xs">,</span>
+      <input id="picker-center-y" type="number" placeholder="Y" min="0"
+        class="w-16 bg-slate-700 border border-slate-600 rounded px-2 py-1 text-sm text-center focus:outline-none"
+        onkeydown="if(event.key==='Enter')renderPickerGrid()" />
+      <button onclick="renderPickerGrid()" class="px-2.5 py-1 bg-slate-700 hover:bg-slate-600 rounded text-xs">Go</button>
+      <span class="text-xs text-slate-500 ml-2">— click any tile to select</span>
+    </div>
+
+    <!-- Grid -->
+    <div class="flex-1 overflow-auto p-4 bg-slate-900/60 flex items-start justify-center">
+      <div id="map-picker-grid" class="inline-grid gap-px" onclick="onPickerGridClick(event)"></div>
+    </div>
+
+    <!-- Footer -->
+    <div class="flex items-center gap-3 px-5 py-3 border-t border-slate-700 flex-shrink-0">
+      <div class="flex-1">
+        <p id="picker-selected-label" class="text-xs text-slate-400">No tile selected.</p>
+      </div>
+      <button onclick="confirmMapPick()" id="picker-ok-btn"
+        class="px-4 py-2 bg-amber-600 hover:bg-amber-500 rounded text-sm font-medium text-slate-900 opacity-40 pointer-events-none"
+        disabled>Select</button>
+      <button onclick="closeMapPicker()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 rounded text-sm">Cancel</button>
+    </div>
+
+  </div>
 </div>
 
 <script>
@@ -3770,6 +3820,156 @@ async function deleteMob(mobId) {
   if (!confirm('Delete this mob?')) return;
   await apiFetch(`/api/admin/mobs/${mobId}`, { method: 'DELETE' });
   loadMobs();
+}
+
+// ─── Map Picker (reusable visual location selector) ──────────────────────────
+let _pickerMapId   = null;
+let _pickerMapData = null;
+let _pickerLocMap  = {};
+let _pickerSelected = null;  // { x, y, locationId }
+let _pickerOnSelect = null;  // callback(pick)
+
+async function openMapPicker(mapId, onSelect, initialX, initialY) {
+  _pickerMapId    = mapId;
+  _pickerOnSelect = onSelect;
+  _pickerSelected = null;
+  const okBtn = document.getElementById('picker-ok-btn');
+  okBtn.disabled = true;
+  okBtn.classList.add('opacity-40', 'pointer-events-none');
+  document.getElementById('picker-selected-label').textContent = 'No tile selected.';
+
+  const data = await apiFetch(`/api/admin/maps/${mapId}`);
+  if (data.status !== 'success') return;
+  _pickerMapData = data.data.map;
+  document.getElementById('picker-map-name').textContent =
+    `${_pickerMapData.name}  (${_pickerMapData.width} × ${_pickerMapData.height})`;
+
+  const cx = (initialX !== undefined && !isNaN(initialX)) ? initialX : Math.floor(_pickerMapData.width  / 2);
+  const cy = (initialY !== undefined && !isNaN(initialY)) ? initialY : Math.floor(_pickerMapData.height / 2);
+  document.getElementById('picker-center-x').value = cx;
+  document.getElementById('picker-center-y').value = cy;
+
+  document.getElementById('map-picker-modal').classList.remove('hidden');
+  await renderPickerGrid();
+}
+
+function closeMapPicker() {
+  document.getElementById('map-picker-modal').classList.add('hidden');
+  _pickerMapId = _pickerMapData = _pickerSelected = _pickerOnSelect = null;
+  _pickerLocMap = {};
+}
+
+async function renderPickerGrid() {
+  if (!_pickerMapData) return;
+  const COLS = Math.min(_pickerMapData.width,  20);
+  const ROWS = Math.min(_pickerMapData.height, 20);
+  const centerX = parseInt(document.getElementById('picker-center-x').value) || Math.floor(_pickerMapData.width  / 2);
+  const centerY = parseInt(document.getElementById('picker-center-y').value) || Math.floor(_pickerMapData.height / 2);
+  const offsetX = Math.max(0, Math.min(centerX - Math.floor(COLS / 2), _pickerMapData.width  - COLS));
+  const offsetY = Math.max(0, Math.min(centerY - Math.floor(ROWS / 2), _pickerMapData.height - ROWS));
+
+  const grid = document.getElementById('map-picker-grid');
+  grid.style.gridTemplateColumns = `repeat(${COLS}, 1.5rem)`;
+  grid.innerHTML = `<div class="text-slate-500 text-xs p-2" style="grid-column:span ${COLS}">Loading…</div>`;
+
+  _pickerLocMap = {};
+  try {
+    const res = await apiFetch(`/api/admin/maps/${_pickerMapId}/locations?x_min=${offsetX}&y_min=${offsetY}&x_max=${offsetX+COLS-1}&y_max=${offsetY+ROWS-1}`);
+    if (res.status === 'success') {
+      for (const loc of res.data.locations) _pickerLocMap[`${loc.x},${loc.y}`] = loc;
+    }
+  } catch(e) {}
+
+  let html = '';
+  for (let row = 0; row < ROWS; row++) {
+    for (let col = 0; col < COLS; col++) {
+      const x = offsetX + col;
+      const y = offsetY + (ROWS - 1 - row);
+
+      if (x >= _pickerMapData.width || y >= _pickerMapData.height || x < 0 || y < 0) {
+        html += `<div class="w-6 h-6 bg-slate-800/30" style="border:1px solid #1e293b"></div>`;
+        continue;
+      }
+
+      const loc = _pickerLocMap[`${x},${y}`];
+      const isSel = _pickerSelected && _pickerSelected.x === x && _pickerSelected.y === y;
+      const selStyle = isSel ? 'outline:3px solid #f59e0b;outline-offset:-2px;position:relative;z-index:1;' : '';
+
+      if (loc) {
+        const exits = new Set(loc.exits || []);
+        const doors = new Set(loc.doors || []);
+        const wall = '2px solid #f1f5f9', door = '2px solid #f59e0b', open = '1px solid transparent';
+        const side = d => exits.has(d) ? open : (doors.has(d) ? door : wall);
+        const border = `border-top:${side('n')};border-right:${side('e')};border-bottom:${side('s')};border-left:${side('w')}`;
+        let bgClass = loc.is_safe_zone ? 'bg-blue-700 hover:bg-blue-500' : 'bg-green-700 hover:bg-green-500';
+        let bgStyle = '';
+        if (loc.color) { bgClass = 'hover:opacity-75'; bgStyle = `background:${loc.color};`; }
+        const icon = loc.icon ? `<span style="font-size:11px;line-height:1;pointer-events:none;">${loc.icon}</span>` : '';
+        html += `<div class="w-6 h-6 ${bgClass} cursor-pointer flex items-center justify-center picker-cell transition-opacity"
+          data-x="${x}" data-y="${y}" data-lid="${loc.id}"
+          style="${border};${bgStyle}${selStyle}"
+          title="${escapeHtml(loc.title||'')} (${x},${y})">${icon}</div>`;
+      } else {
+        html += `<div class="w-6 h-6 bg-slate-600 cursor-not-allowed opacity-40"
+          style="border:1px solid #475569;${selStyle}" title="Empty (${x},${y})"></div>`;
+      }
+    }
+  }
+  grid.innerHTML = html;
+}
+
+function onPickerGridClick(event) {
+  const cell = event.target.closest('.picker-cell');
+  if (!cell) return;
+  const x   = parseInt(cell.dataset.x);
+  const y   = parseInt(cell.dataset.y);
+  const lid = cell.dataset.lid ? parseInt(cell.dataset.lid) : null;
+  const loc = _pickerLocMap[`${x},${y}`];
+
+  _pickerSelected = { x, y, locationId: lid };
+  const label = loc ? `${loc.title || 'Unnamed'} — (${x}, ${y})` : `(${x}, ${y})`;
+  document.getElementById('picker-selected-label').textContent = `Selected: ${label}`;
+
+  const okBtn = document.getElementById('picker-ok-btn');
+  okBtn.disabled = false;
+  okBtn.classList.remove('opacity-40', 'pointer-events-none');
+
+  renderPickerGrid();
+}
+
+function confirmMapPick() {
+  if (!_pickerSelected || !_pickerOnSelect) return;
+  _pickerOnSelect({ ..._pickerSelected });
+  closeMapPicker();
+}
+
+// Convenience openers for each form that needs a location picker
+function openNpcMapPicker() {
+  const mapId = parseInt(document.getElementById('npc-map-select').value);
+  if (!mapId) { document.getElementById('npc-location-label').textContent = 'Select a map first.'; return; }
+  const x = parseInt(document.getElementById('npc-loc-x').value);
+  const y = parseInt(document.getElementById('npc-loc-y').value);
+  openMapPicker(mapId, (pick) => {
+    document.getElementById('npc-loc-x').value = pick.x;
+    document.getElementById('npc-loc-y').value = pick.y;
+    if (pick.locationId) document.getElementById('npc-location-id').value = pick.locationId;
+    const mapName = document.getElementById('npc-map-select').options[document.getElementById('npc-map-select').selectedIndex].text;
+    document.getElementById('npc-location-label').textContent = `${mapName} (${pick.x}, ${pick.y}) ✓`;
+  }, isNaN(x) ? undefined : x, isNaN(y) ? undefined : y);
+}
+
+function openMobMapPicker() {
+  const mapId = parseInt(document.getElementById('mob-map-select').value);
+  if (!mapId) { document.getElementById('mob-location-label').textContent = 'Select a map first.'; return; }
+  const x = parseInt(document.getElementById('mob-loc-x').value);
+  const y = parseInt(document.getElementById('mob-loc-y').value);
+  openMapPicker(mapId, (pick) => {
+    document.getElementById('mob-loc-x').value = pick.x;
+    document.getElementById('mob-loc-y').value = pick.y;
+    if (pick.locationId) document.getElementById('mob-location-id').value = pick.locationId;
+    const mapName = document.getElementById('mob-map-select').options[document.getElementById('mob-map-select').selectedIndex].text;
+    document.getElementById('mob-location-label').textContent = `${mapName} (${pick.x}, ${pick.y}) ✓`;
+  }, isNaN(x) ? undefined : x, isNaN(y) ? undefined : y);
 }
 
 // ─── Map Editor ──────────────────────────────────────────────────────────────

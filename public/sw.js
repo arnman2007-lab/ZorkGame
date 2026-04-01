@@ -1,5 +1,5 @@
 // Service Worker for Zork MMORPG - Offline Support
-const CACHE_NAME = 'zork-mmorpg-v27';
+const CACHE_NAME = 'zork-mmorpg-v28';
 const STATIC_CACHE_NAME = 'zork-static-v25';
 
 const STATIC_ASSETS = [
