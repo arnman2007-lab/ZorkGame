@@ -1,12 +1,14 @@
 /**
  * Admin Race Service
- * Create, edit, and delete race templates for admin use.
- *
- * Races follow the races table schema:
- *   id, name, description, stat_bonuses_json, available_classes_json
+ * Create, edit, and delete races — persisted to the races DB table.
+ * The races table is also read by raceService.js (game-facing), so changes
+ * here are immediately visible to character creation.
  */
 
+const db = require('../database');
 const EventEmitter = require('events');
+
+const VALID_STATS = ['strength', 'agility', 'intelligence', 'wisdom', 'constitution', 'charisma', 'health', 'mana', 'stamina'];
 
 const RACE_ERRORS = {
   NOT_FOUND: 'race_not_found',
@@ -22,19 +24,23 @@ const EVENTS = {
   RACE_DELETED: 'RACE_DELETED'
 };
 
-const VALID_STATS = ['strength', 'agility', 'intelligence', 'wisdom', 'constitution', 'charisma', 'health', 'mana', 'stamina'];
-
-// Map: raceId → race object
-const raceCatalog = new Map();
-let nextId = 1;
-
 const emitter = new EventEmitter();
 
-/**
- * Validate race fields.
- * @param {Object} data
- * @returns {string|null} Error message or null if valid
- */
+function parseRace(row) {
+  if (!row) return null;
+  let stat_bonuses = {};
+  let available_classes = [];
+  try { stat_bonuses = typeof row.stat_bonuses_json === 'string' ? JSON.parse(row.stat_bonuses_json) : (row.stat_bonuses_json || {}); } catch (_) {}
+  try { available_classes = typeof row.available_classes_json === 'string' ? JSON.parse(row.available_classes_json) : (row.available_classes_json || []); } catch (_) {}
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description || '',
+    stat_bonuses,
+    available_classes: Array.isArray(available_classes) ? available_classes : []
+  };
+}
+
 function validateRace(data) {
   if (!data.name || typeof data.name !== 'string' || !data.name.trim()) {
     return RACE_ERRORS.MISSING_NAME;
@@ -50,140 +56,93 @@ function validateRace(data) {
     }
   }
   if (data.available_classes !== undefined) {
-    if (!Array.isArray(data.available_classes)) {
-      return RACE_ERRORS.INVALID_AVAILABLE_CLASSES;
-    }
+    if (!Array.isArray(data.available_classes)) return RACE_ERRORS.INVALID_AVAILABLE_CLASSES;
     for (const cls of data.available_classes) {
-      if (typeof cls !== 'string' || !cls.trim()) {
-        return RACE_ERRORS.INVALID_AVAILABLE_CLASSES;
-      }
+      if (typeof cls !== 'string' || !cls.trim()) return RACE_ERRORS.INVALID_AVAILABLE_CLASSES;
     }
   }
   return null;
 }
 
-/**
- * Create a new race template.
- * @param {string|number} actorAdminId
- * @param {Object} data - Race fields
- * @returns {{success: boolean, race?: Object, error?: string}}
- */
-function createRace(actorAdminId, data) {
+async function createRace(actorAdminId, data) {
   const err = validateRace(data);
   if (err) return { success: false, error: err };
 
-  // Check for duplicate name (case-insensitive)
-  for (const race of raceCatalog.values()) {
-    if (race.name.toLowerCase() === data.name.trim().toLowerCase()) {
-      return { success: false, error: RACE_ERRORS.DUPLICATE_NAME };
-    }
-  }
+  const name = data.name.trim();
+  const existing = await db.queryOne('SELECT id FROM races WHERE name = ?', [name]);
+  if (existing) return { success: false, error: RACE_ERRORS.DUPLICATE_NAME };
 
-  const id = nextId++;
-  const race = {
-    id,
-    name: data.name.trim(),
-    description: data.description || '',
-    stat_bonuses: data.stat_bonuses || {},
-    available_classes: data.available_classes || [],
-    createdBy: String(actorAdminId),
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
+  const stat_bonuses = data.stat_bonuses || {};
+  const available_classes = data.available_classes || [];
 
-  raceCatalog.set(id, race);
-  emitter.emit(EVENTS.RACE_CREATED, { id, name: race.name, actorAdminId: String(actorAdminId) });
+  const result = await db.query(
+    `INSERT INTO races (name, description, stat_bonuses_json, available_classes_json) VALUES (?, ?, ?, ?)`,
+    [name, data.description || '', JSON.stringify(stat_bonuses), JSON.stringify(available_classes)]
+  );
+
+  const race = parseRace(await db.queryOne('SELECT * FROM races WHERE id = ?', [result.insertId]));
+  emitter.emit(EVENTS.RACE_CREATED, { id: race.id, name: race.name, actorAdminId: String(actorAdminId) });
   return { success: true, race };
 }
 
-/**
- * Update a race template.
- * @param {string|number} actorAdminId
- * @param {number} raceId
- * @param {Object} changes
- * @returns {{success: boolean, race?: Object, error?: string}}
- */
-function updateRace(actorAdminId, raceId, changes) {
-  const race = raceCatalog.get(raceId);
-  if (!race) return { success: false, error: RACE_ERRORS.NOT_FOUND };
+async function updateRace(actorAdminId, raceId, changes) {
+  const row = await db.queryOne('SELECT * FROM races WHERE id = ?', [raceId]);
+  if (!row) return { success: false, error: RACE_ERRORS.NOT_FOUND };
 
-  const merged = { ...race, ...changes };
+  const current = parseRace(row);
+  const merged = { ...current, ...changes };
   const err = validateRace(merged);
   if (err) return { success: false, error: err };
 
-  // Check name uniqueness if name changed
-  if (changes.name && changes.name.trim().toLowerCase() !== race.name.toLowerCase()) {
-    for (const [id, existing] of raceCatalog) {
-      if (id !== raceId && existing.name.toLowerCase() === changes.name.trim().toLowerCase()) {
-        return { success: false, error: RACE_ERRORS.DUPLICATE_NAME };
-      }
-    }
+  if (changes.name && changes.name.trim().toLowerCase() !== current.name.toLowerCase()) {
+    const dup = await db.queryOne('SELECT id FROM races WHERE name = ? AND id != ?', [changes.name.trim(), raceId]);
+    if (dup) return { success: false, error: RACE_ERRORS.DUPLICATE_NAME };
   }
 
-  const ALLOWED = ['name', 'description', 'stat_bonuses', 'available_classes'];
-  for (const key of ALLOWED) {
-    if (key in changes) {
-      race[key] = key === 'name' ? changes[key].trim() : changes[key];
-    }
-  }
-  race.updatedAt = new Date().toISOString();
-  race.lastEditedBy = String(actorAdminId);
+  const name = (changes.name || current.name).trim();
+  const description = changes.description !== undefined ? changes.description : current.description;
+  const stat_bonuses = changes.stat_bonuses !== undefined ? changes.stat_bonuses : current.stat_bonuses;
+  const available_classes = changes.available_classes !== undefined ? changes.available_classes : current.available_classes;
 
+  await db.query(
+    `UPDATE races SET name = ?, description = ?, stat_bonuses_json = ?, available_classes_json = ? WHERE id = ?`,
+    [name, description, JSON.stringify(stat_bonuses), JSON.stringify(available_classes), raceId]
+  );
+
+  const race = parseRace(await db.queryOne('SELECT * FROM races WHERE id = ?', [raceId]));
   emitter.emit(EVENTS.RACE_UPDATED, { id: raceId, actorAdminId: String(actorAdminId) });
   return { success: true, race };
 }
 
-/**
- * Delete a race template.
- * @param {string|number} actorAdminId
- * @param {number} raceId
- * @returns {{success: boolean, error?: string}}
- */
-function deleteRace(actorAdminId, raceId) {
-  if (!raceCatalog.has(raceId)) return { success: false, error: RACE_ERRORS.NOT_FOUND };
-  raceCatalog.delete(raceId);
+async function deleteRace(actorAdminId, raceId) {
+  const row = await db.queryOne('SELECT id FROM races WHERE id = ?', [raceId]);
+  if (!row) return { success: false, error: RACE_ERRORS.NOT_FOUND };
+  await db.query('DELETE FROM races WHERE id = ?', [raceId]);
   emitter.emit(EVENTS.RACE_DELETED, { id: raceId, actorAdminId: String(actorAdminId) });
   return { success: true };
 }
 
-/**
- * Get a race by ID.
- * @param {number} raceId
- * @returns {Object|null}
- */
-function getRace(raceId) {
-  return raceCatalog.get(raceId) || null;
+async function getRace(raceId) {
+  return parseRace(await db.queryOne('SELECT * FROM races WHERE id = ?', [raceId]));
 }
 
-/**
- * List races with optional filtering.
- * @param {Object} [opts]
- * @param {string} [opts.search]
- * @param {number} [opts.limit]
- * @param {number} [opts.offset]
- * @returns {Object[]}
- */
-function listRaces({ search = '', limit = 50, offset = 0 } = {}) {
-  let races = Array.from(raceCatalog.values());
-  if (search) {
-    const q = search.toLowerCase();
-    races = races.filter(r => r.name.toLowerCase().includes(q) || r.description.toLowerCase().includes(q));
-  }
-  return races.slice(offset, offset + limit);
+async function listRaces({ search = '', limit = 50, offset = 0 } = {}) {
+  const lim = Math.max(1, Math.floor(Number(limit)));
+  const off = Math.max(0, Math.floor(Number(offset)));
+  const q = search ? `%${search}%` : '%';
+  const rows = await db.query(
+    `SELECT * FROM races WHERE name LIKE ? OR description LIKE ? ORDER BY name ASC LIMIT ${lim} OFFSET ${off}`,
+    [q, q]
+  );
+  return rows.map(parseRace);
 }
 
-/**
- * Count races matching filter.
- * @param {string} [search]
- * @returns {number}
- */
-function countRaces(search = '') {
-  return listRaces({ search, limit: Infinity }).length;
-}
-
-function reset() {
-  raceCatalog.clear();
-  nextId = 1;
+async function countRaces(search = '') {
+  const q = search ? `%${search}%` : '%';
+  const [{ total }] = await db.query(
+    'SELECT COUNT(*) AS total FROM races WHERE name LIKE ? OR description LIKE ?', [q, q]
+  );
+  return total;
 }
 
 function on(event, listener) { emitter.on(event, listener); }
@@ -199,7 +158,6 @@ module.exports = {
   getRace,
   listRaces,
   countRaces,
-  reset,
   on,
   off
 };

@@ -26,10 +26,10 @@ const authLimiter = rateLimit({
   }
 });
 
-// Admin endpoints: 30 requests per minute per IP (unlimited in test)
+// Admin endpoints: 300 requests per minute per IP (unlimited in test)
 const adminLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: isTest ? 100000 : 30,
+  max: isTest ? 100000 : 300,
   standardHeaders: true,
   legacyHeaders: false,
   message: {

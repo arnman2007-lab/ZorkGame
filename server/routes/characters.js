@@ -80,12 +80,25 @@ router.get('/', authenticate, async (req, res, next) => {
         x_coord,
         y_coord,
         admin_level,
+        is_locked,
+        lock_reason,
+        lock_expires_at,
         created_at
       FROM characters
       WHERE user_id = ?
       ORDER BY created_at DESC`,
       [userId]
     );
+
+    // Auto-expire locks
+    for (const c of characters) {
+      if (c.is_locked && c.lock_expires_at && new Date(c.lock_expires_at) < new Date()) {
+        await db.query('UPDATE characters SET is_locked=0, lock_reason=NULL, lock_expires_at=NULL WHERE id=?', [c.id]);
+        c.is_locked = 0;
+        c.lock_reason = null;
+        c.lock_expires_at = null;
+      }
+    }
 
     return res.success({
       characters,

@@ -45,7 +45,9 @@ async function getInventory(characterId, userId) {
       i.type,
       i.weight,
       i.value_copper,
-      i.stats_json
+      i.stats_json,
+      i.rarity,
+      i.icon
     FROM inventory inv
     JOIN items i ON inv.item_id = i.id
     WHERE inv.character_id = ?
@@ -109,7 +111,9 @@ async function getInventoryItem(inventoryId, characterId, userId) {
       i.type,
       i.weight,
       i.value_copper,
-      i.stats_json
+      i.stats_json,
+      i.rarity,
+      i.icon
     FROM inventory inv
     JOIN items i ON inv.item_id = i.id
     WHERE inv.id = ? AND inv.character_id = ?`,
@@ -163,7 +167,9 @@ async function getEquippedItems(characterId, userId) {
       i.type,
       i.weight,
       i.value_copper,
-      i.stats_json
+      i.stats_json,
+      i.rarity,
+      i.icon
     FROM inventory inv
     JOIN items i ON inv.item_id = i.id
     WHERE inv.character_id = ? AND inv.equipped = TRUE
@@ -226,7 +232,9 @@ async function getInventoryByType(characterId, userId, itemType) {
       i.type,
       i.weight,
       i.value_copper,
-      i.stats_json
+      i.stats_json,
+      i.rarity,
+      i.icon
     FROM inventory inv
     JOIN items i ON inv.item_id = i.id
     WHERE inv.character_id = ? AND i.type = ?
@@ -280,6 +288,8 @@ function parseInventoryItem(item) {
     valueCopperEach: item.value_copper,
     totalValueCopper: totalValue,
     stats,
+    rarity: item.rarity || 'common',
+    icon: item.icon || null,
     addedAt: item.added_at,
     updatedAt: item.updated_at
   };

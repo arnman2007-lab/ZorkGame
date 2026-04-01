@@ -28,6 +28,7 @@ const { seedNpcs } = require('./seeds/starterNpcs');
 const { seedEnemies } = require('./seeds/enemies');
 const { seedQuests } = require('./seeds/beginnerQuests');
 const { seedRecipes } = require('./seeds/craftingRecipes');
+const { seedSkillCatalog } = require('./seeds/skillCatalog');
 
 async function run() {
   const db = await mysql.createConnection({
@@ -167,6 +168,10 @@ async function run() {
     process.stdout.write('Seeding crafting recipes... ');
     const recipes = await seedRecipes(db, itemIdMap);
     console.log(`done (${recipes.inserted} recipes)`);
+
+    process.stdout.write('Seeding skill catalog... ');
+    const skills = await seedSkillCatalog(db);
+    console.log(`done (${skills.total} total: ${skills.inserted} inserted, ${skills.updated} updated)`);
 
     console.log('\nAll seeds complete!');
   } catch (err) {

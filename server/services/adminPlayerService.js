@@ -1,11 +1,11 @@
 /**
  * Admin Player Management Service
  * Provides admin operations: view players, edit player data, ban/unban.
- *
- * In this implementation player records are managed in-memory (keyed by userId).
- * In production these would read/write to the database users/characters tables.
+ * Ban state is persisted in the users table (is_banned, ban_reason, ban_expires_at).
  */
 
+const db = require('../database');
+const wsAdmin = require('../wsAdmin');
 const EventEmitter = require('events');
 
 const EVENTS = {
@@ -23,202 +23,137 @@ const BAN_ERRORS = {
   INVALID_DURATION: 'invalid_duration'
 };
 
-// In-memory player registry (userId → record)
-// In production this wraps DB queries
-const playerRegistry = new Map();
-
-// Ban records: userId → ban info
-const banRegistry = new Map();
-
-// Admin notes: userId → string[]
-const noteRegistry = new Map();
-
-// Kick log: array of kick records (oldest first)
+// Kick log: in-memory (kick = ephemeral disconnect event)
 const kickLog = [];
 let nextKickId = 1;
 
 const emitter = new EventEmitter();
 
-// ─── Player registry helpers ──────────────────────────────────────────────────
+// ─── Player list / view ───────────────────────────────────────────────────────
 
-/**
- * Register or update a player record (called when player data is known).
- * @param {string|number} userId
- * @param {Object} data - { username, email, createdAt, characterCount, ... }
- */
-function upsertPlayer(userId, data) {
-  const uid = String(userId);
-  const existing = playerRegistry.get(uid) || {};
-  playerRegistry.set(uid, { ...existing, userId: uid, ...data, updatedAt: new Date().toISOString() });
+async function listPlayers({ search = '', limit = 50, offset = 0 } = {}) {
+  const q = search ? `%${search}%` : '%';
+  const rows = await db.query(
+    `SELECT u.id, u.username, u.email, u.created_at, u.is_banned, u.ban_reason, u.ban_expires_at,
+            COUNT(c.id) AS character_count
+     FROM users u LEFT JOIN characters c ON c.user_id = u.id
+     WHERE u.username LIKE ? OR u.email LIKE ?
+     GROUP BY u.id ORDER BY u.username ASC LIMIT ${Number(limit)} OFFSET ${Number(offset)}`,
+    [q, q]
+  );
+  return rows;
 }
 
-/**
- * Get a player record.
- * @param {string|number} userId
- * @returns {Object|null}
- */
-function getPlayer(userId) {
-  return playerRegistry.get(String(userId)) || null;
+async function countPlayers(search = '') {
+  const q = search ? `%${search}%` : '%';
+  const [{total}] = await db.query(
+    'SELECT COUNT(*) AS total FROM users WHERE username LIKE ? OR email LIKE ?', [q, q]
+  );
+  return total;
 }
 
-/**
- * List all player records with optional text search on username.
- * @param {Object} [opts]
- * @param {string} [opts.search]  - Filter by username substring
- * @param {number} [opts.limit]
- * @param {number} [opts.offset]
- * @returns {Object[]}
- */
-function listPlayers({ search = '', limit = 50, offset = 0 } = {}) {
-  let players = Array.from(playerRegistry.values());
-  if (search) {
-    const q = search.toLowerCase();
-    players = players.filter(p => p.username && p.username.toLowerCase().includes(q));
+async function getPlayer(userId) {
+  const user = await db.queryOne(
+    `SELECT u.id, u.username, u.email, u.created_at, u.is_banned, u.ban_reason, u.ban_expires_at, u.banned_at, u.banned_by
+     FROM users u WHERE u.id=?`, [userId]
+  );
+  if (!user) return null;
+  // Check expired ban
+  if (user.is_banned && user.ban_expires_at && new Date(user.ban_expires_at) < new Date()) {
+    await db.query('UPDATE users SET is_banned=0, ban_reason=NULL, ban_expires_at=NULL WHERE id=?', [userId]);
+    user.is_banned = 0;
   }
-  return players.slice(offset, offset + limit);
+  return user;
 }
 
-/**
- * Count player records.
- * @param {string} [search]
- * @returns {number}
- */
-function countPlayers(search = '') {
-  if (!search) return playerRegistry.size;
-  return listPlayers({ search, limit: Infinity }).length;
+async function editPlayer(actorAdminId, targetUserId, changes) {
+  const user = await db.queryOne('SELECT id FROM users WHERE id=?', [targetUserId]);
+  if (!user) return { success: false, error: BAN_ERRORS.NOT_FOUND };
+  const allowed = {};
+  if (changes.email) allowed.email = changes.email;
+  if (Object.keys(allowed).length === 0) return { success: false, error: 'No valid fields to update' };
+  const sets = Object.keys(allowed).map(k => `${k}=?`).join(',');
+  await db.query(`UPDATE users SET ${sets} WHERE id=?`, [...Object.values(allowed), targetUserId]);
+  emitter.emit(EVENTS.PLAYER_EDITED, { targetUserId, actorAdminId, changes });
+  return { success: true };
 }
 
-/**
- * Edit player fields (username, email, etc.).
- * @param {string|number} actorAdminId
- * @param {string|number} targetUserId
- * @param {Object} changes - Fields to update
- * @returns {{success: boolean, player?: Object, error?: string}}
- */
-function editPlayer(actorAdminId, targetUserId, changes) {
-  const uid = String(targetUserId);
-  const player = playerRegistry.get(uid);
-  if (!player) return { success: false, error: BAN_ERRORS.NOT_FOUND };
+// ─── Ban system (DB-backed) ───────────────────────────────────────────────────
 
-  // Apply changes (whitelist safe fields)
-  const ALLOWED = ['username', 'email', 'notes'];
-  for (const key of ALLOWED) {
-    if (key in changes) player[key] = changes[key];
-  }
-  player.updatedAt = new Date().toISOString();
-  player.lastEditedBy = String(actorAdminId);
-
-  emitter.emit(EVENTS.PLAYER_EDITED, { targetUserId: uid, actorAdminId: String(actorAdminId), changes });
-  return { success: true, player };
-}
-
-// ─── Ban system ───────────────────────────────────────────────────────────────
-
-/**
- * Ban a player.
- * @param {Object} params
- * @param {string|number} params.actorAdminId
- * @param {string|number} params.targetUserId
- * @param {string} params.reason
- * @param {number|null} [params.durationHours] - null = permanent
- * @returns {{success: boolean, ban?: Object, error?: string}}
- */
-function banPlayer({ actorAdminId, targetUserId, reason, durationHours = null }) {
-  const uid = String(targetUserId);
-
-  if (banRegistry.has(uid)) {
-    return { success: false, error: BAN_ERRORS.ALREADY_BANNED };
-  }
+async function banPlayer({ actorAdminId, targetUserId, reason, durationHours = null }) {
+  const user = await db.queryOne('SELECT id, username, is_banned FROM users WHERE id=?', [targetUserId]);
+  if (!user) return { success: false, error: BAN_ERRORS.NOT_FOUND };
+  if (user.is_banned) return { success: false, error: BAN_ERRORS.ALREADY_BANNED };
 
   if (durationHours !== null && (typeof durationHours !== 'number' || durationHours <= 0)) {
     return { success: false, error: BAN_ERRORS.INVALID_DURATION };
   }
 
-  const now = Date.now();
-  const ban = {
-    userId: uid,
-    reason: reason || 'No reason provided',
-    bannedBy: String(actorAdminId),
-    bannedAt: new Date(now).toISOString(),
-    permanent: durationHours === null,
-    durationHours,
-    expiresAt: durationHours !== null ? new Date(now + durationHours * 3600000).toISOString() : null,
-    expiresAtMs: durationHours !== null ? now + durationHours * 3600000 : null
-  };
+  const expiresAt = durationHours ? new Date(Date.now() + durationHours * 3600000) : null;
 
-  banRegistry.set(uid, ban);
-  emitter.emit(EVENTS.PLAYER_BANNED, { userId: uid, ban });
+  await db.query(
+    'UPDATE users SET is_banned=1, ban_reason=?, ban_expires_at=?, banned_at=NOW(), banned_by=? WHERE id=?',
+    [reason || 'No reason provided', expiresAt, String(actorAdminId), targetUserId]
+  );
+
+  // Disconnect their active WebSocket sessions
+  wsAdmin.disconnectUser(targetUserId);
+
+  const ban = { userId: targetUserId, reason, bannedBy: actorAdminId, expiresAt };
+  emitter.emit(EVENTS.PLAYER_BANNED, { userId: targetUserId, ban });
   return { success: true, ban };
 }
 
-/**
- * Unban a player.
- * @param {string|number} actorAdminId
- * @param {string|number} targetUserId
- * @returns {{success: boolean, error?: string}}
- */
-function unbanPlayer(actorAdminId, targetUserId) {
-  const uid = String(targetUserId);
-  if (!banRegistry.has(uid)) {
-    return { success: false, error: BAN_ERRORS.NOT_BANNED };
-  }
-  banRegistry.delete(uid);
-  emitter.emit(EVENTS.PLAYER_UNBANNED, { userId: uid, actorAdminId: String(actorAdminId) });
+async function unbanPlayer(actorAdminId, targetUserId) {
+  const user = await db.queryOne('SELECT id, is_banned FROM users WHERE id=?', [targetUserId]);
+  if (!user) return { success: false, error: BAN_ERRORS.NOT_FOUND };
+  if (!user.is_banned) return { success: false, error: BAN_ERRORS.NOT_BANNED };
+
+  await db.query(
+    'UPDATE users SET is_banned=0, ban_reason=NULL, ban_expires_at=NULL WHERE id=?',
+    [targetUserId]
+  );
+  emitter.emit(EVENTS.PLAYER_UNBANNED, { userId: targetUserId, actorAdminId });
   return { success: true };
 }
 
-/**
- * Check if a player is currently banned (and ban hasn't expired).
- * @param {string|number} userId
- * @returns {boolean}
- */
-function isBanned(userId) {
-  const uid = String(userId);
-  const ban = banRegistry.get(uid);
-  if (!ban) return false;
-  if (!ban.permanent && ban.expiresAtMs && Date.now() > ban.expiresAtMs) {
-    banRegistry.delete(uid);
+async function isBanned(userId) {
+  const user = await db.queryOne('SELECT is_banned, ban_expires_at FROM users WHERE id=?', [userId]);
+  if (!user || !user.is_banned) return false;
+  if (user.ban_expires_at && new Date(user.ban_expires_at) < new Date()) {
+    await db.query('UPDATE users SET is_banned=0, ban_reason=NULL, ban_expires_at=NULL WHERE id=?', [userId]);
     return false;
   }
   return true;
 }
 
-/**
- * Get ban info for a player (null if not banned / expired).
- * @param {string|number} userId
- * @returns {Object|null}
- */
-function getBan(userId) {
-  if (!isBanned(userId)) return null;
-  return banRegistry.get(String(userId)) || null;
+async function getBan(userId) {
+  const user = await db.queryOne(
+    'SELECT is_banned, ban_reason, ban_expires_at, banned_at, banned_by FROM users WHERE id=?', [userId]
+  );
+  if (!user || !user.is_banned) return null;
+  if (user.ban_expires_at && new Date(user.ban_expires_at) < new Date()) return null;
+  return user;
 }
 
-/**
- * List all current bans.
- * @returns {Object[]}
- */
-function listBans() {
-  const now = Date.now();
-  const result = [];
-  for (const [uid, ban] of banRegistry) {
-    if (ban.permanent || !ban.expiresAtMs || now <= ban.expiresAtMs) {
-      result.push(ban);
-    } else {
-      banRegistry.delete(uid);
-    }
+async function listBans() {
+  const rows = await db.query(
+    `SELECT id AS userId, username, ban_reason, ban_expires_at, banned_at, banned_by
+     FROM users WHERE is_banned=1`
+  );
+  // Auto-clear expired
+  const now = new Date();
+  const expired = rows.filter(r => r.ban_expires_at && new Date(r.ban_expires_at) < now);
+  for (const r of expired) {
+    await db.query('UPDATE users SET is_banned=0, ban_reason=NULL, ban_expires_at=NULL WHERE id=?', [r.userId]);
   }
-  return result;
+  return rows.filter(r => !r.ban_expires_at || new Date(r.ban_expires_at) >= now);
 }
 
-// ─── Admin notes on players ───────────────────────────────────────────────────
+// ─── Admin notes (in-memory for now) ─────────────────────────────────────────
 
-/**
- * Add an admin note to a player's record.
- * @param {string|number} actorAdminId
- * @param {string|number} targetUserId
- * @param {string} note
- * @returns {{success: boolean, notes?: string[]}}
- */
+const noteRegistry = new Map();
+
 function addNote(actorAdminId, targetUserId, note) {
   const uid = String(targetUserId);
   if (!note || typeof note !== 'string') return { success: false, error: 'note is required' };
@@ -230,33 +165,15 @@ function addNote(actorAdminId, targetUserId, note) {
   return { success: true, notes };
 }
 
-/**
- * Get admin notes for a player.
- * @param {string|number} userId
- * @returns {string[]}
- */
 function getNotes(userId) {
   return noteRegistry.get(String(userId)) || [];
 }
 
 // ─── Kick system ──────────────────────────────────────────────────────────────
 
-/**
- * Record a player kick. The actual session disconnect is handled by the caller.
- * @param {Object} params
- * @param {string|number} params.actorAdminId
- * @param {string|number} params.targetUserId
- * @param {string} [params.reason]
- * @param {string} [params.username] - Display name (for log readability)
- * @returns {{success: boolean, kick?: Object, error?: string}}
- */
 function kickPlayer({ actorAdminId, targetUserId, reason, username }) {
-  if (!actorAdminId && actorAdminId !== 0) {
-    return { success: false, error: 'actor_required' };
-  }
-  if (!targetUserId && targetUserId !== 0) {
-    return { success: false, error: 'target_required' };
-  }
+  if (!actorAdminId && actorAdminId !== 0) return { success: false, error: 'actor_required' };
+  if (!targetUserId && targetUserId !== 0) return { success: false, error: 'target_required' };
 
   const kick = {
     id: nextKickId++,
@@ -266,48 +183,23 @@ function kickPlayer({ actorAdminId, targetUserId, reason, username }) {
     reason: reason || 'No reason provided',
     kickedAt: new Date().toISOString()
   };
-
   kickLog.push(kick);
+  wsAdmin.disconnectUser(targetUserId);
   emitter.emit(EVENTS.PLAYER_KICKED, { targetUserId: String(targetUserId), kick });
   return { success: true, kick };
 }
 
-/**
- * Get kick log entries with optional filtering.
- * @param {Object} [opts]
- * @param {string|number} [opts.targetUserId] - Filter by kicked player
- * @param {string|number} [opts.adminId]      - Filter by acting admin
- * @param {number}        [opts.limit=50]
- * @param {number}        [opts.offset=0]
- * @returns {Object[]} Newest first
- */
 function getKickLog({ targetUserId, adminId, limit = 50, offset = 0 } = {}) {
   let entries = [...kickLog].reverse();
-
-  if (targetUserId !== undefined) {
-    entries = entries.filter(e => e.targetUserId === String(targetUserId));
-  }
-  if (adminId !== undefined) {
-    entries = entries.filter(e => e.actorAdminId === String(adminId));
-  }
-
+  if (targetUserId !== undefined) entries = entries.filter(e => e.targetUserId === String(targetUserId));
+  if (adminId !== undefined) entries = entries.filter(e => e.actorAdminId === String(adminId));
   return entries.slice(offset, offset + limit);
 }
 
-/**
- * Count kick log entries with optional filtering.
- * @param {Object} [opts]
- * @returns {number}
- */
 function countKicks({ targetUserId, adminId } = {}) {
   return getKickLog({ targetUserId, adminId, limit: Infinity }).length;
 }
 
-/**
- * Get the most recent kick for a given player.
- * @param {string|number} targetUserId
- * @returns {Object|null}
- */
 function getLastKick(targetUserId) {
   const uid = String(targetUserId);
   for (let i = kickLog.length - 1; i >= 0; i--) {
@@ -317,8 +209,6 @@ function getLastKick(targetUserId) {
 }
 
 function reset() {
-  playerRegistry.clear();
-  banRegistry.clear();
   noteRegistry.clear();
   kickLog.length = 0;
   nextKickId = 1;
@@ -327,26 +217,15 @@ function reset() {
 function on(event, listener) { emitter.on(event, listener); }
 function off(event, listener) { emitter.off(event, listener); }
 
+// Legacy sync stubs retained for any callers that haven't been updated
+function upsertPlayer() {}
+
 module.exports = {
-  EVENTS,
-  BAN_ERRORS,
+  EVENTS, BAN_ERRORS,
   upsertPlayer,
-  getPlayer,
-  listPlayers,
-  countPlayers,
-  editPlayer,
-  banPlayer,
-  unbanPlayer,
-  isBanned,
-  getBan,
-  listBans,
-  addNote,
-  getNotes,
-  kickPlayer,
-  getKickLog,
-  countKicks,
-  getLastKick,
-  reset,
-  on,
-  off
+  getPlayer, listPlayers, countPlayers, editPlayer,
+  banPlayer, unbanPlayer, isBanned, getBan, listBans,
+  addNote, getNotes,
+  kickPlayer, getKickLog, countKicks, getLastKick,
+  reset, on, off
 };

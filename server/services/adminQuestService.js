@@ -23,7 +23,8 @@ const QUEST_ERRORS = {
 const EVENTS = {
   QUEST_CREATED: 'QUEST_CREATED',
   QUEST_UPDATED: 'QUEST_UPDATED',
-  QUEST_DELETED: 'QUEST_DELETED'
+  QUEST_DELETED: 'QUEST_DELETED',
+  QUEST_CLAIMED: 'QUEST_CLAIMED'
 };
 
 const questCatalog = new Map();
@@ -73,10 +74,16 @@ function createQuest(actorAdminId, data) {
     description: data.description || '',
     quest_type: data.quest_type || 'generic',
     repeatable: data.repeatable === true,
+    is_hidden: data.is_hidden === true,
+    is_unique: data.is_unique === true,
     min_level: data.min_level !== undefined ? data.min_level : 1,
     requirements_json: data.requirements_json || {},
     rewards_json: data.rewards_json || {},
     chain_quest_ids: Array.isArray(data.chain_quest_ids) ? data.chain_quest_ids : [],
+    // Unique quest completion tracking
+    completed_by_user_id: null,
+    completed_by_username: null,
+    completed_at: null,
     createdBy: String(actorAdminId),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
@@ -112,7 +119,7 @@ function updateQuest(actorAdminId, questId, changes) {
   }
 
   const ALLOWED = ['name', 'description', 'quest_type', 'repeatable', 'min_level',
-    'requirements_json', 'rewards_json', 'chain_quest_ids'];
+    'requirements_json', 'rewards_json', 'chain_quest_ids', 'is_hidden', 'is_unique'];
 
   for (const key of ALLOWED) {
     if (key in changes) {
@@ -158,7 +165,7 @@ function getQuest(questId) {
  * @param {number} [opts.offset]
  * @returns {Object[]}
  */
-function listQuests({ search = '', quest_type = '', repeatable = null, limit = 50, offset = 0 } = {}) {
+function listQuests({ search = '', quest_type = '', repeatable = null, is_hidden = null, is_unique = null, limit = 50, offset = 0 } = {}) {
   let quests = Array.from(questCatalog.values());
   if (search) {
     const q = search.toLowerCase();
@@ -166,7 +173,30 @@ function listQuests({ search = '', quest_type = '', repeatable = null, limit = 5
   }
   if (quest_type) quests = quests.filter(q2 => q2.quest_type === quest_type);
   if (repeatable !== null) quests = quests.filter(q2 => q2.repeatable === repeatable);
+  if (is_hidden !== null) quests = quests.filter(q2 => q2.is_hidden === is_hidden);
+  if (is_unique !== null) quests = quests.filter(q2 => q2.is_unique === is_unique);
   return quests.slice(offset, offset + limit);
+}
+
+/**
+ * Mark a unique quest as claimed by a player. Called by the game engine when a player
+ * completes a quest with is_unique=true. Once claimed, no other player can complete it.
+ * @param {number} questId
+ * @param {number} userId
+ * @param {string} username
+ * @returns {{success: boolean, error?: string}}
+ */
+function claimUniqueQuest(questId, userId, username) {
+  const quest = questCatalog.get(questId);
+  if (!quest) return { success: false, error: QUEST_ERRORS.NOT_FOUND };
+  if (!quest.is_unique) return { success: false, error: 'not_unique_quest' };
+  if (quest.completed_by_user_id !== null) return { success: false, error: 'already_claimed' };
+  quest.completed_by_user_id = userId;
+  quest.completed_by_username = username || String(userId);
+  quest.completed_at = new Date().toISOString();
+  quest.updatedAt = quest.completed_at;
+  emitter.emit(EVENTS.QUEST_CLAIMED, { questId, userId, username });
+  return { success: true };
 }
 
 /**
@@ -177,6 +207,15 @@ function listQuests({ search = '', quest_type = '', repeatable = null, limit = 5
  */
 function countQuests(search = '', quest_type = '') {
   return listQuests({ search, quest_type, limit: Infinity }).length;
+}
+
+/**
+ * Check whether a unique quest has already been claimed.
+ * Used by the game engine before awarding a unique quest completion.
+ */
+function isUniqueClaimed(questId) {
+  const quest = questCatalog.get(questId);
+  return quest ? quest.completed_by_user_id !== null : false;
 }
 
 function reset() {
@@ -197,6 +236,8 @@ module.exports = {
   getQuest,
   listQuests,
   countQuests,
+  claimUniqueQuest,
+  isUniqueClaimed,
   reset,
   on,
   off

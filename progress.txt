@@ -14918,3 +14918,312 @@ Total tests: 3299 passing
   - Test them with fs.readFileSync + string/regex assertions (same pattern as static HTML tests)
   - This was the FINAL task in the PRD — all 350+ tasks are now complete
 ---
+
+---
+
+## Session 2026-03-29 - Play Screen UI Redesign (Human-assisted, continued)
+
+### Summary
+Completed the major play screen (game.html) redesign:
+- 3-column CSS grid layout: left sidebar (195px) | main area (1fr) | right sidebar (230px)
+- Left sidebar: character name button (clickable → CharacterWindow), level, HP/MP/EXP bars, currency, players-in-room scrollable list
+- Right sidebar: minimap only (260px height, 11×19 grid/tile zoom) + quest tracker stub
+- New floating draggable/resizable CharacterWindow (public/js/characterWindow.js)
+  - Left: inventory grid; Center: paperdoll SVG + 12 equipment slots (WoW-style); Right: stats panel
+  - Persists size/position in localStorage
+- Player context menu: clicking another player shows Inspect/Whisper/Give Trade popup
+- Clicking own name in players list opens CharacterWindow directly
+- Header cleaned up: char name/bars moved to left sidebar; header keeps title/time/WS/logout
+- Minimap ZOOM_LEVELS updated for ~209px canvas
+- Added character_init WS message in server/websocket.js join handler (sends name, level, stats)
+- client handler added in game.html switch (case 'character_init')
+
+### Bug Fixed: character name showing "Loading..."
+- Root cause: service worker (sw.js) was caching old game.html at version v12
+- Fix: bumped CACHE_NAME and STATIC_CACHE_NAME from v12 → v13 in public/sw.js
+- Server was sending character_init correctly; the cached old HTML had no handler for it
+
+### Files Changed
+- public/game.html (full redesign)
+- public/js/characterWindow.js (new)
+- public/js/minimapCanvas.js (grid/tile size, zoom levels)
+- server/websocket.js (character_init message on join, expanded char query)
+- public/sw.js (cache version v12 → v13)
+- FUTURE_UPGRADES.md (added portrait art task)
+
+
+---
+
+## Session 2026-03-29 (continued) - Minimap bundle fix + SW cache
+
+### Bug Fixed: minimap appeared to revert to 9×9
+- Root cause: minimapCanvas.js is bundled into game.bundle.min.js via build.js
+  The source file was updated (11×19 grid/tile) but the bundle was never rebuilt,
+  so the browser ran the old bundled 9×9 version.
+- Fix: ran `node build.js` to rebuild all bundles (game.bundle.min.js now includes updated minimapCanvas.js)
+- SW cache bumped v13 → v14 so the new bundle is served instead of the old cached one
+
+### Rule learned
+- After editing any JS file in public/js/ (non-HTML inline scripts), always run `node build.js`
+  to rebuild the bundles, then bump SW cache version so clients get the fresh build.
+
+### Files Changed
+- public/js/dist/game.bundle.min.js (rebuilt)
+- public/sw.js (cache v13 → v14)
+
+
+---
+
+## Session 2026-03-29 (continued) - Describe Mode for Map Editor
+
+### What was implemented
+New "Describe Mode" in the admin map editor for bulk-describing rooms without
+typing each one individually.
+
+**How it works:**
+1. Click "Describe Mode" button in the map editor toolbar
+2. Click or drag to select any number of cells (highlighted in teal)
+3. Type a description template with optional placeholders:
+   - `{wall_dirs}` → auto-fills the blocked directions for each tile (e.g. "east", "north and south")
+   - `{exit_dirs}` → auto-fills the open exit directions
+   - `{title}` → inserts that tile's title
+4. Click "Apply to Selected" — each tile gets its own resolved description
+5. "Copy from Cell" pulls the existing description from the first selected cell into the template (useful as a starting point)
+6. "Done" exits describe mode
+
+**Example:**
+Template: "You stand outside a fortified stone wall. To the {wall_dirs} the wall of Fort Snoop stretches into the distance."
+
+Corner tile (no east/south exit) → "...To the east and south the wall of Fort Snoop..."
+Straight wall tile (no east exit) → "...To the east the wall of Fort Snoop..."
+
+### Files Changed
+- public/admin/index.html (Describe Mode button, toolbar HTML, all JS)
+- public/sw.js (cache v14 → v15)
+
+
+---
+
+## Session 2026-03-29 (continued) - Minimap NPC marker visual overhaul
+
+### What was implemented
+- NPC markers on minimap replaced from tiny red corner dots to centered diamond shapes
+- Neutral NPC: cyan diamond (#06b6d4) centered on tile
+- Merchant NPC: gold diamond (#eab308) centered on tile
+- Both types pulse (throb between 2 sizes every 700ms) to signal "alive"
+- Pulse animation uses setInterval; auto-starts when any NPC markers exist, auto-stops when cleared
+- Added addTileMarkers(x, y, types[]) to MinimapCanvas — adds to existing markers without clearing
+- Wired up NPC markers in game.html location_update handler (was never connected before)
+- Added npc_type to websocket.js NPC SELECT query and response payload
+- If a tile has both a neutral NPC and a merchant, diamonds offset slightly so both show
+
+### Note on "walking" animation
+NPCs don't currently roam between rooms. The pulse animation gives a visual "alive" signal.
+True NPC wandering/roaming is a future feature (needs server-side movement system).
+
+### Files Changed
+- public/js/minimapCanvas.js
+- server/websocket.js
+- public/game.html
+- public/sw.js (cache v15 → v16)
+
+
+---
+
+## Session 2026-03-29 (continued) - Fix equip/paperdoll bugs
+
+### Bugs fixed
+
+**Bug 1: Paperdoll always showed empty after equipping**
+- Root cause: `buildEquippedMap` in characterWindow.js used `it.slot || it.equipment_slot`
+  but mapInvRow sends the field as `equipmentSlot` (camelCase, not snake_case).
+  `it.slot` is the numeric inventory bag position, which is never a valid equipment slot name.
+  So `map[undefined]` was set and no slot ever matched.
+- Fix: changed to `it.equipmentSlot || it.equipment_slot`
+
+**Bug 2: Equipped items still showed in the inventory bag**
+- Root cause: `updateInventoryGrid` rendered ALL items including equipped ones,
+  and never called `updateEquipmentSlots` after an equip action.
+- Fix: added `updateEquipmentSlots(items.filter(it => it.equipped))` call at top of 
+  updateInventoryGrid, and `if (item.equipped) return;` to skip equipped items from bag display.
+
+### Files Changed
+- public/js/characterWindow.js
+- public/game.html
+- public/sw.js (cache v16 → v17)
+
+
+---
+
+## Session 2026-03-29 (continued) - Fix inventory drag-drop and sort bugs
+
+### Bug: Drag-drop swap broke with UNIQUE constraint violation
+- Root cause: swap did two sequential UPDATEs. First UPDATE moved item A to slot B,
+  but item B still occupied slot B → UNIQUE (character_id, slot_position) violation.
+- Fix: use NULL as a temp slot position during the swap:
+  1. Set fromRow slot → NULL  2. Set toRow slot → fromSlot  3. Set fromRow slot → toSlot
+
+### Bug: Sort button twice clears inventory
+- Root cause: two concurrent inv_sort requests race — both SELECT before either DELETE runs,
+  then both try to INSERT at same slot positions. Second INSERT fails (UNIQUE violation),
+  and if second sort's sendInventory runs last, client sees empty inventory.
+- Fix: disable sort button on click, re-enable it when inventory_update arrives.
+  Prevents concurrent sort operations entirely.
+
+### Files Changed
+- server/websocket.js (move_item swap fix)
+- public/game.html (sort button debounce + re-enable on inventory_update)
+- public/sw.js (cache v17 → v18)
+
+
+---
+
+## Session 2026-03-29 (continued) - Fix equipped item slot_position conflicts
+
+### Root cause
+Equipped items were never having their `slot_position` cleared. So equipping a dagger at
+slot 0 left `slot_position = 0` on the equipped row. This caused a cascade of bugs:
+- New items given to player skipped slot 0 (already "taken") → appeared at slot 1
+- Drag-drop into slot 0 hit UNIQUE (character_id, slot_position) violation → silently failed
+- Sort hit the same UNIQUE violation at slot 0 → rejected, sendInventory never called → "Sorting..." forever
+- A drag after a failed sort called sendInventory showing the now-empty DB → wiped client display
+
+### Fix
+- `handleInvEquip`: add `slot_position = NULL` when equipping the item
+- When displacing an item already in a slot (swapping equipment), give it back a free bag slot
+- `handleInvUnequip`: find the next free slot via `_nextFreeSlot()` and assign it
+- New helper `_nextFreeSlot(charId, excludeId)`: scans existing slot_positions and returns lowest free one
+- One-time DB fix: `UPDATE inventory SET slot_position = NULL WHERE equipped = TRUE`
+
+### Files Changed
+- server/websocket.js
+- public/sw.js (cache v18 → v19)
+
+
+
+---
+
+## Session 2026-03-29 (continued) - Admin give item pushes live inventory_update
+
+### Problem
+When admin gave an item to a character via the admin panel, the player had to reload
+the page to see the new item — no real-time update was pushed.
+
+### Fix
+Added `pushInventoryToChar(charId)` in `adminCharacterService.js` — queries the
+full inventory and sends `inventory_update` via `wsAdmin.sendToCharacter()`.
+Called after `giveItem()` and `removeInventoryItem()`.
+
+Also fixed a slot-finding bug: `WHERE slot_position IS NOT NULL` added so equipped
+items (NULL slot_position) don't pollute the used-slots set.
+
+### Files Changed
+- server/services/adminCharacterService.js
+
+
+---
+
+## Session 2026-03-29 (continued) - Minimap tile colors from admin paint tool
+
+### Problem
+Admin paint colors were stored in `locations.color` DB column but never sent to the
+client, and minimapCanvas.js rendered all explored tiles as `COLOR_BG` regardless.
+
+### Fix
+- `websocket.js`: added `l.color` to the location SELECT; included `color` in result
+  object and in viewport `nearbyExits` rows
+- `minimapCanvas.js`: added `_tileColors` map, `setTileColor(x,y,color)` function,
+  and render loop now uses stored color instead of always `COLOR_BG`
+- `game.html`: wires `setTileColor` for current tile and all nearby viewport tiles
+  on every `location_update`
+
+### Files Changed
+- server/websocket.js
+- public/js/minimapCanvas.js
+- public/game.html
+- public/sw.js (cache v19 → v20)
+
+
+---
+
+## Session 2026-03-29 (continued) - Fix paint color persistence (admin + game minimap)
+
+### Bug 1: Admin map editor lost colors on refresh/map switch
+Root cause: `borderStyle` had no trailing semicolon. When `bgStyle` was appended,
+the result was `border-left:2px solid #f1f5f9background:#1e3a5f;` — invalid CSS.
+Browser ignored the `background` property, cell showed default green/blue class color.
+Fix: changed `bgStyle` to start with a leading semicolon: `;background:${loc.color};`
+
+### Bug 2: Game minimap lost colors on page refresh
+Root cause: `_tileColors` was in-memory only, not persisted to localStorage like
+`_explored` and `_tileExits`.
+Fix: added `getTileColors()` and `clearTileColors()` to minimapCanvas.js, and wired
+them into `saveMinimapState()`, `loadMinimapState()`, and `switchMinimapMap()` in
+game.html using the same `_minimapSaveKey('colors')` localStorage key pattern.
+
+### Files Changed
+- public/admin/index.html (semicolon fix)
+- public/js/minimapCanvas.js (getTileColors, clearTileColors)
+- public/game.html (save/load/clear colors in localStorage)
+- public/sw.js (cache v20 → v21)
+
+
+---
+
+## Session 2026-03-29 (continued) - Tile icons and impassable locations
+
+### Feature
+Admin can now assign an emoji icon (🌲🪨🔥 etc.) and/or mark a location impassable
+directly from the location modal in the map editor.
+
+### Changes
+- DB migration 062: added `icon VARCHAR(10)` and `is_impassable TINYINT(1)` to locations
+- adminMapService.js: added icon/is_impassable to updateLocation, all location mappers
+- websocket.js: added icon/isImpassable to location SELECT, result object, viewport
+  nearbyExits; moveCharacter now checks is_impassable on target tile
+- minimapCanvas.js: added _tileIcons/_tileImpassable maps, setTileIcon/getTileIcons/
+  clearTileIcons; render loop draws emoji on icon tiles, skips wall lines for impassable,
+  auto-reveals impassable tiles through fog
+- game.html: wires setTileIcon for current tile + nearbyExits; saves/loads icons to
+  localStorage; clears icons on map switch
+- admin/index.html: icon picker (15 emoji presets + custom text input) and impassable
+  checkbox in location modal; grid renders emoji on tile, orange outline for impassable
+
+### Files Changed
+- database/migrations/062_add_location_icon_impassable.sql (new)
+- server/services/adminMapService.js
+- server/websocket.js
+- public/js/minimapCanvas.js
+- public/game.html
+- public/admin/index.html
+- public/sw.js (cache v21 → v22)
+
+
+---
+
+## Session 2026-03-29 (continued) - Tile sprite upload system
+
+### Feature
+Admin can upload custom pixel-art sprites (PNG/GIF/WebP, max 200KB) to a shared
+sprite library, assign them to location tiles, and have them render on the minimap.
+
+### Architecture
+- tile_sprites DB table: stores id, name, filename
+- locations.sprite_id FK to tile_sprites (ON DELETE SET NULL)
+- Files saved to public/img/tiles/, served as static assets
+- sprite_catalog WS message sent on join so client preloads all sprites
+- spriteUrl included in location_update and nearbyExits viewport data
+- Minimap draws sprite with ctx.drawImage (pixel-art, no smoothing); falls back to emoji
+- Admin location modal: "Library" button opens sprite picker, upload input, delete per sprite
+
+### Files Changed
+- database/migrations/063_create_tile_sprites_table.sql (new)
+- database/migrations/064_add_sprite_id_to_locations.sql (new)
+- server/services/adminTileService.js (new)
+- server/routes/admin.js (tile-sprites CRUD routes, multer)
+- server/services/adminMapService.js (sprite_id in all location mappers)
+- server/websocket.js (sprite data in location query/result, sprite_catalog on join)
+- public/js/minimapCanvas.js (preloadSprites, setTileSprite, sprite render loop)
+- public/game.html (sprite_catalog handler, setTileSprite in location_update)
+- public/admin/index.html (sprite library UI, setLocSprite, uploadTileSprite)
+- public/sw.js (cache v22 → v23)

@@ -25,7 +25,9 @@ var InventoryContextMenu = (function () {
     return doc.getElementById(MENU_ID);
   }
 
-  function buildMenuHtml(item, isMobile) {
+  // buildMenuHtml: actionsArr is optional array of {action, label} or strings.
+  // Falls back to ACTIONS if not provided.
+  function buildMenuHtml(item, isMobile, actionsArr) {
     var name = (item && item.name) ? escapeHtml(item.name) : 'Item';
     var headerPadding = isMobile ? '10px 16px 8px' : '4px 10px 3px';
     var headerFontSize = isMobile ? '14px' : '11px';
@@ -33,11 +35,13 @@ var InventoryContextMenu = (function () {
     var itemFontSize = isMobile ? '15px' : '12px';
     var html = '<div class="ctx-header" style="padding:' + headerPadding + ';border-bottom:1px solid rgb(51 65 85);'
       + 'font-weight:bold;color:rgb(251 191 36);font-size:' + headerFontSize + ';">' + name + '</div>';
-    ACTIONS.forEach(function (action) {
-      var label = action.charAt(0).toUpperCase() + action.slice(1);
-      html += '<div class="ctx-item" data-action="' + action + '" '
+    var list = Array.isArray(actionsArr) ? actionsArr : ACTIONS;
+    list.forEach(function (entry) {
+      var action = typeof entry === 'string' ? entry : entry.action;
+      var label  = typeof entry === 'string' ? (action.charAt(0).toUpperCase() + action.slice(1)) : entry.label;
+      html += '<div class="ctx-item" data-action="' + escapeHtml(action) + '" '
         + 'style="padding:' + itemPadding + ';cursor:pointer;font-size:' + itemFontSize + ';">'
-        + label + '</div>';
+        + escapeHtml(label) + '</div>';
     });
     return html;
   }
@@ -46,7 +50,7 @@ var InventoryContextMenu = (function () {
     var menuEl = getMenuEl(options);
     if (!menuEl) return;
     var isMobile = !!(options && options.isMobile);
-    menuEl.innerHTML = buildMenuHtml(item, isMobile);
+    menuEl.innerHTML = buildMenuHtml(item, isMobile, options && options.actions);
     var doc = getDoc(options);
     var winW = (options && options.winW) || (doc && doc.documentElement && doc.documentElement.clientWidth) || 1024;
     var winH = (options && options.winH) || (doc && doc.documentElement && doc.documentElement.clientHeight) || 768;
@@ -113,12 +117,15 @@ var InventoryContextMenu = (function () {
       e.preventDefault();
       var doc = getDoc(options);
       if (!doc) return;
-      var callbacks = {
-        use:     (options && options.onUse)     ? function () { options.onUse(item); }     : null,
-        drop:    (options && options.onDrop)    ? function () { options.onDrop(item); }    : null,
-        examine: (options && options.onExamine) ? function () { options.onExamine(item); } : null,
-        trade:   (options && options.onTrade)   ? function () { options.onTrade(item); }   : null
-      };
+      // Build callbacks: support both on<Action> style and direct action-keyed functions
+      var callbacks = {};
+      var actionList = (options && options.actions) || ACTIONS;
+      actionList.forEach(function(entry) {
+        var action = typeof entry === 'string' ? entry : entry.action;
+        var camel = 'on' + action.charAt(0).toUpperCase() + action.slice(1);
+        var fn = (options && options[action]) || (options && options[camel]);
+        if (fn) callbacks[action] = (function(f) { return function() { f(item); }; })(fn);
+      });
       show(e.clientX || 0, e.clientY || 0, item, callbacks, options);
 
       // Dismiss on outside click
@@ -155,12 +162,14 @@ var InventoryContextMenu = (function () {
         timer = null;
         var doc = getDoc(options);
         if (!doc) return;
-        var callbacks = {
-          use:     (options && options.onUse)     ? function () { options.onUse(item); }     : null,
-          drop:    (options && options.onDrop)    ? function () { options.onDrop(item); }    : null,
-          examine: (options && options.onExamine) ? function () { options.onExamine(item); } : null,
-          trade:   (options && options.onTrade)   ? function () { options.onTrade(item); }   : null
-        };
+        var callbacks = {};
+        var actionList = (options && options.actions) || ACTIONS;
+        actionList.forEach(function(entry) {
+          var action = typeof entry === 'string' ? entry : entry.action;
+          var camel = 'on' + action.charAt(0).toUpperCase() + action.slice(1);
+          var fn = (options && options[action]) || (options && options[camel]);
+          if (fn) callbacks[action] = (function(f) { return function() { f(item); }; })(fn);
+        });
         var mobileOptions = {};
         for (var k in options) { if (options.hasOwnProperty(k)) mobileOptions[k] = options[k]; }
         mobileOptions.isMobile = true;

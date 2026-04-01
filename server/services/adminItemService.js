@@ -1,25 +1,21 @@
 /**
  * Admin Item Service
- * Create, edit, and delete item templates for admin use.
- *
- * Items follow the items table schema:
- *   id, name, description, type, weight, value_copper, stats_json,
- *   max_stack_size, effects_json, requirements_json
- *
- * In production these would persist to the items table.
- * This service manages an in-memory item catalog for admin operations.
+ * Create, edit, and delete item templates — persisted to the items DB table.
  */
 
+const db = require('../database');
 const EventEmitter = require('events');
 
 const ITEM_TYPES = ['weapon', 'armor', 'consumable', 'material', 'quest', 'tool', 'accessory', 'misc'];
+const RARITY_VALUES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'artifact'];
 
 const ITEM_ERRORS = {
   NOT_FOUND: 'item_not_found',
   INVALID_TYPE: 'invalid_item_type',
   MISSING_NAME: 'name_required',
   INVALID_VALUE: 'invalid_value',
-  DUPLICATE_NAME: 'duplicate_name'
+  DUPLICATE_NAME: 'duplicate_name',
+  INVALID_RARITY: 'invalid_rarity'
 };
 
 const EVENTS = {
@@ -28,23 +24,17 @@ const EVENTS = {
   ITEM_DELETED: 'ITEM_DELETED'
 };
 
-// Map: itemId → item object
-const itemCatalog = new Map();
-let nextId = 1;
-
 const emitter = new EventEmitter();
 
-/**
- * Validate item fields.
- * @param {Object} data
- * @returns {string|null} Error message or null if valid
- */
 function validateItem(data) {
   if (!data.name || typeof data.name !== 'string' || !data.name.trim()) {
     return ITEM_ERRORS.MISSING_NAME;
   }
   if (data.type && !ITEM_TYPES.includes(data.type)) {
     return ITEM_ERRORS.INVALID_TYPE;
+  }
+  if (data.rarity && !RARITY_VALUES.includes(data.rarity)) {
+    return ITEM_ERRORS.INVALID_RARITY;
   }
   if (data.weight !== undefined && (typeof data.weight !== 'number' || data.weight < 0)) {
     return ITEM_ERRORS.INVALID_VALUE;
@@ -55,151 +45,146 @@ function validateItem(data) {
   if (data.max_stack_size !== undefined && (typeof data.max_stack_size !== 'number' || data.max_stack_size < 1)) {
     return ITEM_ERRORS.INVALID_VALUE;
   }
+  if (data.max_durability !== undefined && data.max_durability !== null &&
+      (typeof data.max_durability !== 'number' || data.max_durability < 1)) {
+    return ITEM_ERRORS.INVALID_VALUE;
+  }
+  if (data.max_instances !== undefined && data.max_instances !== null &&
+      (typeof data.max_instances !== 'number' || data.max_instances < 1)) {
+    return ITEM_ERRORS.INVALID_VALUE;
+  }
   return null;
 }
 
-/**
- * Create a new item template.
- * @param {string|number} actorAdminId
- * @param {Object} data - Item fields
- * @returns {{success: boolean, item?: Object, error?: string}}
- */
-function createItem(actorAdminId, data) {
+function safeJson(val) {
+  if (!val || (typeof val === 'object' && Object.keys(val).length === 0)) return null;
+  if (typeof val === 'string') {
+    try { JSON.parse(val); return val; } catch (e) { return null; }
+  }
+  return JSON.stringify(val);
+}
+
+async function createItem(actorAdminId, data) {
   const err = validateItem(data);
   if (err) return { success: false, error: err };
 
-  // Check for duplicate name
-  for (const item of itemCatalog.values()) {
-    if (item.name.toLowerCase() === data.name.trim().toLowerCase()) {
-      return { success: false, error: ITEM_ERRORS.DUPLICATE_NAME };
-    }
-  }
+  const name = data.name.trim();
+  const existing = await db.queryOne('SELECT id FROM items WHERE name = ?', [name]);
+  if (existing) return { success: false, error: ITEM_ERRORS.DUPLICATE_NAME };
 
-  const id = nextId++;
-  const item = {
-    id,
-    name: data.name.trim(),
-    description: data.description || '',
-    type: data.type || 'misc',
-    weight: data.weight !== undefined ? data.weight : 1,
-    value_copper: data.value_copper !== undefined ? data.value_copper : 0,
-    stats_json: data.stats_json || {},
-    max_stack_size: data.max_stack_size !== undefined ? data.max_stack_size : 1,
-    effects_json: data.effects_json || {},
-    requirements_json: data.requirements_json || {},
-    createdBy: String(actorAdminId),
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
+  const result = await db.query(
+    `INSERT INTO items
+       (name, rarity, icon, description, type, weight, value_copper,
+        stats_json, max_durability, durability_loss_rate,
+        effects_json, requirements_json, max_instances)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      name,
+      data.rarity || 'common',
+      data.icon || null,
+      data.description || '',
+      data.type || 'misc',
+      data.weight !== undefined ? data.weight : 1,
+      data.value_copper !== undefined ? data.value_copper : 0,
+      safeJson(data.stats_json),
+      data.max_durability !== undefined ? data.max_durability : null,
+      data.durability_loss_rate !== undefined ? data.durability_loss_rate : 1.0,
+      safeJson(data.effects_json),
+      safeJson(data.requirements_json),
+      data.max_instances !== undefined ? data.max_instances : null
+    ]
+  );
 
-  itemCatalog.set(id, item);
-  emitter.emit(EVENTS.ITEM_CREATED, { id, name: item.name, actorAdminId: String(actorAdminId) });
+  const item = await db.queryOne('SELECT * FROM items WHERE id = ?', [result.insertId]);
+  emitter.emit(EVENTS.ITEM_CREATED, { id: item.id, name: item.name, actorAdminId: String(actorAdminId) });
   return { success: true, item };
 }
 
-/**
- * Update an item template.
- * @param {string|number} actorAdminId
- * @param {number} itemId
- * @param {Object} changes - Fields to update
- * @returns {{success: boolean, item?: Object, error?: string}}
- */
-function updateItem(actorAdminId, itemId, changes) {
-  const item = itemCatalog.get(itemId);
+async function updateItem(actorAdminId, itemId, changes) {
+  const item = await db.queryOne('SELECT * FROM items WHERE id = ?', [itemId]);
   if (!item) return { success: false, error: ITEM_ERRORS.NOT_FOUND };
 
-  // Validate changes
   const merged = { ...item, ...changes };
   const err = validateItem(merged);
   if (err) return { success: false, error: err };
 
-  // Check name uniqueness if name changed
   if (changes.name && changes.name.trim().toLowerCase() !== item.name.toLowerCase()) {
-    for (const [id, existing] of itemCatalog) {
-      if (id !== itemId && existing.name.toLowerCase() === changes.name.trim().toLowerCase()) {
-        return { success: false, error: ITEM_ERRORS.DUPLICATE_NAME };
-      }
-    }
+    const dup = await db.queryOne('SELECT id FROM items WHERE name = ? AND id != ?', [changes.name.trim(), itemId]);
+    if (dup) return { success: false, error: ITEM_ERRORS.DUPLICATE_NAME };
   }
 
-  const ALLOWED = ['name', 'description', 'type', 'weight', 'value_copper',
-    'stats_json', 'max_stack_size', 'effects_json', 'requirements_json'];
+  const ALLOWED = [
+    'name', 'description', 'type', 'rarity', 'icon',
+    'weight', 'value_copper', 'stats_json', 'max_stack_size',
+    'max_durability', 'durability_loss_rate',
+    'effects_json', 'requirements_json', 'max_instances'
+  ];
 
+  const setClauses = [];
+  const values = [];
   for (const key of ALLOWED) {
-    if (key in changes) {
-      item[key] = key === 'name' ? changes[key].trim() : changes[key];
+    if (!(key in changes)) continue;
+    if (key === 'name') {
+      setClauses.push('name = ?');
+      values.push(changes.name.trim());
+    } else if (key === 'stats_json' || key === 'effects_json' || key === 'requirements_json') {
+      setClauses.push(`${key} = ?`);
+      values.push(safeJson(changes[key]));
+    } else {
+      setClauses.push(`${key} = ?`);
+      values.push(changes[key]);
     }
   }
-  item.updatedAt = new Date().toISOString();
-  item.lastEditedBy = String(actorAdminId);
 
+  if (setClauses.length === 0) return { success: true, item };
+
+  values.push(itemId);
+  await db.query(`UPDATE items SET ${setClauses.join(', ')} WHERE id = ?`, values);
+
+  const updated = await db.queryOne('SELECT * FROM items WHERE id = ?', [itemId]);
   emitter.emit(EVENTS.ITEM_UPDATED, { id: itemId, actorAdminId: String(actorAdminId) });
-  return { success: true, item };
+  return { success: true, item: updated };
 }
 
-/**
- * Delete an item template.
- * @param {string|number} actorAdminId
- * @param {number} itemId
- * @returns {{success: boolean, error?: string}}
- */
-function deleteItem(actorAdminId, itemId) {
-  if (!itemCatalog.has(itemId)) return { success: false, error: ITEM_ERRORS.NOT_FOUND };
-  itemCatalog.delete(itemId);
+async function deleteItem(actorAdminId, itemId) {
+  const item = await db.queryOne('SELECT id FROM items WHERE id = ?', [itemId]);
+  if (!item) return { success: false, error: ITEM_ERRORS.NOT_FOUND };
+  await db.query('DELETE FROM items WHERE id = ?', [itemId]);
   emitter.emit(EVENTS.ITEM_DELETED, { id: itemId, actorAdminId: String(actorAdminId) });
   return { success: true };
 }
 
-/**
- * Get an item by ID.
- * @param {number} itemId
- * @returns {Object|null}
- */
-function getItem(itemId) {
-  return itemCatalog.get(itemId) || null;
+async function getItem(itemId) {
+  return await db.queryOne('SELECT * FROM items WHERE id = ?', [itemId]) || null;
 }
 
-/**
- * List items with optional filtering.
- * @param {Object} [opts]
- * @param {string} [opts.search] - Name substring
- * @param {string} [opts.type]   - Item type filter
- * @param {number} [opts.limit]
- * @param {number} [opts.offset]
- * @returns {Object[]}
- */
-function listItems({ search = '', type = '', limit = 50, offset = 0 } = {}) {
-  let items = Array.from(itemCatalog.values());
-  if (search) {
-    const q = search.toLowerCase();
-    items = items.filter(i => i.name.toLowerCase().includes(q) || i.description.toLowerCase().includes(q));
-  }
-  if (type) {
-    items = items.filter(i => i.type === type);
-  }
-  return items.slice(offset, offset + limit);
+async function listItems({ search = '', type = '', limit = 50, offset = 0 } = {}) {
+  const lim = Math.max(1, parseInt(limit) || 50);
+  const off = Math.max(0, parseInt(offset) || 0);
+  let sql = 'SELECT * FROM items WHERE 1=1';
+  const params = [];
+  if (search) { sql += ' AND (name LIKE ? OR description LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
+  if (type)   { sql += ' AND type = ?'; params.push(type); }
+  sql += ` ORDER BY name ASC LIMIT ${lim} OFFSET ${off}`;
+  return await db.query(sql, params);
 }
 
-/**
- * Count items (with optional filter).
- * @param {string} [search]
- * @param {string} [type]
- * @returns {number}
- */
-function countItems(search = '', type = '') {
-  return listItems({ search, type, limit: Infinity }).length;
+async function countItems(search = '', type = '') {
+  let sql = 'SELECT COUNT(*) AS cnt FROM items WHERE 1=1';
+  const params = [];
+  if (search) { sql += ' AND (name LIKE ? OR description LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
+  if (type)   { sql += ' AND type = ?'; params.push(type); }
+  const row = await db.queryOne(sql, params);
+  return row ? row.cnt : 0;
 }
 
-function reset() {
-  itemCatalog.clear();
-  nextId = 1;
-}
-
+function reset() { /* no-op for DB-backed service */ }
 function on(event, listener) { emitter.on(event, listener); }
 function off(event, listener) { emitter.off(event, listener); }
 
 module.exports = {
   ITEM_TYPES,
+  RARITY_VALUES,
   ITEM_ERRORS,
   EVENTS,
   createItem,

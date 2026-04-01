@@ -6,6 +6,8 @@
 
 const shopInventoryService = require('../services/shopInventoryService');
 const currencyService = require('../services/currencyService');
+const characterStatService = require('../services/characterStatService');
+const courierService = require('../services/courierService');
 
 // Buy command aliases
 const BUY_ALIASES = [
@@ -456,8 +458,10 @@ async function executeBuy(characterId, npcId, options = {}) {
       };
     }
 
-    // Calculate total cost
-    const unitPrice = shopItem.effectiveBuyPrice;
+    // Calculate total cost — apply Charisma-based discount if character has it
+    const baseUnitPrice = shopItem.effectiveBuyPrice;
+    const { buyMultiplier } = await characterStatService.getVendorPriceMultipliers(characterId);
+    const unitPrice = Math.ceil(baseUnitPrice * buyMultiplier);
     const totalCost = unitPrice * quantity;
 
     // Validate currency
@@ -504,6 +508,12 @@ async function executeBuy(characterId, npcId, options = {}) {
         error: purchaseResult.error || 'Purchase failed.',
         errorCode: purchaseResult.errorCode || 'PURCHASE_FAILED'
       };
+    }
+
+    // Check if this purchase dropped stock to the restock threshold — dispatch courier if so
+    const updatedItem = shopInventoryService.getShopItem(npcId, itemId);
+    if (updatedItem.success && !updatedItem.item.unlimitedStock) {
+      courierService.checkAndDispatch(npcId, itemId, updatedItem.item.stock).catch(() => {});
     }
 
     // Execute callbacks for player-side effects

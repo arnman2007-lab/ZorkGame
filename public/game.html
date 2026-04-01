@@ -7,6 +7,7 @@
   <!-- tailwindcss: pre-compiled to /css/tailwind.min.css -->
   <link rel="stylesheet" href="/css/tailwind.min.css" />
   <script src="/js/dist/game.bundle.min.js"></script>
+  <script src="/js/characterWindow.js"></script>
   <style>
     html, body { height: 100%; max-height: 100%; overflow: hidden; margin: 0; padding: 0; }
     /* Mobile responsive layout (max-width: 640px) */
@@ -22,56 +23,47 @@
       /* Single-column stacked game grid on mobile */
       #game-layout {
         grid-template-columns: 1fr !important;
-        grid-template-rows: 1fr auto auto auto !important;
+        grid-template-rows: auto 1fr 140px auto auto !important;
       }
-      /* Sidebar: fixed slide-in panel from right on mobile */
+      /* Left sidebar: compact horizontal bar on mobile */
+      #game-left-sidebar {
+        grid-column: 1 !important;
+        grid-row: 1 !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        max-height: 52px !important;
+        overflow: hidden !important;
+        border-right: none !important;
+        border-bottom: 1px solid #334155 !important;
+        gap: 8px;
+        padding: 4px 8px !important;
+        flex-shrink: 0;
+      }
+      /* Hide players list and currency on mobile compact bar */
+      #sidebar-players-panel { display: none !important; }
+      #left-currency { display: none !important; }
+      /* Make stat bars horizontal */
+      #left-stat-bars { flex-direction: row !important; align-items: center; gap: 6px; }
+      .left-bar-label { display: none !important; }
+      .left-bar-track { width: 48px !important; }
+      /* Right sidebar hidden on mobile (minimap hidden anyway) */
       #game-sidebar {
-        position: fixed;
-        top: 0;
-        right: 0;
-        bottom: 0;
-        width: 80vw;
-        max-width: 300px;
-        z-index: 200;
-        transform: translateX(100%);
-        transition: transform 0.25s ease-in-out;
-        overflow-y: auto;
-        display: flex !important;
-        flex-direction: column;
-        background: #0f172a;
-        box-shadow: -4px 0 16px rgba(0,0,0,0.6);
-        border-left: 1px solid #334155;
-      }
-      #game-sidebar.mobile-visible {
-        transform: translateX(0);
-      }
-      /* Backdrop overlay when sidebar is open */
-      #mobile-sidebar-backdrop {
-        display: none;
-        position: fixed;
-        inset: 0;
-        z-index: 199;
-        background: rgba(0,0,0,0.55);
-      }
-      #mobile-sidebar-backdrop.visible {
-        display: block;
-      }
-      /* Mobile close button inside sidebar header */
-      #mobile-sidebar-close {
-        display: inline-flex !important;
+        display: none !important;
       }
       /* Minimap hidden on mobile */
       #game-minimap {
         display: none !important;
       }
-      /* Main content: full width */
+      /* Main content: full width, row 2 */
       #game-main {
         border-right: none !important;
-        grid-column: 1;
+        grid-column: 1 !important;
+        grid-row: 2 !important;
       }
-      /* Chat: constrained height on mobile */
+      /* Chat: row 3 on mobile */
       #game-chat {
-        grid-column: 1;
+        grid-column: 1 !important;
+        grid-row: 3 !important;
         max-height: 140px;
       }
       /* Input always full width on mobile */
@@ -358,31 +350,39 @@
         width: 56px;
       }
 
-      /* Two-column layout: main content + compact sidebar */
+      /* Three-column layout in landscape: left sidebar + main + right sidebar */
       #game-layout {
-        grid-template-columns: 1fr 200px !important;
-        grid-template-rows: 1fr 120px auto auto !important;
+        grid-template-columns: 160px 1fr 200px !important;
+        grid-template-rows: 1fr 100px auto auto !important;
       }
 
-      /* Sidebar: normal inline panel (not slide-in) in landscape */
+      /* Show left sidebar in landscape */
+      #game-left-sidebar {
+        grid-column: 1 !important;
+        grid-row: 1 / 3 !important;
+        flex-direction: column !important;
+        max-height: none !important;
+        overflow: hidden !important;
+        border-right: 1px solid #334155 !important;
+        border-bottom: none !important;
+        padding: 0 !important;
+      }
+      #sidebar-players-panel { display: flex !important; }
+      #left-currency { display: block !important; }
+      #left-stat-bars { flex-direction: column !important; gap: 6px; }
+      .left-bar-label { display: inline !important; }
+      .left-bar-track { width: auto !important; }
+
+      /* Right sidebar: normal inline panel in landscape */
       #game-sidebar {
-        position: static !important;
-        transform: none !important;
-        width: auto !important;
-        max-width: none !important;
-        box-shadow: none !important;
         display: flex !important;
-        overflow-y: auto;
-      }
-
-      /* Hide mobile sidebar backdrop in landscape */
-      #mobile-sidebar-backdrop {
-        display: none !important;
+        grid-column: 3 !important;
+        grid-row: 1 / 3 !important;
       }
 
       /* Show minimap in landscape */
       #game-minimap {
-        display: block !important;
+        display: flex !important;
       }
 
       /* Chat: shorter height in landscape (vertical space is limited) */
@@ -396,7 +396,7 @@
         right: 8px !important;
       }
 
-      /* Hide the mobile inventory button — sidebar is always visible */
+      /* Character window button hidden in landscape (sidebar always visible) */
       #mobile-inv-btn {
         display: none !important;
       }
@@ -487,6 +487,53 @@
     ::-webkit-scrollbar-track { background: #1e293b; }
     ::-webkit-scrollbar-thumb { background: #475569; border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+    /* ── Left sidebar (character panel) ──────────────────────────────────────── */
+    #game-left-sidebar {
+      grid-column: 1;
+      grid-row: 1 / 3;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      min-height: 0;
+    }
+    /* Left sidebar player buttons */
+    .sidebar-player-btn {
+      display: block; width: 100%; text-align: left;
+      background: none; border: none; border-radius: 3px;
+      font-size: 12px; padding: 3px 4px; cursor: pointer;
+      transition: background .1s;
+    }
+    .sidebar-player-btn:hover { background: #1e293b; }
+    .sidebar-player-btn.is-self { color: #fbbf24; }
+    .sidebar-player-btn.is-other { color: #60a5fa; }
+
+    /* ── Player context popup menu ────────────────────────────────────────────── */
+    #player-ctx-menu {
+      display: none;
+      position: fixed;
+      z-index: 10001;
+      background: rgb(15 23 42);
+      border: 1px solid rgb(71 85 105);
+      border-radius: 4px;
+      min-width: 140px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+      font-size: 12px;
+      color: rgb(203 213 225);
+    }
+    .pctx-header {
+      padding: 5px 12px 4px;
+      border-bottom: 1px solid rgb(51 65 85);
+      font-weight: bold;
+      color: rgb(251 191 36);
+      font-size: 11px;
+    }
+    .pctx-item {
+      padding: 6px 14px;
+      cursor: pointer;
+      transition: background .1s;
+    }
+    .pctx-item:hover { background: rgb(30 41 59); }
   </style>
   <script>
     /* tailwind.config: documents Tailwind customizations used in this project */
@@ -512,39 +559,6 @@
   <header id="game-header" class="bg-slate-800 border-b border-slate-700 px-4 py-2 flex-shrink-0">
     <div class="flex items-center justify-between">
       <span class="text-amber-400 font-bold text-sm">Zork MMORPG</span>
-      <div id="header-stats" class="flex items-center gap-4">
-        <!-- Character Name -->
-        <span id="char-name" class="text-slate-200 text-sm font-semibold">Loading...</span>
-        <!-- Level Display -->
-        <span id="char-level" class="text-green-400 text-xs font-medium">Lv. 1</span>
-
-        <!-- Health Bar -->
-        <div class="flex items-center gap-1">
-          <span class="text-red-400 text-xs font-medium">HP</span>
-          <div class="w-20 h-2.5 bg-slate-700 rounded-full overflow-hidden">
-            <div id="hp-bar" class="h-full bg-red-500 rounded-full transition-all duration-300" style="width:100%;"></div>
-          </div>
-          <span id="hp-text" class="text-xs text-slate-400">100/100</span>
-        </div>
-
-        <!-- Mana Bar -->
-        <div class="flex items-center gap-1">
-          <span class="text-blue-400 text-xs font-medium">MP</span>
-          <div class="w-20 h-2.5 bg-slate-700 rounded-full overflow-hidden">
-            <div id="mp-bar" class="h-full bg-blue-500 rounded-full transition-all duration-300" style="width:100%;"></div>
-          </div>
-          <span id="mp-text" class="text-xs text-slate-400">100/100</span>
-        </div>
-
-        <!-- Exp Bar -->
-        <div class="flex items-center gap-1">
-          <span class="text-amber-400 text-xs font-medium">EXP</span>
-          <div class="w-20 h-2.5 bg-slate-700 rounded-full overflow-hidden">
-            <div id="exp-bar" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width:0%;"></div>
-          </div>
-          <span id="exp-text" class="text-xs text-slate-400">0%</span>
-        </div>
-      </div>
       <!-- Time Display -->
       <div id="time-display" class="flex items-center gap-1 text-xs" title="In-game time">
         <span id="time-period-icon" class="text-yellow-400">&#9788;</span>
@@ -576,20 +590,82 @@
 
   <!-- Main Game Grid -->
   <div id="game-layout" class="flex-1 grid overflow-hidden"
-       style="grid-template-columns: 1fr 240px; grid-template-rows: 1fr 180px auto auto; min-height:0;">
+       style="grid-template-columns: 195px 1fr 230px; grid-template-rows: 1fr 170px auto auto; min-height:0;">
+
+    <!-- Left Sidebar: Character Panel -->
+    <aside id="game-left-sidebar" class="bg-slate-850 border-r border-slate-700">
+
+      <!-- Character Name (clickable → opens character window) + Level -->
+      <div class="px-3 py-2 border-b border-slate-700 flex items-center justify-between flex-shrink-0">
+        <button id="left-char-name" class="sidebar-player-btn is-self"
+                style="font-size:13px;font-weight:700;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0;"
+                title="Open your character window">Loading...</button>
+        <span id="left-char-level" class="text-green-400 text-xs ml-1 flex-shrink-0">Lv.1</span>
+      </div>
+
+      <!-- HP / MP / EXP bars -->
+      <div id="left-stat-bars" class="px-3 py-2 border-b border-slate-700 flex flex-col gap-1.5 flex-shrink-0">
+        <div class="flex items-center gap-1.5">
+          <span class="left-bar-label text-red-400 text-xs" style="width:22px;">HP</span>
+          <div class="left-bar-track flex-1 h-2.5 bg-slate-700 rounded-full overflow-hidden">
+            <div id="hp-bar" class="h-full bg-red-500 rounded-full transition-all duration-300" style="width:100%;"></div>
+          </div>
+          <span id="hp-text" class="text-xs text-slate-400 text-right" style="min-width:50px;">100/100</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="left-bar-label text-blue-400 text-xs" style="width:22px;">MP</span>
+          <div class="left-bar-track flex-1 h-2.5 bg-slate-700 rounded-full overflow-hidden">
+            <div id="mp-bar" class="h-full bg-blue-500 rounded-full transition-all duration-300" style="width:100%;"></div>
+          </div>
+          <span id="mp-text" class="text-xs text-slate-400 text-right" style="min-width:50px;">100/100</span>
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="left-bar-label text-amber-400 text-xs" style="width:22px;">EXP</span>
+          <div class="left-bar-track flex-1 h-2.5 bg-slate-700 rounded-full overflow-hidden">
+            <div id="exp-bar" class="h-full bg-amber-500 rounded-full transition-all duration-300" style="width:0%;"></div>
+          </div>
+          <span id="exp-text" class="text-xs text-slate-400 text-right" style="min-width:50px;">0%</span>
+        </div>
+      </div>
+
+      <!-- Currency -->
+      <div id="left-currency" class="px-3 py-1.5 border-b border-slate-700 flex-shrink-0">
+        <div class="flex justify-between items-center py-0.5">
+          <span class="text-yellow-600 text-xs">Gold</span>
+          <span id="currency-gold" class="text-yellow-400 text-xs font-medium">0</span>
+        </div>
+        <div class="flex justify-between items-center py-0.5">
+          <span class="text-slate-400 text-xs">Silver</span>
+          <span id="currency-silver" class="text-slate-300 text-xs font-medium">0</span>
+        </div>
+        <div class="flex justify-between items-center py-0.5">
+          <span class="text-orange-600 text-xs">Copper</span>
+          <span id="currency-copper" class="text-orange-400 text-xs font-medium">0</span>
+        </div>
+      </div>
+
+      <!-- Players in Room -->
+      <div id="sidebar-players-panel" class="px-3 py-2 flex flex-col flex-1 min-h-0">
+        <div class="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5 flex-shrink-0">Players Nearby</div>
+        <div id="sidebar-players" class="flex flex-col gap-0.5 overflow-y-auto flex-1">
+          <span class="text-slate-700 text-xs italic">None nearby</span>
+        </div>
+      </div>
+
+    </aside>
 
     <!-- Location Display (main content) -->
-    <main id="game-main" class="bg-slate-900 overflow-y-auto p-4 border-r border-slate-700" style="min-height:0;">
+    <main id="game-main" class="bg-slate-900 overflow-y-auto p-4 border-r border-slate-700" style="min-height:0; grid-column:2; grid-row:1;">
       <div id="location-display" class="flex flex-col gap-3">
         <!-- Location Title Display -->
         <div id="location-header" class="flex flex-col gap-0.5">
           <h2 id="location-title" class="text-amber-300 font-bold text-lg leading-tight">Loading location...</h2>
-          <span id="location-zone" class="text-slate-500 text-xs uppercase tracking-widest">— Unknown Area —</span>
+          <span id="location-zone" class="text-slate-500 text-xs uppercase tracking-widest animate-pulse">— Connecting... —</span>
         </div>
         <hr id="location-divider" class="border-slate-700 border-t" />
         <!-- Location Description -->
         <div id="location-description" class="flex flex-col gap-2">
-          <p class="text-slate-300 text-sm leading-relaxed">Exploring the world...</p>
+          <p class="text-slate-500 text-sm leading-relaxed italic animate-pulse">Waiting for server...</p>
         </div>
         <!-- Exits placeholder (populated by Location Display tasks) -->
         <div id="location-exits" class="text-xs text-slate-500"></div>
@@ -608,61 +684,39 @@
       </div>
     </main>
 
-    <!-- Inventory Sidebar -->
-    <aside id="game-sidebar" class="bg-slate-850 border-l border-slate-700 overflow-y-auto flex flex-col" style="min-height:0;">
-      <div class="px-3 py-2 border-b border-slate-700 flex items-center justify-between">
-        <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Inventory</span>
-        <div class="flex items-center gap-2">
-          <button id="mobile-sidebar-close" style="display:none;" aria-label="Close inventory" class="text-slate-500 hover:text-slate-200 text-lg leading-none px-1 transition-colors">&times;</button>
-          <button id="inventory-toggle" data-tooltip="Show or hide inventory panel" class="text-slate-500 hover:text-slate-300 text-xs transition-colors">[hide]</button>
+    <!-- Right Sidebar: Minimap + Quest Tracker -->
+    <aside id="game-sidebar" class="bg-slate-850 border-l border-slate-700 flex flex-col overflow-hidden"
+           style="min-height:0; grid-column:3; grid-row: 1 / 3;">
+
+      <!-- Minimap -->
+      <div id="game-minimap" class="bg-slate-850 flex flex-col border-b border-slate-700" style="height:260px;min-height:160px;flex-shrink:0;">
+        <div class="px-2 py-1.5 border-b border-slate-700 flex items-center justify-between flex-shrink-0">
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Map</span>
+          <div class="flex items-center gap-2">
+            <span id="minimap-coords" class="text-xs text-slate-500">0, 0</span>
+            <button id="minimap-toggle" data-tooltip="Show or hide minimap" class="text-slate-500 hover:text-slate-300 text-xs transition-colors" title="Toggle minimap">[hide]</button>
+          </div>
+        </div>
+        <div id="minimap-content" class="flex-1 flex items-center justify-center p-2 overflow-hidden">
+          <div id="minimap-canvas-container" style="display:flex;align-items:center;justify-content:center;"></div>
+          <div id="minimap-grid" style="display:grid;grid-template-columns:repeat(9, 1fr);gap:1px;display:none;"></div>
         </div>
       </div>
-      <!-- Weight/Capacity Indicator -->
-      <div id="inv-weight-panel" class="border-b border-slate-700 px-3 py-1 flex-shrink-0">
-        <!-- Rendered by inventoryWeightIndicator.js -->
-      </div>
-      <div id="inventory-content" class="flex-1 p-2">
-        <!-- Inventory slots inserted by Phase 15 tasks -->
-      </div>
-      <!-- Equipment Slots Panel -->
-      <div id="equipment-slots-panel" class="border-t border-slate-700 px-3 py-2 flex-shrink-0">
-        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Equipment</div>
-        <div id="equipment-slots" class="flex flex-col gap-0.5">
-          <!-- Slots rendered by equipmentSlots.js -->
+
+      <!-- Quest Tracker -->
+      <div id="quest-tracker-panel" class="flex flex-col flex-1 min-h-0">
+        <div class="px-2 py-1.5 border-b border-slate-700 flex-shrink-0">
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Tracked Quests</span>
+        </div>
+        <div id="quest-tracker-list" class="flex-1 overflow-y-auto p-2">
+          <span class="text-slate-700 text-xs italic">No tracked quests</span>
         </div>
       </div>
-      <!-- Quick Stats Panel -->
-      <div id="quick-stats-panel" class="border-t border-slate-700 px-3 py-2 flex-shrink-0">
-        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Stats</div>
-        <div id="quick-stats" class="grid grid-cols-2 gap-x-3 gap-y-0.5">
-          <div class="flex justify-between"><span class="text-slate-500 text-xs">STR</span><span id="stat-str" class="text-slate-300 text-xs font-medium">10</span></div>
-          <div class="flex justify-between"><span class="text-slate-500 text-xs">AGI</span><span id="stat-agi" class="text-slate-300 text-xs font-medium">10</span></div>
-          <div class="flex justify-between"><span class="text-slate-500 text-xs">INT</span><span id="stat-int" class="text-slate-300 text-xs font-medium">10</span></div>
-          <div class="flex justify-between"><span class="text-slate-500 text-xs">WIS</span><span id="stat-wis" class="text-slate-300 text-xs font-medium">10</span></div>
-          <div class="flex justify-between"><span class="text-slate-500 text-xs">VIT</span><span id="stat-vit" class="text-slate-300 text-xs font-medium">10</span></div>
-          <div class="flex justify-between"><span class="text-slate-500 text-xs">LCK</span><span id="stat-lck" class="text-slate-300 text-xs font-medium">10</span></div>
-        </div>
-      </div>
-      <!-- Status Effects Panel -->
-      <div id="status-effects-panel" class="border-t border-slate-700 px-3 py-2 flex-shrink-0">
-        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Status</div>
-        <div id="status-effects" class="flex flex-col gap-0.5">
-          <span class="text-slate-600 text-xs italic">No active effects</span>
-        </div>
-      </div>
-      <!-- Currency Panel -->
-      <div id="currency-panel" class="border-t border-slate-700 px-3 py-2 flex-shrink-0">
-        <div class="text-xs font-semibold text-slate-400 uppercase tracking-wide mb-1.5">Currency</div>
-        <div id="currency-display" class="flex flex-col gap-0.5">
-          <div class="flex justify-between"><span class="text-yellow-600 text-xs">Gold</span><span id="currency-gold" class="text-yellow-400 text-xs font-medium">0</span></div>
-          <div class="flex justify-between"><span class="text-slate-400 text-xs">Silver</span><span id="currency-silver" class="text-slate-300 text-xs font-medium">0</span></div>
-          <div class="flex justify-between"><span class="text-orange-600 text-xs">Copper</span><span id="currency-copper" class="text-orange-400 text-xs font-medium">0</span></div>
-        </div>
-      </div>
+
     </aside>
 
     <!-- Chat Messages -->
-    <section id="game-chat" class="bg-slate-900 flex flex-col border-t border-r border-slate-700" style="min-height:0;overflow:hidden;">
+    <section id="game-chat" class="bg-slate-900 flex flex-col border-t border-r border-slate-700" style="min-height:0;overflow:hidden; grid-column:2; grid-row:2;">
       <div id="chat-tabs" class="flex border-b border-slate-700 flex-shrink-0">
         <button id="tab-local" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-200 border-b-2 border-cyan-400 bg-slate-800">Local</button>
         <button id="tab-party" class="chat-tab px-3 py-1 text-xs font-semibold text-slate-500 hover:text-slate-300 border-b-2 border-transparent">Party</button>
@@ -674,24 +728,6 @@
         <!-- Chat messages inserted by real-time features -->
       </div>
     </section>
-
-    <!-- Minimap Placeholder -->
-    <div id="game-minimap" class="bg-slate-800 border-l border-t border-slate-700 flex flex-col"
-         style="grid-column: 2; grid-row: 2; min-height:0; overflow:hidden;">
-      <div class="px-2 py-1.5 border-b border-slate-700 flex items-center justify-between flex-shrink-0">
-        <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Map</span>
-        <div class="flex items-center gap-2">
-          <span id="minimap-coords" class="text-xs text-slate-500">0, 0</span>
-          <button id="minimap-toggle" data-tooltip="Show or hide minimap" class="text-slate-500 hover:text-slate-300 text-xs transition-colors" title="Toggle minimap">[hide]</button>
-        </div>
-      </div>
-      <div id="minimap-content" class="flex-1 flex items-center justify-center p-2 overflow-hidden">
-        <div id="minimap-canvas-container" style="display:flex;align-items:center;justify-content:center;">
-          <!-- canvas injected by MinimapCanvas.init() -->
-        </div>
-        <div id="minimap-grid" style="display:grid;grid-template-columns:repeat(9, 1fr);gap:1px;display:none;"></div>
-      </div>
-    </div>
 
     <!-- Quickslot Bar (spans full width, above command input) -->
     <div id="quickslot-bar-wrapper" class="bg-slate-800 border-t border-slate-700 px-2 pt-1 pb-0.5 flex-shrink-0"
@@ -715,6 +751,14 @@
 
   </div>
 
+  <!-- Player context popup menu -->
+  <div id="player-ctx-menu">
+    <div id="player-ctx-name" class="pctx-header"></div>
+    <div class="pctx-item" data-paction="inspect">Inspect</div>
+    <div class="pctx-item" data-paction="whisper">Whisper</div>
+    <div class="pctx-item" data-paction="trade">Give / Trade</div>
+  </div>
+
   <script>
     // Authentication guard - redirect to login if no token
     (function () {
@@ -723,25 +767,40 @@
       }
     })();
 
+    // ── Character window: build DOM eagerly so inventory slots can be placed inside it ──
+    CharacterWindow.init();
 
     document.getElementById('logout-btn').addEventListener('click', function () {
       TokenStorage.clearTokens();
       window.location.href = '/login.html';
     });
 
+    // Current character name (used to distinguish self vs others in players list)
+    var _currentCharName = '';
+
     // Track previous bar percentages for animated transitions
     var _prevHpPct = null;
     var _prevMpPct = null;
     var _prevExpPct = null;
 
-    // Update header stats from character data object
-    // { name, health, maxHealth, mana, maxMana, exp, expToNext }
+    // Update left-sidebar stats from character data object
+    // { name, level, health, maxHealth, mana, maxMana, exp, expToNext }
     function updateHeaderStats(stats) {
       if (stats.name !== undefined) {
-        document.getElementById('char-name').textContent = stats.name;
+        _currentCharName = stats.name;
+        var nameBtn = document.getElementById('left-char-name');
+        if (nameBtn) nameBtn.textContent = stats.name;
       }
       if (stats.level !== undefined) {
-        document.getElementById('char-level').textContent = 'Lv. ' + stats.level;
+        var lvlEl = document.getElementById('left-char-level');
+        if (lvlEl) lvlEl.textContent = 'Lv.' + stats.level;
+        CharacterWindow.updateStats({ level: stats.level });
+      }
+      if (stats.health !== undefined && stats.maxHealth !== undefined) {
+        CharacterWindow.updateStats({ health: stats.health, maxHealth: stats.maxHealth });
+      }
+      if (stats.mana !== undefined && stats.maxMana !== undefined) {
+        CharacterWindow.updateStats({ mana: stats.mana, maxMana: stats.maxMana });
       }
       if (stats.health !== undefined && stats.maxHealth !== undefined) {
         var hpPct = stats.maxHealth > 0 ? Math.max(0, Math.min(100, (stats.health / stats.maxHealth) * 100)) : 0;
@@ -775,15 +834,9 @@
       }
     }
 
-    // Update quick stats panel from character stats object
-    // { str, agi, int, wis, vit, lck }
+    // Update character stats — forwards to character window stats panel
     function updateQuickStats(stats) {
-      var statMap = { str: 'stat-str', agi: 'stat-agi', int: 'stat-int', wis: 'stat-wis', vit: 'stat-vit', lck: 'stat-lck' };
-      Object.keys(statMap).forEach(function(key) {
-        if (stats[key] !== undefined) {
-          document.getElementById(statMap[key]).textContent = stats[key];
-        }
-      });
+      CharacterWindow.updateStats(stats);
     }
 
     // Update visible items list in current location
@@ -799,11 +852,37 @@
       items.forEach(function(item, idx) {
         var btn = document.createElement('button');
         btn.className = 'text-amber-400 hover:text-amber-300 text-xs underline decoration-dotted transition-colors';
-        btn.textContent = item.name;
-        btn.addEventListener('click', function() {
-          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: 'examine ' + item.name } }));
+        var label = (item.icon ? item.icon + ' ' : '') + item.name + (item.quantity > 1 ? ' ×' + item.quantity : '');
+        btn.textContent = label;
+        btn.title = 'Click for options';
+        btn.addEventListener('click', function(e) {
+          e.stopPropagation();
+          var groundCallbacks = {
+            pickup:  function(it) {
+              if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'inv_pickup', data: { locationItemId: it.locationItemId } }));
+            },
+            examine: function(it) {
+              var lines = [it.name];
+              if (it.description) lines.push(it.description);
+              if (it.rarity)      lines.push('Rarity: ' + it.rarity);
+              addChatLine(lines.join('\n'), 'system');
+            }
+          };
+          InventoryContextMenu.show(e.clientX, e.clientY, item, groundCallbacks, {
+            actions: [
+              { action: 'pickup',  label: 'Pick Up' },
+              { action: 'examine', label: 'Examine' }
+            ]
+          });
+          var dismissFn = function(ev) {
+            var menuEl = document.getElementById(InventoryContextMenu.MENU_ID);
+            if (menuEl && menuEl.contains && menuEl.contains(ev.target)) return;
+            InventoryContextMenu.hide();
+            document.removeEventListener('click', dismissFn);
+          };
+          document.addEventListener('click', dismissFn);
         });
-        GameTooltip.attachTooltip(btn, (item.description ? item.description : 'Click to examine or take'));
+        GameTooltip.attachTooltip(btn, (item.description || 'Click for options'));
         container.appendChild(btn);
         if (idx < items.length - 1) {
           container.appendChild(document.createTextNode(', '));
@@ -849,25 +928,36 @@
     // Update visible players list in current location
     // players: array of { id, name } objects
     function updateLocationPlayers(players) {
-      var container = document.getElementById('location-players');
+      // Keep main-area location-players empty (moved to left sidebar)
+      var mainContainer = document.getElementById('location-players');
+      if (mainContainer) mainContainer.innerHTML = '';
+
+      var container = document.getElementById('sidebar-players');
+      if (!container) return;
       container.innerHTML = '';
-      if (!players || players.length === 0) return;
-      var label = document.createElement('span');
-      label.className = 'text-slate-500 text-xs uppercase tracking-wide mr-1';
-      label.textContent = 'Players:';
-      container.appendChild(label);
-      players.forEach(function(player, idx) {
+
+      if (!players || players.length === 0) {
+        var empty = document.createElement('span');
+        empty.style.cssText = 'color:#334155;font-size:11px;font-style:italic;';
+        empty.textContent = 'None nearby';
+        container.appendChild(empty);
+        return;
+      }
+
+      players.forEach(function(player) {
+        var isSelf = (player.name === _currentCharName);
         var btn = document.createElement('button');
-        btn.className = 'text-blue-400 hover:text-blue-300 text-xs underline decoration-dotted transition-colors';
-        btn.textContent = player.name;
-        btn.addEventListener('click', function() {
-          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: 'whisper ' + player.name } }));
+        btn.className = 'sidebar-player-btn ' + (isSelf ? 'is-self' : 'is-other');
+        btn.textContent = (isSelf ? '\u2605 ' : '') + player.name;
+        btn.title = isSelf ? 'Open your character window' : 'Click for options';
+        btn.addEventListener('click', function (e) {
+          if (isSelf) {
+            CharacterWindow.toggle({ name: player.name });
+          } else {
+            showPlayerContextMenu(e.clientX, e.clientY, player);
+          }
         });
-        GameTooltip.attachTooltip(btn, 'View profile, trade, or whisper ' + player.name);
         container.appendChild(btn);
-        if (idx < players.length - 1) {
-          container.appendChild(document.createTextNode(', '));
-        }
       });
     }
 
@@ -878,7 +968,9 @@
         document.getElementById('location-title').textContent = data.title;
       }
       if (data.zone !== undefined) {
-        document.getElementById('location-zone').textContent = '— ' + data.zone + ' —';
+        var zoneEl = document.getElementById('location-zone');
+        zoneEl.textContent = '— ' + data.zone + ' —';
+        zoneEl.classList.remove('animate-pulse');
       }
       if (data.description !== undefined) {
         var descEl = document.getElementById('location-description');
@@ -921,20 +1013,108 @@
       }
     })();
 
+    // Minimap fog-of-war persistence helpers (localStorage keyed by character + map ID)
+    var _minimapCharId = parseInt(sessionStorage.getItem('selected_character_id') || localStorage.getItem('selected_character_id'), 10) || null;
+    var _minimapMapId = null;
+
+    function _minimapSaveKey(suffix) {
+      return 'minimap_' + suffix + '_' + _minimapCharId + '_' + _minimapMapId;
+    }
+
+    function saveMinimapState() {
+      if (!_minimapCharId || !_minimapMapId) return;
+      try {
+        localStorage.setItem(_minimapSaveKey('explored'), JSON.stringify(MinimapCanvas.getExplored()));
+        localStorage.setItem(_minimapSaveKey('exits'),    JSON.stringify(MinimapCanvas.getTileExits()));
+        localStorage.setItem(_minimapSaveKey('colors'),   JSON.stringify(MinimapCanvas.getTileColors()));
+        localStorage.setItem(_minimapSaveKey('icons'),    JSON.stringify(MinimapCanvas.getTileIcons()));
+      } catch (e) { /* storage full or unavailable — silently skip */ }
+    }
+
+    function loadMinimapState() {
+      if (!_minimapCharId || !_minimapMapId) return;
+      try {
+        var exploredRaw = localStorage.getItem(_minimapSaveKey('explored'));
+        if (exploredRaw) {
+          var explored = JSON.parse(exploredRaw);
+          var keys = Object.keys(explored);
+          for (var i = 0; i < keys.length; i++) {
+            var parts = keys[i].split(',');
+            MinimapCanvas.markExplored(parseInt(parts[0], 10), parseInt(parts[1], 10));
+          }
+        }
+        var exitsRaw = localStorage.getItem(_minimapSaveKey('exits'));
+        if (exitsRaw) {
+          var exits = JSON.parse(exitsRaw);
+          var ekeys = Object.keys(exits);
+          for (var j = 0; j < ekeys.length; j++) {
+            var ep = ekeys[j].split(',');
+            var td = exits[ekeys[j]];
+            MinimapCanvas.setTileExits(
+              parseInt(ep[0], 10), parseInt(ep[1], 10),
+              Object.keys(td.exits || {}),
+              Object.keys(td.doors || {})
+            );
+          }
+        }
+        var colorsRaw = localStorage.getItem(_minimapSaveKey('colors'));
+        if (colorsRaw) {
+          var colors = JSON.parse(colorsRaw);
+          var ckeys = Object.keys(colors);
+          for (var k = 0; k < ckeys.length; k++) {
+            var cp = ckeys[k].split(',');
+            MinimapCanvas.setTileColor(parseInt(cp[0], 10), parseInt(cp[1], 10), colors[ckeys[k]]);
+          }
+        }
+        var iconsRaw = localStorage.getItem(_minimapSaveKey('icons'));
+        if (iconsRaw) {
+          var icons = JSON.parse(iconsRaw);
+          var ikeys = Object.keys(icons);
+          for (var m = 0; m < ikeys.length; m++) {
+            var ip = ikeys[m].split(',');
+            MinimapCanvas.setTileIcon(parseInt(ip[0], 10), parseInt(ip[1], 10), icons[ikeys[m]], true);
+          }
+        }
+      } catch (e) { /* corrupt data — ignore, will rebuild naturally */ }
+    }
+
+    function switchMinimapMap(newMapId) {
+      if (newMapId === _minimapMapId) return;
+      saveMinimapState(); // save old map's fog before switching
+      _minimapMapId = newMapId;
+      MinimapCanvas.clearExplored();
+      MinimapCanvas.clearTileExits();
+      MinimapCanvas.clearTileColors();
+      MinimapCanvas.clearTileIcons();
+      loadMinimapState(); // load new map's fog (empty first visit)
+    }
+
     // Initialize minimap canvas and set initial player position indicator
     (function () {
       MinimapCanvas.init();
+      loadMinimapState();
       MinimapCanvas.updatePosition(0, 0);
-      MinimapCanvas.attachClickHandler({
-        onMove: function (direction) {
-          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: direction } }));
-        }
-      });
     })();
+
+    // Arrow key movement (ignore when focus is in a text input or textarea)
+    document.addEventListener('keydown', function (e) {
+      var tag = document.activeElement && document.activeElement.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+      var dir = null;
+      if (e.key === 'ArrowUp'    || e.key === 'w' || e.key === 'W') dir = 'n';
+      if (e.key === 'ArrowDown'  || e.key === 's' || e.key === 'S') dir = 's';
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') dir = 'e';
+      if (e.key === 'ArrowLeft'  || e.key === 'a' || e.key === 'A') dir = 'w';
+      if (dir) {
+        e.preventDefault();
+        document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: dir } }));
+      }
+    });
 
     // Update minimap position indicator and redraw canvas (called when player moves)
     function updateMinimap(x, y) {
       MinimapCanvas.updatePosition(x, y);
+      saveMinimapState();
     }
 
     // Wire up room action buttons (look, search, rest)
@@ -1187,6 +1367,7 @@
         allSlots.push(slot);
       }
       InventoryTooltip.init();
+      InventoryContextMenu.init();
       InventoryDragDrop.init({
         slots: allSlots,
         onMove: function (fromSlot, toSlot) {
@@ -1212,18 +1393,35 @@
         InventoryDragDrop.disableDrag(slotEl);
       }
       if (!items || items.length === 0) return;
+      // Update paperdoll with equipped items, hide them from the bag
+      updateEquipmentSlots(items.filter(function(it) { return it.equipped; }));
       items.forEach(function (item) {
+        if (item.equipped) return; // equipped items live on the paperdoll, not in the bag
         var idx = item.slot !== undefined ? item.slot : -1;
         if (idx < 0 || idx >= INVENTORY_SLOT_COUNT) return;
         var slotEl = document.getElementById('inv-slot-' + idx);
         if (!slotEl) return;
+        var rarityColors = {
+          common: 'rgb(100 116 139)',
+          uncommon: 'rgb(34 197 94)',
+          rare: 'rgb(59 130 246)',
+          epic: 'rgb(168 85 247)',
+          legendary: 'rgb(249 115 22)',
+          artifact: 'rgb(250 204 21)'
+        };
         slotEl.title = item.name || 'Item';
         slotEl.style.borderStyle = 'solid';
-        slotEl.style.borderColor = 'rgb(71 85 105)';
-        slotEl.style.backgroundColor = 'rgb(30 41 59)';
+        slotEl.style.borderColor = rarityColors[item.rarity] || rarityColors.common;
+        slotEl.style.backgroundColor = 'rgb(15 23 42)';
+        if (item.icon) {
+          var iconEl = document.createElement('span');
+          iconEl.style.cssText = 'font-size:20px; line-height:1; display:block; text-align:center;';
+          iconEl.textContent = item.icon;
+          slotEl.appendChild(iconEl);
+        }
         var nameEl = document.createElement('span');
-        nameEl.style.cssText = 'font-size:9px; text-align:center; word-break:break-all; line-height:1.1; padding:1px; color:rgb(203 213 225);';
-        var abbr = item.name ? item.name.slice(0, 6) : '?';
+        nameEl.style.cssText = 'font-size:8px; text-align:center; word-break:break-all; line-height:1.1; padding:0 1px; color:rgb(148 163 184);';
+        var abbr = item.name ? item.name.slice(0, 8) : '?';
         nameEl.textContent = abbr;
         slotEl.appendChild(nameEl);
         if (item.quantity && item.quantity > 1) {
@@ -1234,6 +1432,35 @@
         }
         InventoryTooltip.attachTooltip(slotEl, item);
         InventoryDragDrop.enableDrag(slotEl, idx);
+
+        // Build context menu actions based on item state
+        (function(capturedItem) {
+          var actions = [];
+          if (capturedItem.equipSlot && !capturedItem.equipped) {
+            actions.push({ action: 'equip',   label: 'Equip' });
+          }
+          if (capturedItem.equipped) {
+            actions.push({ action: 'unequip', label: 'Unequip' });
+          }
+          actions.push({ action: 'drop',    label: 'Drop' });
+          actions.push({ action: 'examine',  label: 'Examine' });
+
+          var ctxOptions = {
+            actions: actions,
+            equip:   function(it) { ws && ws.readyState === 1 && ws.send(JSON.stringify({ type: 'inv_equip',   data: { inventoryId: it.inventoryId } })); },
+            unequip: function(it) { ws && ws.readyState === 1 && ws.send(JSON.stringify({ type: 'inv_unequip', data: { inventoryId: it.inventoryId } })); },
+            drop:    function(it) { ws && ws.readyState === 1 && ws.send(JSON.stringify({ type: 'inv_drop',    data: { inventoryId: it.inventoryId } })); },
+            examine: function(it) {
+              var lines = [it.name];
+              if (it.description) lines.push(it.description);
+              if (it.rarity)      lines.push('Rarity: ' + it.rarity);
+              if (it.stats)       lines.push('Stats: ' + JSON.stringify(it.stats));
+              addChatLine(lines.join('\n'), 'system');
+            }
+          };
+          InventoryContextMenu.attachContextMenu(slotEl, capturedItem, ctxOptions);
+          InventoryContextMenu.attachLongPress(slotEl, capturedItem, ctxOptions);
+        })(item);
       });
     }
 
@@ -1249,17 +1476,12 @@
       InventoryWeightIndicator.update(current, max);
     }
 
-    // Equipment slots display
-    (function () {
-      var container = document.getElementById('equipment-slots');
-      EquipmentSlots.render(container, []);
-    })();
+    // Equipment slots are rendered by CharacterWindow paperdoll (no separate init needed)
 
     // updateEquipmentSlots(equippedItems)
     // equippedItems: array of { slot, name } objects
-    // slot values: 'weapon', 'off_hand', 'head', 'chest', 'hands', 'legs', 'feet', 'neck', 'ring'
     function updateEquipmentSlots(equippedItems) {
-      EquipmentSlots.update(equippedItems);
+      CharacterWindow.updateEquipment(equippedItems);
     }
 
     // Minimap show/hide toggle
@@ -1271,97 +1493,80 @@
       });
     })();
 
-    // Inventory sidebar collapse/expand toggle
+    // Sort button (inside character window) — sends inv_sort to server
+    // inv-sort-btn is created by CharacterWindow.init() so it exists here
+    document.getElementById('inv-sort-btn').addEventListener('click', function () {
+      if (ws && ws.readyState === 1) {
+        this.disabled = true;
+        this.textContent = 'Sorting…';
+        ws.send(JSON.stringify({ type: 'inv_sort' }));
+      }
+    });
+
+    // Left sidebar character name click → open/toggle character window
+    document.getElementById('left-char-name').addEventListener('click', function () {
+      CharacterWindow.toggle({ name: _currentCharName });
+    });
+
+    // Mobile inventory button → opens character window
+    var _mobileInvBtn = document.getElementById('mobile-inv-btn');
+    if (_mobileInvBtn) {
+      _mobileInvBtn.addEventListener('click', function () {
+        CharacterWindow.toggle({ name: _currentCharName });
+      });
+    }
+
+    // ── Player context menu ──────────────────────────────────────────────────
+    var _playerCtxTarget = null;
+
+    function showPlayerContextMenu(x, y, player) {
+      var menu = document.getElementById('player-ctx-menu');
+      if (!menu) return;
+      _playerCtxTarget = player;
+      document.getElementById('player-ctx-name').textContent = player.name;
+      var mw = 150, mh = 110;
+      menu.style.left = (x + mw > window.innerWidth  ? x - mw : x) + 'px';
+      menu.style.top  = (y + mh > window.innerHeight ? y - mh : y) + 'px';
+      menu.style.display = 'block';
+      // Dismiss on outside click
+      setTimeout(function () {
+        var dismiss = function (ev) {
+          if (menu.contains(ev.target)) return;
+          menu.style.display = 'none';
+          document.removeEventListener('click', dismiss);
+        };
+        document.addEventListener('click', dismiss);
+      }, 0);
+    }
+
     (function () {
-      var toggleBtn = document.getElementById('inventory-toggle');
-      var mobileInvBtn = document.getElementById('mobile-inv-btn');
-      var mobileCloseBtn = document.getElementById('mobile-sidebar-close');
-      var backdrop = document.getElementById('mobile-sidebar-backdrop');
-      var sidebar = document.getElementById('game-sidebar');
-      var inventoryContent = document.getElementById('inventory-content');
-      var gameLayout = document.getElementById('game-layout');
-      var inventoryVisible = true;
-
-      function isMobile() {
-        return window.innerWidth <= 640;
-      }
-
-      function openMobileSidebar() {
-        sidebar.classList.add('mobile-visible');
-        backdrop.classList.add('visible');
-        document.body.style.overflow = 'hidden';
-        if (mobileCloseBtn) mobileCloseBtn.style.display = 'inline-flex';
-        toggleBtn.textContent = '[hide]';
-        inventoryVisible = true;
-      }
-
-      function closeMobileSidebar() {
-        sidebar.classList.remove('mobile-visible');
-        backdrop.classList.remove('visible');
-        document.body.style.overflow = '';
-        if (mobileCloseBtn) mobileCloseBtn.style.display = 'none';
-        toggleBtn.textContent = '[show]';
-        inventoryVisible = false;
-      }
-
-      function toggleSidebar() {
-        if (isMobile()) {
-          if (inventoryVisible) {
-            closeMobileSidebar();
-          } else {
-            openMobileSidebar();
-          }
-        } else {
-          inventoryVisible = !inventoryVisible;
-          if (inventoryVisible) {
-            inventoryContent.style.display = '';
-            gameLayout.style.gridTemplateColumns = '1fr 240px';
-            toggleBtn.textContent = '[hide]';
-          } else {
-            inventoryContent.style.display = 'none';
-            gameLayout.style.gridTemplateColumns = '1fr 32px';
-            toggleBtn.textContent = '[show]';
-          }
+      var menu = document.getElementById('player-ctx-menu');
+      if (!menu) return;
+      menu.addEventListener('click', function (e) {
+        var action = e.target && e.target.getAttribute && e.target.getAttribute('data-paction');
+        if (!action || !_playerCtxTarget) return;
+        menu.style.display = 'none';
+        var name = _playerCtxTarget.name;
+        if (action === 'inspect') {
+          CharacterWindow.open('inspect', { name: name });
+        } else if (action === 'whisper') {
+          var inp = document.getElementById('game-input');
+          if (inp) { inp.value = '/whisper ' + name + ' '; inp.focus(); }
+        } else if (action === 'trade') {
+          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: 'trade ' + name } }));
         }
-      }
-
-      toggleBtn.addEventListener('click', toggleSidebar);
-      if (mobileInvBtn) {
-        mobileInvBtn.addEventListener('click', function () {
-          if (isMobile()) openMobileSidebar();
-          else toggleSidebar();
-        });
-      }
-      if (mobileCloseBtn) {
-        mobileCloseBtn.addEventListener('click', closeMobileSidebar);
-      }
-      if (backdrop) {
-        backdrop.addEventListener('click', closeMobileSidebar);
-      }
-
-      // On resize, reset sidebar state to match layout mode
-      window.addEventListener('resize', function () {
-        if (!isMobile()) {
-          closeMobileSidebar();
-          sidebar.classList.remove('mobile-visible');
-          backdrop.classList.remove('visible');
-          document.body.style.overflow = '';
-          if (inventoryVisible) {
-            inventoryContent.style.display = '';
-            gameLayout.style.gridTemplateColumns = '1fr 240px';
-          }
-        }
+        _playerCtxTarget = null;
       });
     })();
 
     // ---------------------------------------------------------------
     // WebSocket game connection
     // ---------------------------------------------------------------
+    var ws = null; // hoisted so Sort button and other outside code can access it
     (function () {
       var token = TokenStorage.getToken();
       var characterId = parseInt(sessionStorage.getItem('selected_character_id') || localStorage.getItem('selected_character_id'), 10);
       var wsUrl = (location.protocol === 'https:' ? 'wss' : 'ws') + '://' + location.host;
-      var ws = null;
       var reconnectTimer = null;
       var currentLocationId = null;
 
@@ -1381,8 +1586,13 @@
           if (characterId) ws.send(JSON.stringify({ type: 'join', data: { characterId: characterId } }));
         };
 
-        ws.onclose = function () {
+        ws.onclose = function (event) {
           updateWsStatus(false);
+          if (event.code === 4001) {
+            // Character is locked — go to character select, do not reconnect
+            window.location.replace('/characters.html');
+            return;
+          }
           reconnectTimer = setTimeout(connect, 5000);
         };
 
@@ -1398,6 +1608,9 @@
       function handleServerMessage(msg) {
         if (!msg || !msg.type) return;
         switch (msg.type) {
+          case 'sprite_catalog':
+            if (Array.isArray(msg.sprites)) MinimapCanvas.preloadSprites(msg.sprites);
+            break;
           case 'location_update':
             if (msg.data) {
               var newLocId = msg.data.locationId || msg.data.title;
@@ -1409,8 +1622,60 @@
                 if (window.ChatTabs) window.ChatTabs.clearLocal();
               }
               updateLocationDisplay(msg.data);
-              if (msg.data.exits) updateLocationExits(msg.data.exits);
+              if (msg.data.exits || msg.data.doors) updateLocationExits({ exits: msg.data.exits || [], doors: msg.data.doors || [] });
               if (msg.data.npcs) updateLocationNpcs(msg.data.npcs);
+              updateLocationItems(msg.data.groundItems || []);
+              // Mark NPC types on minimap for this tile so player can spot them later
+              if (Array.isArray(msg.data.npcs) && msg.data.npcs.length > 0 && msg.data.x != null && msg.data.y != null) {
+                var _npcMarkerTypes = msg.data.npcs.map(function(n) {
+                  return n.npc_type === 'merchant' ? 'merchant' : 'npc';
+                });
+                MinimapCanvas.addTileMarkers(msg.data.x, msg.data.y, _npcMarkerTypes);
+              }
+              if (msg.data.mapId != null) switchMinimapMap(msg.data.mapId);
+              if (msg.data.x != null && msg.data.y != null) {
+                if (Array.isArray(msg.data.nearbyExits)) {
+                  for (var ni = 0; ni < msg.data.nearbyExits.length; ni++) {
+                    var ne = msg.data.nearbyExits[ni];
+                    MinimapCanvas.setTileExits(ne.x, ne.y, ne.exits || [], ne.doors || []);
+                    if (ne.color) MinimapCanvas.setTileColor(ne.x, ne.y, ne.color);
+                    if (ne.icon || ne.isImpassable) MinimapCanvas.setTileIcon(ne.x, ne.y, ne.icon || null, !!ne.isImpassable);
+                    if (ne.spriteUrl) MinimapCanvas.setTileSprite(ne.x, ne.y, ne.spriteUrl);
+                  }
+                } else {
+                  MinimapCanvas.setTileExits(msg.data.x, msg.data.y, msg.data.exits || [], (msg.data.doors || []).map(function(d) { return d.dir; }));
+                }
+                if (msg.data.color) MinimapCanvas.setTileColor(msg.data.x, msg.data.y, msg.data.color);
+                if (msg.data.icon || msg.data.isImpassable) MinimapCanvas.setTileIcon(msg.data.x, msg.data.y, msg.data.icon || null, !!msg.data.isImpassable);
+                if (msg.data.spriteUrl) MinimapCanvas.setTileSprite(msg.data.x, msg.data.y, msg.data.spriteUrl);
+                updateMinimap(msg.data.x, msg.data.y);
+              }
+            }
+            break;
+          case 'door_prompt':
+            if (msg.data) {
+              var doorName = msg.data.doorName || 'Building';
+              var exitId = msg.data.exitId;
+              ConfirmModal.open(doorName + '\n\nDo you want to enter?', {
+                confirmLabel: 'Enter',
+                cancelLabel: 'No',
+                onConfirm: function () {
+                  ws.send(JSON.stringify({ type: 'confirm_door', data: { exitId: exitId } }));
+                }
+              });
+            }
+            break;
+          case 'character_init':
+            if (msg.data) {
+              updateHeaderStats(msg.data);
+              updateQuickStats(msg.data);
+            }
+            break;
+          case 'inventory_update':
+            if (Array.isArray(msg.items)) {
+              updateInventoryGrid(msg.items);
+              var _sortBtn = document.getElementById('inv-sort-btn');
+              if (_sortBtn && _sortBtn.disabled) { _sortBtn.disabled = false; _sortBtn.textContent = 'Sort'; }
             }
             break;
           case 'admin_info':
@@ -1437,6 +1702,36 @@
             break;
           case 'output':
             if (msg.data && msg.data.text) addChatMessage('system', msg.data.text);
+            break;
+          case 'system':
+            if (msg.data && msg.data.text) addChatMessage('system', msg.data.text);
+            break;
+          case 'npc_talk':
+            if (msg.data) {
+              NpcDialogue.open(msg.data, {
+                onCommand: function(cmd) {
+                  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'command', data: { command: '/' + cmd } }));
+                },
+                onQuestAccept: function(questId) {
+                  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'quest_accept', data: { questId: questId } }));
+                }
+              });
+            }
+            break;
+          case 'quest_accept_result':
+            if (msg.data && msg.data.success) {
+              NpcDialogue.questAccepted(msg.data.questName);
+            } else {
+              NpcDialogue.questFailed(msg.data && msg.data.message);
+            }
+            break;
+          case 'force_location_refresh':
+            if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'command', data: { command: '/look' } }));
+            break;
+          case 'force_disconnect':
+            if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+            if (ws) ws.close(1001, 'Disconnected by admin');
+            window.location.href = '/characters.html';
             break;
         }
       }

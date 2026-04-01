@@ -1,13 +1,9 @@
 /**
  * Admin NPC Service
- * Create, edit, and delete NPC templates for admin use.
- *
- * NPCs follow the npcs table schema:
- *   id, location_id, name, description, dialogue_json, shop_inventory_json, is_hostile
- *
- * Also supports admin-specific fields: level, race, stats_json, loot_table_json
+ * Create, edit, and delete NPCs — persisted to the npcs DB table.
  */
 
+const db = require('../database');
 const EventEmitter = require('events');
 
 const NPC_TYPES = ['merchant', 'guard', 'quest_giver', 'trainer', 'innkeeper', 'enemy', 'neutral', 'boss'];
@@ -17,7 +13,8 @@ const NPC_ERRORS = {
   MISSING_NAME: 'name_required',
   INVALID_TYPE: 'invalid_npc_type',
   INVALID_VALUE: 'invalid_value',
-  DUPLICATE_NAME: 'duplicate_name'
+  DUPLICATE_NAME: 'duplicate_name',
+  INVALID_LOCATION: 'invalid_location'
 };
 
 const EVENTS = {
@@ -26,16 +23,16 @@ const EVENTS = {
   NPC_DELETED: 'NPC_DELETED'
 };
 
-const npcCatalog = new Map();
-let nextId = 1;
-
 const emitter = new EventEmitter();
 
-/**
- * Validate NPC fields.
- * @param {Object} data
- * @returns {string|null} Error or null
- */
+function safeJson(val) {
+  if (val == null || (typeof val === 'object' && Object.keys(val).length === 0)) return null;
+  if (typeof val === 'string') {
+    try { JSON.parse(val); return val; } catch (e) { return null; }
+  }
+  return JSON.stringify(val);
+}
+
 function validateNpc(data) {
   if (!data.name || typeof data.name !== 'string' || !data.name.trim()) {
     return NPC_ERRORS.MISSING_NAME;
@@ -43,160 +40,141 @@ function validateNpc(data) {
   if (data.npc_type && !NPC_TYPES.includes(data.npc_type)) {
     return NPC_ERRORS.INVALID_TYPE;
   }
-  if (data.level !== undefined && (typeof data.level !== 'number' || data.level < 1)) {
+  if (data.level !== undefined && (isNaN(parseInt(data.level)) || parseInt(data.level) < 1)) {
     return NPC_ERRORS.INVALID_VALUE;
   }
   return null;
 }
 
-/**
- * Create a new NPC template.
- * @param {string|number} actorAdminId
- * @param {Object} data
- * @returns {{success: boolean, npc?: Object, error?: string}}
- */
-function createNpc(actorAdminId, data) {
+async function createNpc(actorAdminId, data) {
   const err = validateNpc(data);
   if (err) return { success: false, error: err };
 
-  // Check for duplicate name
-  for (const npc of npcCatalog.values()) {
-    if (npc.name.toLowerCase() === data.name.trim().toLowerCase()) {
-      return { success: false, error: NPC_ERRORS.DUPLICATE_NAME };
-    }
+  const name = data.name.trim();
+  const existing = await db.queryOne('SELECT id FROM npcs WHERE name = ?', [name]);
+  if (existing) return { success: false, error: NPC_ERRORS.DUPLICATE_NAME };
+
+  if (data.location_id) {
+    const loc = await db.queryOne('SELECT id FROM locations WHERE id = ?', [data.location_id]);
+    if (!loc) return { success: false, error: NPC_ERRORS.INVALID_LOCATION };
   }
 
-  const id = nextId++;
-  const npc = {
-    id,
-    name: data.name.trim(),
-    description: data.description || '',
-    npc_type: data.npc_type || 'neutral',
-    location_id: data.location_id || null,
-    is_hostile: data.is_hostile === true,
-    level: data.level !== undefined ? data.level : 1,
-    dialogue_json: data.dialogue_json || {},
-    shop_inventory_json: data.shop_inventory_json || {},
-    loot_table_json: data.loot_table_json || {},
-    stats_json: data.stats_json || {},
-    createdBy: String(actorAdminId),
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
+  const result = await db.query(
+    `INSERT INTO npcs (name, description, npc_type, level, location_id, is_hostile, dialogue_json, shop_inventory_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      name,
+      data.description || '',
+      data.npc_type || 'neutral',
+      parseInt(data.level) || 1,
+      data.location_id || null,
+      data.is_hostile ? 1 : 0,
+      safeJson(data.dialogue_json),
+      safeJson(data.shop_inventory_json)
+    ]
+  );
 
-  npcCatalog.set(id, npc);
-  emitter.emit(EVENTS.NPC_CREATED, { id, name: npc.name, actorAdminId: String(actorAdminId) });
+  const npc = await db.queryOne('SELECT * FROM npcs WHERE id = ?', [result.insertId]);
+  emitter.emit(EVENTS.NPC_CREATED, { id: npc.id, name: npc.name, actorAdminId: String(actorAdminId) });
   return { success: true, npc };
 }
 
-/**
- * Update an NPC template.
- * @param {string|number} actorAdminId
- * @param {number} npcId
- * @param {Object} changes
- * @returns {{success: boolean, npc?: Object, error?: string}}
- */
-function updateNpc(actorAdminId, npcId, changes) {
-  const npc = npcCatalog.get(npcId);
+async function updateNpc(actorAdminId, npcId, changes) {
+  const npc = await db.queryOne('SELECT * FROM npcs WHERE id = ?', [npcId]);
   if (!npc) return { success: false, error: NPC_ERRORS.NOT_FOUND };
 
   const merged = { ...npc, ...changes };
   const err = validateNpc(merged);
   if (err) return { success: false, error: err };
 
-  // Check name uniqueness if name changed
   if (changes.name && changes.name.trim().toLowerCase() !== npc.name.toLowerCase()) {
-    for (const [id, existing] of npcCatalog) {
-      if (id !== npcId && existing.name.toLowerCase() === changes.name.trim().toLowerCase()) {
-        return { success: false, error: NPC_ERRORS.DUPLICATE_NAME };
-      }
-    }
+    const dup = await db.queryOne('SELECT id FROM npcs WHERE name = ? AND id != ?', [changes.name.trim(), npcId]);
+    if (dup) return { success: false, error: NPC_ERRORS.DUPLICATE_NAME };
   }
 
-  const ALLOWED = ['name', 'description', 'npc_type', 'location_id', 'is_hostile', 'level',
-    'dialogue_json', 'shop_inventory_json', 'loot_table_json', 'stats_json'];
+  if ('location_id' in changes && changes.location_id) {
+    const loc = await db.queryOne('SELECT id FROM locations WHERE id = ?', [changes.location_id]);
+    if (!loc) return { success: false, error: NPC_ERRORS.INVALID_LOCATION };
+  }
+
+  const ALLOWED = ['name', 'description', 'npc_type', 'level', 'location_id', 'is_hostile', 'dialogue_json', 'shop_inventory_json', 'loot_json'];
+  const setClauses = [];
+  const values = [];
 
   for (const key of ALLOWED) {
-    if (key in changes) {
-      npc[key] = key === 'name' ? changes[key].trim() : changes[key];
+    if (!(key in changes)) continue;
+    if (key === 'name') {
+      setClauses.push('name = ?'); values.push(changes.name.trim());
+    } else if (key === 'dialogue_json' || key === 'shop_inventory_json' || key === 'loot_json') {
+      setClauses.push(`${key} = ?`); values.push(safeJson(changes[key]));
+    } else if (key === 'is_hostile') {
+      setClauses.push('is_hostile = ?'); values.push(changes.is_hostile ? 1 : 0);
+    } else {
+      setClauses.push(`${key} = ?`); values.push(changes[key] === '' ? null : changes[key]);
     }
   }
-  npc.updatedAt = new Date().toISOString();
-  npc.lastEditedBy = String(actorAdminId);
 
+  if (setClauses.length === 0) return { success: true, npc };
+
+  values.push(npcId);
+  await db.query(`UPDATE npcs SET ${setClauses.join(', ')} WHERE id = ?`, values);
+
+  const updated = await db.queryOne('SELECT * FROM npcs WHERE id = ?', [npcId]);
   emitter.emit(EVENTS.NPC_UPDATED, { id: npcId, actorAdminId: String(actorAdminId) });
-  return { success: true, npc };
+  return { success: true, npc: updated };
 }
 
-/**
- * Delete an NPC template.
- * @param {string|number} actorAdminId
- * @param {number} npcId
- * @returns {{success: boolean, error?: string}}
- */
-function deleteNpc(actorAdminId, npcId) {
-  if (!npcCatalog.has(npcId)) return { success: false, error: NPC_ERRORS.NOT_FOUND };
-  npcCatalog.delete(npcId);
+async function deleteNpc(actorAdminId, npcId) {
+  const npc = await db.queryOne('SELECT id FROM npcs WHERE id = ?', [npcId]);
+  if (!npc) return { success: false, error: NPC_ERRORS.NOT_FOUND };
+  await db.query('DELETE FROM npcs WHERE id = ?', [npcId]);
   emitter.emit(EVENTS.NPC_DELETED, { id: npcId, actorAdminId: String(actorAdminId) });
   return { success: true };
 }
 
-/**
- * Get an NPC by ID.
- * @param {number} npcId
- * @returns {Object|null}
- */
-function getNpc(npcId) {
-  return npcCatalog.get(npcId) || null;
+async function getNpc(npcId) {
+  const npc = await db.queryOne(
+    `SELECT n.*, l.title AS location_name, l.x_coord, l.y_coord, m.name AS map_name
+     FROM npcs n
+     LEFT JOIN locations l ON l.id = n.location_id
+     LEFT JOIN maps m ON m.id = l.map_id
+     WHERE n.id = ?`,
+    [npcId]
+  );
+  return npc || null;
 }
 
-/**
- * List NPCs with optional filtering.
- * @param {Object} [opts]
- * @param {string} [opts.search]
- * @param {string} [opts.npc_type]
- * @param {boolean} [opts.is_hostile]
- * @param {number} [opts.limit]
- * @param {number} [opts.offset]
- * @returns {Object[]}
- */
-function listNpcs({ search = '', npc_type = '', is_hostile = null, limit = 50, offset = 0 } = {}) {
-  let npcs = Array.from(npcCatalog.values());
-  if (search) {
-    const q = search.toLowerCase();
-    npcs = npcs.filter(n => n.name.toLowerCase().includes(q) || n.description.toLowerCase().includes(q));
-  }
-  if (npc_type) npcs = npcs.filter(n => n.npc_type === npc_type);
-  if (is_hostile !== null) npcs = npcs.filter(n => n.is_hostile === is_hostile);
-  return npcs.slice(offset, offset + limit);
+async function listNpcs({ search = '', npc_type = '', limit = 50, offset = 0 } = {}) {
+  const lim = Math.max(1, parseInt(limit) || 50);
+  const off = Math.max(0, parseInt(offset) || 0);
+  let sql = `SELECT n.id, n.name, n.npc_type, n.level, n.is_hostile, n.location_id,
+                    l.title AS location_name, l.x_coord, l.y_coord, m.name AS map_name
+             FROM npcs n
+             LEFT JOIN locations l ON l.id = n.location_id
+             LEFT JOIN maps m ON m.id = l.map_id
+             WHERE 1=1`;
+  const params = [];
+  if (search) { sql += ' AND (n.name LIKE ? OR n.description LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
+  if (npc_type) { sql += ' AND n.npc_type = ?'; params.push(npc_type); }
+  sql += ` ORDER BY n.name ASC LIMIT ${lim} OFFSET ${off}`;
+  return await db.query(sql, params);
 }
 
-/**
- * Count NPCs.
- */
-function countNpcs(search = '', npc_type = '') {
-  return listNpcs({ search, npc_type, limit: Infinity }).length;
+async function countNpcs(search = '', npc_type = '') {
+  let sql = 'SELECT COUNT(*) AS cnt FROM npcs WHERE 1=1';
+  const params = [];
+  if (search) { sql += ' AND (name LIKE ? OR description LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
+  if (npc_type) { sql += ' AND npc_type = ?'; params.push(npc_type); }
+  const row = await db.queryOne(sql, params);
+  return row ? row.cnt : 0;
 }
 
-function reset() {
-  npcCatalog.clear();
-  nextId = 1;
-}
-
+function reset() { /* no-op for DB-backed service */ }
 function on(event, listener) { emitter.on(event, listener); }
 function off(event, listener) { emitter.off(event, listener); }
 
 module.exports = {
-  NPC_TYPES,
-  NPC_ERRORS,
-  EVENTS,
-  createNpc,
-  updateNpc,
-  deleteNpc,
-  getNpc,
-  listNpcs,
-  countNpcs,
-  reset,
-  on,
-  off
+  NPC_TYPES, NPC_ERRORS, EVENTS,
+  createNpc, updateNpc, deleteNpc, getNpc, listNpcs, countNpcs,
+  reset, on, off
 };

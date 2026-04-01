@@ -135,6 +135,24 @@
       }
     }
 
+    var _lockRefreshTimer = null;
+
+    function scheduleLockRefresh(characters) {
+      if (_lockRefreshTimer) { clearTimeout(_lockRefreshTimer); _lockRefreshTimer = null; }
+      var now = Date.now();
+      var earliest = null;
+      characters.forEach(function(c) {
+        if (c.is_locked && c.lock_expires_at) {
+          var exp = new Date(c.lock_expires_at).getTime();
+          if (exp > now && (earliest === null || exp < earliest)) earliest = exp;
+        }
+      });
+      if (earliest !== null) {
+        var delay = earliest - now + 1500; // 1.5s buffer for server latency
+        _lockRefreshTimer = setTimeout(loadCharacters, delay);
+      }
+    }
+
     async function loadCharacters() {
       const loadingEl = document.getElementById('character-loading');
       const errorEl = document.getElementById('character-error');
@@ -173,6 +191,7 @@
       }
 
       listEl.innerHTML = characters.map(CharacterCard.render).join('');
+      scheduleLockRefresh(characters);
     }
 
     loadCharacters();

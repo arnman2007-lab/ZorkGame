@@ -4,8 +4,8 @@ var MinimapCanvas = (function () {
   var CANVAS_ID    = 'minimap-canvas';
   var CONTAINER_ID = 'minimap-canvas-container';
   var COORDS_ID    = 'minimap-coords';
-  var GRID_SIZE    = 9;   // default visible tiles per dimension (odd → player centered)
-  var TILE_SIZE    = 16;  // default pixels per tile on the canvas
+  var GRID_SIZE    = 11;  // default visible tiles per dimension (odd → player centered)
+  var TILE_SIZE    = 19;  // default pixels per tile on the canvas
 
   // Tile colors
   var COLOR_BG            = '#0f172a'; // slate-900 background fill
@@ -18,21 +18,22 @@ var MinimapCanvas = (function () {
   var COLOR_COORDS_TEXT   = '#94a3b8'; // slate-400 – coordinate label text
 
   // Location marker colors
-  var COLOR_MARKER_NPC    = '#ef4444'; // red-500  – NPC present (top-left corner dot)
-  var COLOR_MARKER_ITEM   = '#22c55e'; // green-500 – item present (top-right corner dot)
-  var COLOR_MARKER_EXIT   = '#3b82f6'; // blue-500  – exit present (bottom-left corner dot)
+  var COLOR_MARKER_NPC      = '#06b6d4'; // cyan-500    – neutral NPC (centered diamond)
+  var COLOR_MARKER_MERCHANT = '#eab308'; // yellow-500  – merchant NPC (centered diamond)
+  var COLOR_MARKER_ITEM     = '#22c55e'; // green-500   – item present (top-right corner dot)
+  var COLOR_MARKER_EXIT     = '#3b82f6'; // blue-500    – exit present (bottom-left corner dot)
 
   // Valid marker types
-  var MARKER_TYPES = ['npc', 'item', 'exit'];
+  var MARKER_TYPES = ['npc', 'merchant', 'item', 'exit'];
 
   // Zoom level configuration: each entry has gridSize (must be odd) and tileSize.
   // Level 1 = most zoomed out (many tiles, small pixels).
   // Level 2 = default.
   // Level 3 = most zoomed in (few tiles, large pixels).
   var ZOOM_LEVELS = [
-    { gridSize: 13, tileSize: 11 }, // level 1: zoomed out
-    { gridSize: 9,  tileSize: 16 }, // level 2: default
-    { gridSize: 5,  tileSize: 28 }  // level 3: zoomed in
+    { gridSize: 15, tileSize: 14 }, // level 1: zoomed out  (15×14 = 210px)
+    { gridSize: 11, tileSize: 19 }, // level 2: default     (11×19 = 209px)
+    { gridSize: 7,  tileSize: 30 }  // level 3: zoomed in   (7×30  = 210px)
   ];
   var MIN_ZOOM     = 1;
   var MAX_ZOOM     = 3;
@@ -70,8 +71,33 @@ var MinimapCanvas = (function () {
   // Explored tiles: key "x,y" → true
   var _explored = {};
 
-  // Location markers: key "x,y" → { npc: bool, item: bool, exit: bool }
+  // Location markers: key "x,y" → { npc: bool, merchant: bool, item: bool, exit: bool }
   var _markers = {};
+
+  // NPC pulse animation state
+  var _npcPulsePhase = 0;   // 0 = normal, 1 = larger
+  var _npcPulseTimer = null;
+
+  // Tile exit data: key "x,y" → { exits: Set, doors: Set }
+  var _tileExits = {};
+
+  // Per-tile custom colors from admin paint tool: key "x,y" → hex string
+  var _tileColors = {};
+
+  // Per-tile icons: key "x,y" → emoji string (e.g. "🌲")
+  var _tileIcons = {};
+
+  // Impassable tiles: key "x,y" → true (auto-revealed, shown through fog)
+  var _tileImpassable = {};
+
+  // Per-tile sprite URLs: key "x,y" → url string
+  var _tileSprites = {};
+
+  // Preloaded sprite image cache: url → HTMLImageElement (or 'loading'/'error')
+  var _spriteCache = {};
+
+  var COLOR_WALL = '#94a3b8'; // slate-400 – wall border on sides with no exit
+  var COLOR_DOOR = '#f59e0b'; // amber-400 – door border
 
   // _exploredKey: returns string key for a world coordinate pair
   function _exploredKey(x, y) {
@@ -104,7 +130,7 @@ var MinimapCanvas = (function () {
   }
 
   // setMarkers: replace all location markers with a new list.
-  // markerList: array of { x: number, y: number, type: 'npc'|'item'|'exit' }
+  // markerList: array of { x: number, y: number, type: 'npc'|'merchant'|'item'|'exit' }
   // Unknown types are silently ignored.
   function setMarkers(markerList) {
     _markers = {};
@@ -116,11 +142,149 @@ var MinimapCanvas = (function () {
       if (!_markers[key]) _markers[key] = {};
       _markers[key][m.type] = true;
     }
+    if (_hasNpcMarkers()) _startNpcPulse(); else _stopNpcPulse();
   }
 
-  // clearMarkers: remove all location markers.
+  // addTileMarkers: add marker types to a specific tile without clearing others.
+  // x, y: world coordinates. types: array of marker type strings.
+  function addTileMarkers(x, y, types) {
+    if (!Array.isArray(types) || types.length === 0) return;
+    var key = _exploredKey(Number(x) || 0, Number(y) || 0);
+    if (!_markers[key]) _markers[key] = {};
+    for (var i = 0; i < types.length; i++) {
+      if (MARKER_TYPES.indexOf(types[i]) !== -1) {
+        _markers[key][types[i]] = true;
+      }
+    }
+    if (_hasNpcMarkers()) _startNpcPulse();
+  }
+
+  // clearMarkers: remove all location markers and stop pulse.
   function clearMarkers() {
     _markers = {};
+    _stopNpcPulse();
+  }
+
+  // setTileExits: store exit/door directions for a world coordinate.
+  // exits: array of normal direction strings ('n','s','e','w')
+  // doors: array of door direction strings ('n','s','e','w')
+  function setTileExits(x, y, exits, doors) {
+    var key = _exploredKey(Number(x) || 0, Number(y) || 0);
+    _tileExits[key] = { exits: {}, doors: {} };
+    if (Array.isArray(exits)) {
+      for (var i = 0; i < exits.length; i++) { _tileExits[key].exits[exits[i]] = true; }
+    }
+    if (Array.isArray(doors)) {
+      for (var j = 0; j < doors.length; j++) { _tileExits[key].doors[doors[j]] = true; }
+    }
+  }
+
+  // clearTileExits: remove all stored exit data.
+  function clearTileExits() {
+    _tileExits = {};
+  }
+
+  // clearTileColors: wipe all stored tile colors.
+  function clearTileColors() {
+    _tileColors = {};
+  }
+
+  // setTileColor: store a custom paint color for a world coordinate tile.
+  // color: hex string like '#1e3a5f', or null/falsy to clear.
+  function setTileColor(x, y, color) {
+    var key = _exploredKey(Number(x) || 0, Number(y) || 0);
+    if (color) {
+      _tileColors[key] = color;
+    } else {
+      delete _tileColors[key];
+    }
+  }
+
+  // getTileExits: returns a shallow copy of all stored tile exit data.
+  // Each key is "x,y" and the value is { exits: {dir: true, ...}, doors: {dir: true, ...} }
+  function getTileExits() {
+    var copy = {};
+    var keys = Object.keys(_tileExits);
+    for (var i = 0; i < keys.length; i++) {
+      var e = _tileExits[keys[i]];
+      copy[keys[i]] = { exits: {}, doors: {} };
+      var ek = Object.keys(e.exits || {});
+      for (var j = 0; j < ek.length; j++) copy[keys[i]].exits[ek[j]] = true;
+      var dk = Object.keys(e.doors || {});
+      for (var k = 0; k < dk.length; k++) copy[keys[i]].doors[dk[k]] = true;
+    }
+    return copy;
+  }
+
+  // getTileColors: returns a shallow copy of the _tileColors map.
+  function getTileColors() {
+    var copy = {};
+    var keys = Object.keys(_tileColors);
+    for (var i = 0; i < keys.length; i++) copy[keys[i]] = _tileColors[keys[i]];
+    return copy;
+  }
+
+  // setTileIcon: store an emoji icon and impassable flag for a tile.
+  function setTileIcon(x, y, icon, impassable) {
+    var key = _exploredKey(Number(x) || 0, Number(y) || 0);
+    if (icon) {
+      _tileIcons[key] = icon;
+    } else {
+      delete _tileIcons[key];
+    }
+    if (impassable) {
+      _tileImpassable[key] = true;
+    } else {
+      delete _tileImpassable[key];
+    }
+  }
+
+  // getTileIcons: returns a shallow copy of the _tileIcons map.
+  function getTileIcons() {
+    var copy = {};
+    var keys = Object.keys(_tileIcons);
+    for (var i = 0; i < keys.length; i++) copy[keys[i]] = _tileIcons[keys[i]];
+    return copy;
+  }
+
+  // clearTileIcons: wipe all stored tile icons and impassable flags.
+  function clearTileIcons() {
+    _tileIcons = {};
+    _tileImpassable = {};
+    _tileSprites = {};
+  }
+
+  // preloadSprites: pre-fetch an array of {id, url} sprite objects into _spriteCache.
+  function preloadSprites(sprites) {
+    if (!Array.isArray(sprites)) return;
+    for (var i = 0; i < sprites.length; i++) {
+      var url = sprites[i].url;
+      if (!url || _spriteCache[url]) continue;
+      _spriteCache[url] = 'loading';
+      (function(u) {
+        var img = new Image();
+        img.onload  = function() { _spriteCache[u] = img; _redraw(); };
+        img.onerror = function() { _spriteCache[u] = 'error'; };
+        img.src = u;
+      })(url);
+    }
+  }
+
+  // _redraw: trigger a fresh canvas render (called after async image loads).
+  function _redraw() {
+    draw();
+  }
+
+  // setTileSprite: assign a sprite URL to a tile coordinate.
+  function setTileSprite(x, y, url) {
+    var key = _exploredKey(Number(x) || 0, Number(y) || 0);
+    if (url) {
+      _tileSprites[key] = url;
+      // Ensure it's preloaded
+      if (!_spriteCache[url]) preloadSprites([{ url: url }]);
+    } else {
+      delete _tileSprites[key];
+    }
   }
 
   // getMarkers: returns a shallow copy of the markers state object.
@@ -138,12 +302,25 @@ var MinimapCanvas = (function () {
     return copy;
   }
 
-  // _getMarkerDotSize: returns the pixel size of a marker dot for the current tile size.
+  // _getMarkerDotSize: returns the pixel size of a small corner dot.
   function _getMarkerDotSize() {
     return Math.max(2, Math.floor(_getTileSize() / 6));
   }
 
-  // _drawMarkers: draws location marker dots onto ctx for a given tile.
+  // _drawDiamond: draws a filled diamond (rotated square) centered at (cx, cy).
+  function _drawDiamond(ctx, cx, cy, halfSize, color) {
+    if (!ctx.beginPath || !ctx.moveTo || !ctx.fill) return;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.moveTo(cx,            cy - halfSize);
+    ctx.lineTo(cx + halfSize, cy           );
+    ctx.lineTo(cx,            cy + halfSize);
+    ctx.lineTo(cx - halfSize, cy           );
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // _drawMarkers: draws NPC diamonds + item/exit corner dots for a given tile.
   // col, row: grid position. worldX, worldY: world coordinates.
   function _drawMarkers(ctx, col, row, worldX, worldY) {
     var key = _exploredKey(worldX, worldY);
@@ -153,18 +330,55 @@ var MinimapCanvas = (function () {
     var dotSize = _getMarkerDotSize();
     var tilePixelX = col * tz;
     var tilePixelY = row * tz;
+    // Center of the tile
+    var cx = tilePixelX + Math.floor((tz - 1) / 2);
+    var cy = tilePixelY + Math.floor((tz - 1) / 2);
+    // Diamond half-size pulses between two sizes to signal "alive"
+    var baseHalf  = Math.max(2, Math.floor(tz * 0.26));
+    var pulseHalf = Math.max(3, Math.floor(tz * 0.34));
+    var half = _npcPulsePhase ? pulseHalf : baseHalf;
+    // Neutral NPC — cyan diamond
     if (tileMarkers.npc) {
-      ctx.fillStyle = COLOR_MARKER_NPC;
-      ctx.fillRect(tilePixelX + 1, tilePixelY + 1, dotSize, dotSize);
+      _drawDiamond(ctx, cx, cy, half, COLOR_MARKER_NPC);
     }
+    // Merchant NPC — gold diamond (slightly offset right if both present)
+    if (tileMarkers.merchant) {
+      var mx = tileMarkers.npc ? cx + half + 1 : cx;
+      _drawDiamond(ctx, mx, cy, half, COLOR_MARKER_MERCHANT);
+    }
+    // Item — small green dot, top-right corner
     if (tileMarkers.item) {
       ctx.fillStyle = COLOR_MARKER_ITEM;
       ctx.fillRect(tilePixelX + tz - 1 - dotSize, tilePixelY + 1, dotSize, dotSize);
     }
+    // Exit — small blue dot, bottom-left corner
     if (tileMarkers.exit) {
       ctx.fillStyle = COLOR_MARKER_EXIT;
       ctx.fillRect(tilePixelX + 1, tilePixelY + tz - 1 - dotSize, dotSize, dotSize);
     }
+  }
+
+  // _hasNpcMarkers: returns true if any tile has an npc or merchant marker.
+  function _hasNpcMarkers() {
+    var keys = Object.keys(_markers);
+    for (var i = 0; i < keys.length; i++) {
+      if (_markers[keys[i]].npc || _markers[keys[i]].merchant) return true;
+    }
+    return false;
+  }
+
+  // _startNpcPulse / _stopNpcPulse: manage the pulse animation interval.
+  function _startNpcPulse() {
+    if (_npcPulseTimer) return;
+    _npcPulseTimer = setInterval(function () {
+      _npcPulsePhase = 1 - _npcPulsePhase;
+      draw();
+    }, 700);
+  }
+
+  function _stopNpcPulse() {
+    if (_npcPulseTimer) { clearInterval(_npcPulseTimer); _npcPulseTimer = null; }
+    _npcPulsePhase = 0;
   }
 
   // _getCanvas: returns canvas DOM element
@@ -260,31 +474,65 @@ var MinimapCanvas = (function () {
       for (var col = 0; col < gz; col++) {
         var isCenter = col === center && row === center;
         var worldX = px + (col - center);
-        var worldY = py + (row - center);
+        // Flip Y so north (y+1) is at top of minimap, matching DB convention
+        var worldY = py - (row - center);
         var color;
+
+        var tileKey = _exploredKey(worldX, worldY);
+        var isImpassableTile = !isCenter && !!_tileImpassable[tileKey];
+        var isVisible = _isExplored(worldX, worldY) || isImpassableTile;
 
         if (isCenter) {
           color = COLOR_PLAYER;
-        } else if (!_isExplored(worldX, worldY)) {
+        } else if (!isVisible) {
           color = COLOR_FOG;
         } else {
-          var dist = Math.max(Math.abs(col - center), Math.abs(row - center));
-          if (dist <= 1) {
-            color = COLOR_NEAR;
-          } else if (dist <= 3) {
-            color = COLOR_MEDIUM;
-          } else {
-            color = COLOR_EXPLORED;
-          }
+          color = _tileColors[tileKey] || COLOR_BG;
         }
 
         ctx.fillStyle = color;
         // 1px gap between tiles for grid feel
         ctx.fillRect(col * tw, row * th, tw - 1, th - 1);
 
-        // Draw location markers (NPCs, items, exits) on explored non-center tiles
-        if (!isCenter && _isExplored(worldX, worldY)) {
+        // Draw sprite image or emoji icon on icon/impassable tiles
+        var tileIcon = _tileIcons[tileKey];
+        var tileSpriteUrl = _tileSprites[tileKey];
+        var hasIcon = !isCenter && isVisible && (tileSpriteUrl || tileIcon);
+        if (hasIcon) {
+          var spriteImg = tileSpriteUrl ? _spriteCache[tileSpriteUrl] : null;
+          if (spriteImg && spriteImg !== 'loading' && spriteImg !== 'error') {
+            // Draw pixel-art sprite scaled to tile
+            ctx.imageSmoothingEnabled = false;
+            ctx.drawImage(spriteImg, col * tw, row * th, tw - 1, th - 1);
+          } else if (tileIcon) {
+            var iconSize = Math.max(8, Math.floor(tz * 0.72));
+            ctx.font = iconSize + 'px serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(tileIcon, col * tw + Math.floor((tw - 1) / 2), row * th + Math.floor((th - 1) / 2));
+          }
+        }
+
+        // Draw location markers (NPCs, items, exits) on explored non-center, non-icon tiles
+        if (!isCenter && _isExplored(worldX, worldY) && !hasIcon) {
           _drawMarkers(ctx, col, row, worldX, worldY);
+        }
+
+        // Draw wall/door borders on explored non-impassable tiles
+        if (!isImpassableTile && _tileExits[tileKey] && _isExplored(worldX, worldY)) {
+          var tileData = _tileExits[tileKey];
+          var txe = tileData.exits || {}, txd = tileData.doors || {};
+          var tx = col * tw, ty = row * th;
+          var dirs2 = ['n', 's', 'e', 'w'];
+          for (var di = 0; di < dirs2.length; di++) {
+            var d = dirs2[di];
+            if (txe[d]) continue; // normal exit — open, no border
+            ctx.fillStyle = txd[d] ? COLOR_DOOR : COLOR_WALL;
+            if (d === 'n') ctx.fillRect(tx, ty, tw - 1, 1);
+            else if (d === 's') ctx.fillRect(tx, ty + th - 2, tw - 1, 1);
+            else if (d === 'e') ctx.fillRect(tx + tw - 2, ty, 1, th - 1);
+            else if (d === 'w') ctx.fillRect(tx, ty, 1, th - 1);
+          }
         }
       }
     }
@@ -299,18 +547,6 @@ var MinimapCanvas = (function () {
       ctx.beginPath();
       ctx.arc(dotX, dotY, dotR, 0, 2 * Math.PI);
       ctx.fill();
-    }
-
-    // Draw coordinate label at the bottom of the canvas using fillText.
-    // Guard against ctx implementations that lack text support.
-    if (ctx.fillText) {
-      var label = px + ', ' + py;
-      var fontSize = Math.max(8, Math.floor(tz * 0.6));
-      ctx.font = fontSize + 'px monospace';
-      ctx.fillStyle = COLOR_COORDS_TEXT;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(label, Math.floor(canvas.width / 2), canvas.height - 1);
     }
 
     return true;
@@ -637,8 +873,22 @@ var MinimapCanvas = (function () {
     getExplored:          getExplored,
     clearExplored:        clearExplored,
     setMarkers:           setMarkers,
+    addTileMarkers:       addTileMarkers,
     clearMarkers:         clearMarkers,
     getMarkers:           getMarkers,
+    setTileExits:         setTileExits,
+    clearTileExits:       clearTileExits,
+    getTileExits:         getTileExits,
+    setTileColor:         setTileColor,
+    getTileColors:        getTileColors,
+    clearTileColors:      clearTileColors,
+    setTileIcon:          setTileIcon,
+    getTileIcons:         getTileIcons,
+    clearTileIcons:       clearTileIcons,
+    preloadSprites:       preloadSprites,
+    setTileSprite:        setTileSprite,
+    COLOR_WALL:           COLOR_WALL,
+    COLOR_DOOR:           COLOR_DOOR,
     _getMarkerDotSize:    _getMarkerDotSize,
     _drawMarkers:         _drawMarkers,
     updatePosition:           updatePosition,

@@ -6,6 +6,7 @@
 
 const shopInventoryService = require('../services/shopInventoryService');
 const currencyService = require('../services/currencyService');
+const characterStatService = require('../services/characterStatService');
 
 // Sell command aliases
 const SELL_ALIASES = [
@@ -488,6 +489,10 @@ async function executeSell(characterId, npcId, options = {}) {
       }
       unitPrice = priceResult.sellPrice;
     }
+
+    // Apply Charisma-based sell bonus if character has it
+    const { sellMultiplier } = await characterStatService.getVendorPriceMultipliers(characterId);
+    unitPrice = Math.floor(unitPrice * sellMultiplier);
 
     const totalPrice = unitPrice * quantity;
 

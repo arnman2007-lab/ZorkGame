@@ -5,6 +5,7 @@
 
 const db = require('../database');
 const EventEmitter = require('events');
+const pathfinding = require('./pathfindingService');
 
 const MAP_ERRORS = {
   NOT_FOUND: 'map_not_found',
@@ -127,10 +128,10 @@ function createLocation(actorAdminId, mapId, data) {
   if (!Number.isInteger(y) || y < 0) return Promise.resolve({ success: false, error: MAP_ERRORS.INVALID_COORDS });
 
   return db.query(
-    'INSERT INTO locations (map_id, x_coord, y_coord, title, description, is_safe_zone) VALUES (?, ?, ?, ?, ?, ?)',
-    [mapId, x, y, data.title || `Location (${x},${y})`, data.description || '', data.is_safe_zone === true ? 1 : 0]
+    'INSERT INTO locations (map_id, x_coord, y_coord, title, description, is_safe_zone, color, label) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [mapId, x, y, data.title || `Location (${x},${y})`, data.description || '', data.is_safe_zone === true ? 1 : 0, data.color || null, data.label || null]
   ).then(result => {
-    const location = { id: result.insertId, map_id: mapId, x, y, title: data.title || `Location (${x},${y})`, description: data.description || '', is_safe_zone: data.is_safe_zone === true };
+    const location = { id: result.insertId, map_id: mapId, x, y, title: data.title || `Location (${x},${y})`, description: data.description || '', is_safe_zone: data.is_safe_zone === true, color: data.color || null, label: data.label || null };
     emitter.emit(EVENTS.LOCATION_CREATED, { id: result.insertId, mapId, x, y });
     return { success: true, location };
   }).catch(err => {
@@ -140,11 +141,16 @@ function createLocation(actorAdminId, mapId, data) {
 }
 
 function updateLocation(actorAdminId, mapId, locId, changes) {
-  const allowed = ['title', 'description', 'is_safe_zone'];
+  const allowed = ['title', 'description', 'is_safe_zone', 'color', 'label', 'icon', 'is_impassable', 'sprite_id'];
   const sets = [], vals = [];
   for (const key of allowed) {
     if (!(key in changes)) continue;
     if (key === 'is_safe_zone') { sets.push('is_safe_zone = ?'); vals.push(changes.is_safe_zone === true ? 1 : 0); }
+    else if (key === 'is_impassable') { sets.push('is_impassable = ?'); vals.push(changes.is_impassable === true ? 1 : 0); }
+    else if (key === 'color') { sets.push('color = ?'); vals.push(changes.color || null); }
+    else if (key === 'label') { sets.push('label = ?'); vals.push(changes.label || null); }
+    else if (key === 'icon') { sets.push('icon = ?'); vals.push(changes.icon || null); }
+    else if (key === 'sprite_id') { sets.push('sprite_id = ?'); vals.push(changes.sprite_id ? Number(changes.sprite_id) : null); }
     else { sets.push(`${key} = ?`); vals.push(changes[key]); }
   }
   if (!sets.length) return Promise.resolve({ success: false, error: 'no changes' });
@@ -166,58 +172,123 @@ function deleteLocation(actorAdminId, mapId, locId) {
     }).catch(err => ({ success: false, error: err.message }));
 }
 
+function _mapLoc(l) {
+  return {
+    id: l.id, map_id: l.map_id, x: l.x_coord, y: l.y_coord,
+    title: l.title, description: l.description, is_safe_zone: !!l.is_safe_zone,
+    color: l.color || null, label: l.label || null,
+    icon: l.icon || null, is_impassable: !!l.is_impassable,
+    sprite_id: l.sprite_id || null,
+    sprite_url: l.sprite_filename ? `/img/tiles/${l.sprite_filename}` : null
+  };
+}
+
 function getLocationsForMap(mapId) {
-  return db.query('SELECT * FROM locations WHERE map_id = ? LIMIT 2000', [mapId])
-    .then(rows => rows.map(l => ({ id: l.id, map_id: l.map_id, x: l.x_coord, y: l.y_coord, title: l.title, description: l.description, is_safe_zone: !!l.is_safe_zone })));
+  return db.query(
+    `SELECT l.*, ts.filename AS sprite_filename
+     FROM locations l
+     LEFT JOIN tile_sprites ts ON ts.id = l.sprite_id
+     WHERE l.map_id = ? LIMIT 2000`,
+    [mapId]
+  ).then(rows => rows.map(_mapLoc));
 }
 
 function getLocationsInViewport(mapId, xMin, yMin, xMax, yMax) {
   return db.query(
-    `SELECT l.*, GROUP_CONCAT(le.direction) AS exit_dirs
+    `SELECT l.*, ts.filename AS sprite_filename,
+            GROUP_CONCAT(CASE WHEN (le.is_door=0 OR le.is_door IS NULL) THEN le.direction END) AS exit_dirs,
+            GROUP_CONCAT(CASE WHEN le.is_door=1 THEN le.direction END) AS door_dirs
      FROM locations l
+     LEFT JOIN tile_sprites ts ON ts.id = l.sprite_id
      LEFT JOIN location_exits le ON le.location_id = l.id
      WHERE l.map_id = ? AND l.x_coord >= ? AND l.x_coord <= ? AND l.y_coord >= ? AND l.y_coord <= ?
      GROUP BY l.id`,
     [mapId, xMin, xMax, yMin, yMax]
   ).then(rows => rows.map(l => ({
-    id: l.id, map_id: l.map_id, x: l.x_coord, y: l.y_coord,
-    title: l.title, description: l.description, is_safe_zone: !!l.is_safe_zone,
-    exits: l.exit_dirs ? l.exit_dirs.split(',') : []
+    ..._mapLoc(l),
+    exits: l.exit_dirs ? l.exit_dirs.split(',') : [],
+    doors: l.door_dirs ? l.door_dirs.split(',') : []
   })));
 }
 
 const OPPOSITE_DIR = { n: 's', s: 'n', e: 'w', w: 'e' };
 const DIR_DELTA    = { n: [0,1], s: [0,-1], e: [1,0], w: [-1,0] };
 
-async function setLocationExits(mapId, locId, x, y, directions) {
+/**
+ * Set exits for a location.
+ * exits: array of exit descriptors:
+ *   { dir: 'n' }                                             — normal exit, auto-connect to adjacent tile
+ *   { dir: 's', isDoor: true, doorName: '...', targetLocId } — door exit, explicit target, no auto-connect
+ */
+async function setLocationExits(mapId, locId, x, y, exits) {
   const current = await db.query(
-    'SELECT direction, target_location_id FROM location_exits WHERE location_id = ?', [locId]
+    'SELECT direction, target_location_id, is_door FROM location_exits WHERE location_id = ?', [locId]
   );
   const currentDirs = new Set(current.map(e => e.direction));
-  const newDirs = new Set(directions);
+  const newDirs = new Set(exits.map(e => e.dir));
 
   // Remove exits no longer wanted
   for (const e of current) {
     if (!newDirs.has(e.direction)) {
       await db.query('DELETE FROM location_exits WHERE location_id = ? AND direction = ?', [locId, e.direction]);
-      await db.query('DELETE FROM location_exits WHERE location_id = ? AND direction = ?', [e.target_location_id, OPPOSITE_DIR[e.direction]]);
+      // Only remove reverse for normal (non-door) exits — doors are one-directional
+      if (!e.is_door) {
+        await db.query('DELETE FROM location_exits WHERE location_id = ? AND direction = ?', [e.target_location_id, OPPOSITE_DIR[e.direction]]);
+      }
     }
   }
 
   // Add new exits
-  for (const dir of directions) {
-    if (currentDirs.has(dir)) continue;
-    const [dx, dy] = DIR_DELTA[dir];
-    const neighbor = await db.queryOne(
-      'SELECT id FROM locations WHERE map_id = ? AND x_coord = ? AND y_coord = ?',
-      [mapId, x + dx, y + dy]
-    );
-    if (neighbor) {
-      await db.query('INSERT IGNORE INTO location_exits (location_id, direction, target_location_id) VALUES (?,?,?)', [locId, dir, neighbor.id]);
-      await db.query('INSERT IGNORE INTO location_exits (location_id, direction, target_location_id) VALUES (?,?,?)', [neighbor.id, OPPOSITE_DIR[dir], locId]);
+  for (const exit of exits) {
+    const { dir, isDoor = false, doorName = null, targetLocId = null } = exit;
+
+    if (isDoor) {
+      // Door exit: use explicit target, no auto-connect reverse
+      if (!targetLocId) continue;
+      if (currentDirs.has(dir)) {
+        // Update existing door exit
+        await db.query(
+          'UPDATE location_exits SET is_door=1, door_name=?, target_location_id=? WHERE location_id=? AND direction=?',
+          [doorName, targetLocId, locId, dir]
+        );
+      } else {
+        await db.query(
+          'INSERT IGNORE INTO location_exits (location_id, direction, target_location_id, is_door, door_name) VALUES (?,?,?,1,?)',
+          [locId, dir, targetLocId, doorName]
+        );
+      }
+    } else {
+      // Normal exit: auto-connect to adjacent tile on same map
+      if (currentDirs.has(dir)) continue;
+      const [dx, dy] = DIR_DELTA[dir];
+      const neighbor = await db.queryOne(
+        'SELECT id FROM locations WHERE map_id = ? AND x_coord = ? AND y_coord = ?',
+        [mapId, x + dx, y + dy]
+      );
+      if (neighbor) {
+        await db.query('INSERT IGNORE INTO location_exits (location_id, direction, target_location_id) VALUES (?,?,?)', [locId, dir, neighbor.id]);
+        await db.query('INSERT IGNORE INTO location_exits (location_id, direction, target_location_id) VALUES (?,?,?)', [neighbor.id, OPPOSITE_DIR[dir], locId]);
+      }
     }
   }
+  pathfinding.invalidateGraphCache();
   return { success: true };
+}
+
+function getLocationExits(locId) {
+  return db.query(
+    `SELECT le.id, le.direction, le.is_door, le.door_name, le.target_location_id,
+            l.map_id AS target_map_id, l.x_coord AS target_x, l.y_coord AS target_y
+     FROM location_exits le
+     JOIN locations l ON l.id = le.target_location_id
+     WHERE le.location_id = ?`,
+    [locId]
+  ).then(rows => rows.map(r => ({
+    id: r.id, direction: r.direction,
+    isDoor: !!r.is_door, doorName: r.door_name || null,
+    targetLocId: r.target_location_id,
+    targetMapId: r.target_map_id, targetX: r.target_x, targetY: r.target_y
+  })));
 }
 
 function getLocationAt(mapId, x, y) {
@@ -225,8 +296,58 @@ function getLocationAt(mapId, x, y) {
     .then(rows => {
       if (!rows.length) return null;
       const l = rows[0];
-      return { id: l.id, map_id: l.map_id, x: l.x_coord, y: l.y_coord, title: l.title, description: l.description, is_safe_zone: !!l.is_safe_zone };
+      return _mapLoc(l);
     });
+}
+
+/**
+ * Auto-connect all adjacent locations on a map with bidirectional exits.
+ * Only adds missing exits — does not remove existing ones (walls/doors stay intact).
+ * Returns counts of exits created and locations processed.
+ */
+async function autoConnectExits(mapId) {
+  const locations = await db.query('SELECT id, x_coord, y_coord FROM locations WHERE map_id = ?', [mapId]);
+  if (!locations.length) return { created: 0, processed: 0 };
+
+  // Build a fast coordinate lookup: "x,y" → id
+  const coordMap = {};
+  for (const loc of locations) {
+    coordMap[`${loc.x_coord},${loc.y_coord}`] = loc.id;
+  }
+
+  // Load all existing exits so we don't duplicate
+  const existing = await db.query(
+    'SELECT location_id, direction FROM location_exits WHERE location_id IN (?)',
+    [locations.map(l => l.id)]
+  );
+  const existingSet = new Set(existing.map(e => `${e.location_id}:${e.direction}`));
+
+  let created = 0;
+  const inserts = [];
+
+  for (const loc of locations) {
+    for (const [dir, [dx, dy]] of Object.entries(DIR_DELTA)) {
+      const neighborKey = `${loc.x_coord + dx},${loc.y_coord + dy}`;
+      const neighborId = coordMap[neighborKey];
+      if (!neighborId) continue;
+      if (existingSet.has(`${loc.id}:${dir}`)) continue;
+      inserts.push([loc.id, dir, neighborId]);
+      inserts.push([neighborId, OPPOSITE_DIR[dir], loc.id]);
+      existingSet.add(`${loc.id}:${dir}`);
+      existingSet.add(`${neighborId}:${OPPOSITE_DIR[dir]}`);
+      created++;
+    }
+  }
+
+  // Batch insert all new exits
+  if (inserts.length) {
+    for (const row of inserts) {
+      await db.query('INSERT IGNORE INTO location_exits (location_id, direction, target_location_id) VALUES (?,?,?)', row);
+    }
+    pathfinding.invalidateGraphCache();
+  }
+
+  return { created, processed: locations.length };
 }
 
 function on(event, listener) { emitter.on(event, listener); }
@@ -235,6 +356,6 @@ function off(event, listener) { emitter.off(event, listener); }
 module.exports = {
   MAP_ERRORS, EVENTS,
   createMap, updateMap, deleteMap, getMap, listMaps, countMaps,
-  createLocation, updateLocation, deleteLocation, getLocationsForMap, getLocationsInViewport, getLocationAt, setLocationExits,
+  createLocation, updateLocation, deleteLocation, getLocationsForMap, getLocationsInViewport, getLocationAt, setLocationExits, getLocationExits, autoConnectExits,
   on, off
 };

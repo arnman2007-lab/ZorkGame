@@ -215,7 +215,7 @@ router.post('/login', loginBruteForceMiddleware, async (req, res, next) => {
 
     // Find user by username or email
     const user = await db.queryOne(
-      'SELECT id, username, email, password_hash, created_at FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?',
+      'SELECT id, username, email, password_hash, created_at, is_banned, ban_reason, ban_expires_at FROM users WHERE LOWER(username) = ? OR LOWER(email) = ?',
       [trimmedLogin, trimmedLogin]
     );
 
@@ -235,6 +235,18 @@ router.post('/login', loginBruteForceMiddleware, async (req, res, next) => {
       return res.error('Invalid username/email or password', {
         code: ErrorCodes.INVALID_CREDENTIALS
       }, 401);
+    }
+
+    // Check if user is banned
+    if (user.is_banned) {
+      const exp = user.ban_expires_at ? new Date(user.ban_expires_at) : null;
+      if (!exp || exp > new Date()) {
+        if (req.loginFailure) req.loginFailure(user.username);
+        const until = exp ? ` until ${exp.toUTCString()}` : '';
+        return res.error(`Your account has been banned${until}.`, { code: ErrorCodes.FORBIDDEN }, 403);
+      }
+      // Expired ban — auto-clear
+      await db.query('UPDATE users SET is_banned=0, ban_reason=NULL, ban_expires_at=NULL WHERE id=?', [user.id]);
     }
 
     // Successful login - reset brute force counters

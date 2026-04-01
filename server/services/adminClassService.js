@@ -1,12 +1,14 @@
 /**
  * Admin Class Service
- * Create, edit, and delete class templates for admin use.
- *
- * Classes follow the classes table schema:
- *   id, name, description, starting_stats_json, starting_skills_json
+ * Create, edit, and delete classes — persisted to the classes DB table.
+ * The classes table is also read by classService.js (game-facing), so changes
+ * here are immediately visible to character creation.
  */
 
+const db = require('../database');
 const EventEmitter = require('events');
+
+const VALID_STATS = ['strength', 'agility', 'intelligence', 'wisdom', 'constitution', 'charisma', 'health', 'mana', 'stamina'];
 
 const CLASS_ERRORS = {
   NOT_FOUND: 'class_not_found',
@@ -22,19 +24,23 @@ const EVENTS = {
   CLASS_DELETED: 'CLASS_DELETED'
 };
 
-const VALID_STATS = ['strength', 'agility', 'intelligence', 'wisdom', 'constitution', 'charisma', 'health', 'mana', 'stamina'];
-
-// Map: classId → class object
-const classCatalog = new Map();
-let nextId = 1;
-
 const emitter = new EventEmitter();
 
-/**
- * Validate class fields.
- * @param {Object} data
- * @returns {string|null} Error code or null if valid
- */
+function parseClass(row) {
+  if (!row) return null;
+  let starting_stats = {};
+  let starting_skills = [];
+  try { starting_stats = typeof row.starting_stats_json === 'string' ? JSON.parse(row.starting_stats_json) : (row.starting_stats_json || {}); } catch (_) {}
+  try { starting_skills = typeof row.starting_skills_json === 'string' ? JSON.parse(row.starting_skills_json) : (row.starting_skills_json || []); } catch (_) {}
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description || '',
+    starting_stats,
+    starting_skills: Array.isArray(starting_skills) ? starting_skills : []
+  };
+}
+
 function validateClass(data) {
   if (!data.name || typeof data.name !== 'string' || !data.name.trim()) {
     return CLASS_ERRORS.MISSING_NAME;
@@ -50,140 +56,93 @@ function validateClass(data) {
     }
   }
   if (data.starting_skills !== undefined) {
-    if (!Array.isArray(data.starting_skills)) {
-      return CLASS_ERRORS.INVALID_STARTING_SKILLS;
-    }
+    if (!Array.isArray(data.starting_skills)) return CLASS_ERRORS.INVALID_STARTING_SKILLS;
     for (const skill of data.starting_skills) {
-      if (typeof skill !== 'string' || !skill.trim()) {
-        return CLASS_ERRORS.INVALID_STARTING_SKILLS;
-      }
+      if (typeof skill !== 'string' || !skill.trim()) return CLASS_ERRORS.INVALID_STARTING_SKILLS;
     }
   }
   return null;
 }
 
-/**
- * Create a new class template.
- * @param {string|number} actorAdminId
- * @param {Object} data - Class fields
- * @returns {{success: boolean, class?: Object, error?: string}}
- */
-function createClass(actorAdminId, data) {
+async function createClass(actorAdminId, data) {
   const err = validateClass(data);
   if (err) return { success: false, error: err };
 
-  // Check for duplicate name (case-insensitive)
-  for (const cls of classCatalog.values()) {
-    if (cls.name.toLowerCase() === data.name.trim().toLowerCase()) {
-      return { success: false, error: CLASS_ERRORS.DUPLICATE_NAME };
-    }
-  }
+  const name = data.name.trim();
+  const existing = await db.queryOne('SELECT id FROM classes WHERE name = ?', [name]);
+  if (existing) return { success: false, error: CLASS_ERRORS.DUPLICATE_NAME };
 
-  const id = nextId++;
-  const cls = {
-    id,
-    name: data.name.trim(),
-    description: data.description || '',
-    starting_stats: data.starting_stats || {},
-    starting_skills: data.starting_skills || [],
-    createdBy: String(actorAdminId),
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
+  const starting_stats = data.starting_stats || {};
+  const starting_skills = data.starting_skills || [];
 
-  classCatalog.set(id, cls);
-  emitter.emit(EVENTS.CLASS_CREATED, { id, name: cls.name, actorAdminId: String(actorAdminId) });
+  const result = await db.query(
+    `INSERT INTO classes (name, description, starting_stats_json, starting_skills_json) VALUES (?, ?, ?, ?)`,
+    [name, data.description || '', JSON.stringify(starting_stats), JSON.stringify(starting_skills)]
+  );
+
+  const cls = parseClass(await db.queryOne('SELECT * FROM classes WHERE id = ?', [result.insertId]));
+  emitter.emit(EVENTS.CLASS_CREATED, { id: cls.id, name: cls.name, actorAdminId: String(actorAdminId) });
   return { success: true, class: cls };
 }
 
-/**
- * Update a class template.
- * @param {string|number} actorAdminId
- * @param {number} classId
- * @param {Object} changes
- * @returns {{success: boolean, class?: Object, error?: string}}
- */
-function updateClass(actorAdminId, classId, changes) {
-  const cls = classCatalog.get(classId);
-  if (!cls) return { success: false, error: CLASS_ERRORS.NOT_FOUND };
+async function updateClass(actorAdminId, classId, changes) {
+  const row = await db.queryOne('SELECT * FROM classes WHERE id = ?', [classId]);
+  if (!row) return { success: false, error: CLASS_ERRORS.NOT_FOUND };
 
-  const merged = { ...cls, ...changes };
+  const current = parseClass(row);
+  const merged = { ...current, ...changes };
   const err = validateClass(merged);
   if (err) return { success: false, error: err };
 
-  // Check name uniqueness if name changed
-  if (changes.name && changes.name.trim().toLowerCase() !== cls.name.toLowerCase()) {
-    for (const [id, existing] of classCatalog) {
-      if (id !== classId && existing.name.toLowerCase() === changes.name.trim().toLowerCase()) {
-        return { success: false, error: CLASS_ERRORS.DUPLICATE_NAME };
-      }
-    }
+  if (changes.name && changes.name.trim().toLowerCase() !== current.name.toLowerCase()) {
+    const dup = await db.queryOne('SELECT id FROM classes WHERE name = ? AND id != ?', [changes.name.trim(), classId]);
+    if (dup) return { success: false, error: CLASS_ERRORS.DUPLICATE_NAME };
   }
 
-  const ALLOWED = ['name', 'description', 'starting_stats', 'starting_skills'];
-  for (const key of ALLOWED) {
-    if (key in changes) {
-      cls[key] = key === 'name' ? changes[key].trim() : changes[key];
-    }
-  }
-  cls.updatedAt = new Date().toISOString();
-  cls.lastEditedBy = String(actorAdminId);
+  const name = (changes.name || current.name).trim();
+  const description = changes.description !== undefined ? changes.description : current.description;
+  const starting_stats = changes.starting_stats !== undefined ? changes.starting_stats : current.starting_stats;
+  const starting_skills = changes.starting_skills !== undefined ? changes.starting_skills : current.starting_skills;
 
+  await db.query(
+    `UPDATE classes SET name = ?, description = ?, starting_stats_json = ?, starting_skills_json = ? WHERE id = ?`,
+    [name, description, JSON.stringify(starting_stats), JSON.stringify(starting_skills), classId]
+  );
+
+  const cls = parseClass(await db.queryOne('SELECT * FROM classes WHERE id = ?', [classId]));
   emitter.emit(EVENTS.CLASS_UPDATED, { id: classId, actorAdminId: String(actorAdminId) });
   return { success: true, class: cls };
 }
 
-/**
- * Delete a class template.
- * @param {string|number} actorAdminId
- * @param {number} classId
- * @returns {{success: boolean, error?: string}}
- */
-function deleteClass(actorAdminId, classId) {
-  if (!classCatalog.has(classId)) return { success: false, error: CLASS_ERRORS.NOT_FOUND };
-  classCatalog.delete(classId);
+async function deleteClass(actorAdminId, classId) {
+  const row = await db.queryOne('SELECT id FROM classes WHERE id = ?', [classId]);
+  if (!row) return { success: false, error: CLASS_ERRORS.NOT_FOUND };
+  await db.query('DELETE FROM classes WHERE id = ?', [classId]);
   emitter.emit(EVENTS.CLASS_DELETED, { id: classId, actorAdminId: String(actorAdminId) });
   return { success: true };
 }
 
-/**
- * Get a class by ID.
- * @param {number} classId
- * @returns {Object|null}
- */
-function getClass(classId) {
-  return classCatalog.get(classId) || null;
+async function getClass(classId) {
+  return parseClass(await db.queryOne('SELECT * FROM classes WHERE id = ?', [classId]));
 }
 
-/**
- * List classes with optional filtering.
- * @param {Object} [opts]
- * @param {string} [opts.search]
- * @param {number} [opts.limit]
- * @param {number} [opts.offset]
- * @returns {Object[]}
- */
-function listClasses({ search = '', limit = 50, offset = 0 } = {}) {
-  let classes = Array.from(classCatalog.values());
-  if (search) {
-    const q = search.toLowerCase();
-    classes = classes.filter(c => c.name.toLowerCase().includes(q) || c.description.toLowerCase().includes(q));
-  }
-  return classes.slice(offset, offset + limit);
+async function listClasses({ search = '', limit = 50, offset = 0 } = {}) {
+  const lim = Math.max(1, Math.floor(Number(limit)));
+  const off = Math.max(0, Math.floor(Number(offset)));
+  const q = search ? `%${search}%` : '%';
+  const rows = await db.query(
+    `SELECT * FROM classes WHERE name LIKE ? OR description LIKE ? ORDER BY name ASC LIMIT ${lim} OFFSET ${off}`,
+    [q, q]
+  );
+  return rows.map(parseClass);
 }
 
-/**
- * Count classes matching filter.
- * @param {string} [search]
- * @returns {number}
- */
-function countClasses(search = '') {
-  return listClasses({ search, limit: Infinity }).length;
-}
-
-function reset() {
-  classCatalog.clear();
-  nextId = 1;
+async function countClasses(search = '') {
+  const q = search ? `%${search}%` : '%';
+  const [{ total }] = await db.query(
+    'SELECT COUNT(*) AS total FROM classes WHERE name LIKE ? OR description LIKE ?', [q, q]
+  );
+  return total;
 }
 
 function on(event, listener) { emitter.on(event, listener); }
@@ -199,7 +158,6 @@ module.exports = {
   getClass,
   listClasses,
   countClasses,
-  reset,
   on,
   off
 };

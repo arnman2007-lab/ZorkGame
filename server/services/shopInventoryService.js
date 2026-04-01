@@ -156,6 +156,8 @@ function createShopItem(itemId, options = {}) {
     maxStock: options.maxStock || config.maxStockPerItem,
     unlimitedStock: options.unlimitedStock || false,
     restockQuantity: options.restockQuantity || config.restockAmount,
+    restockThreshold: options.restockThreshold !== undefined ? options.restockThreshold : 3,
+    pendingRestock: false,
     category: options.category || null,
     requiresLevel: options.requiresLevel || 0,
     requiresReputation: options.requiresReputation || 0,
