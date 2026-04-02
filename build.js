@@ -62,6 +62,7 @@ const BUNDLES = {
     'combatSkillMenu.js',
     'minimapCanvas.js',
     'npcDialogue.js',
+    'mobInspect.js',
     'itemActions.js',
     'exitMove.js',
     'playerActions.js',

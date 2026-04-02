@@ -928,15 +928,16 @@
       label.textContent = 'Mobs:';
       container.appendChild(label);
       mobs.forEach(function(mob, idx) {
-        var span = document.createElement('span');
-        span.className = 'text-red-400 text-xs';
-        span.textContent = mob.name + ' (Lvl ' + (mob.level || 1) + ')';
-        var tip = (mob.description ? mob.description + '\n' : '') +
-                  'Type: ' + (mob.mob_type || 'unknown') +
-                  ' | Behavior: ' + (mob.behavior || 'aggressive') +
-                  ' | HP: ' + (mob.max_health || '?');
-        GameTooltip.attachTooltip(span, tip);
-        container.appendChild(span);
+        var btn = document.createElement('button');
+        btn.style.cssText = 'background:none;border:none;padding:0;cursor:pointer;font-size:inherit;font-family:inherit;';
+        btn.className = 'text-red-400 text-xs hover:text-red-300 underline-offset-2 hover:underline';
+        btn.textContent = mob.name + ' (Lvl ' + (mob.level || 1) + ')';
+        btn.title = 'Click to inspect';
+        btn.addEventListener('click', function (e) {
+          e.stopPropagation();
+          MobInspect.open(mob, btn);
+        });
+        container.appendChild(btn);
         if (idx < mobs.length - 1) {
           container.appendChild(document.createTextNode(', '));
         }
@@ -1712,6 +1713,7 @@
             if (msg.data) {
               updateHeaderStats(msg.data);
               updateQuickStats(msg.data);
+              if (msg.data.level) MobInspect.setPlayerLevel(msg.data.level);
             }
             break;
           case 'inventory_update':
