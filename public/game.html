@@ -673,6 +673,8 @@
         <div id="location-items" class="text-xs text-slate-500"></div>
         <!-- NPCs placeholder (populated by Location Display tasks) -->
         <div id="location-npcs" class="text-xs text-slate-500"></div>
+        <!-- Mobs placeholder (populated by Location Display tasks) -->
+        <div id="location-mobs" class="text-xs text-slate-500"></div>
         <!-- Players placeholder (populated by Location Display tasks) -->
         <div id="location-players" class="text-xs text-slate-500"></div>
         <!-- Room Action Buttons -->
@@ -910,6 +912,32 @@
         GameTooltip.attachTooltip(btn, (npc.description ? npc.description : 'Click to interact'));
         container.appendChild(btn);
         if (idx < npcs.length - 1) {
+          container.appendChild(document.createTextNode(', '));
+        }
+      });
+    }
+
+    // Update visible mobs list in current location
+    // mobs: array of { id, name, mob_type, level, max_health, behavior, description }
+    function updateLocationMobs(mobs) {
+      var container = document.getElementById('location-mobs');
+      container.innerHTML = '';
+      if (!mobs || mobs.length === 0) return;
+      var label = document.createElement('span');
+      label.className = 'text-slate-500 text-xs uppercase tracking-wide mr-1';
+      label.textContent = 'Mobs:';
+      container.appendChild(label);
+      mobs.forEach(function(mob, idx) {
+        var span = document.createElement('span');
+        span.className = 'text-red-400 text-xs';
+        span.textContent = mob.name + ' (Lvl ' + (mob.level || 1) + ')';
+        var tip = (mob.description ? mob.description + '\n' : '') +
+                  'Type: ' + (mob.mob_type || 'unknown') +
+                  ' | Behavior: ' + (mob.behavior || 'aggressive') +
+                  ' | HP: ' + (mob.max_health || '?');
+        GameTooltip.attachTooltip(span, tip);
+        container.appendChild(span);
+        if (idx < mobs.length - 1) {
           container.appendChild(document.createTextNode(', '));
         }
       });
@@ -1624,6 +1652,7 @@
               updateLocationDisplay(msg.data);
               if (msg.data.exits || msg.data.doors) updateLocationExits({ exits: msg.data.exits || [], doors: msg.data.doors || [] });
               if (msg.data.npcs) updateLocationNpcs(msg.data.npcs);
+              updateLocationMobs(msg.data.mobs || []);
               updateLocationItems(msg.data.groundItems || []);
               // Mark NPC types on minimap for this tile so player can spot them later
               if (Array.isArray(msg.data.npcs) && msg.data.npcs.length > 0 && msg.data.x != null && msg.data.y != null) {
