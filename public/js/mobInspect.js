@@ -63,7 +63,7 @@ var MobInspect = (function () {
     var imgBox = document.createElement('div');
     imgBox.style.cssText = [
       'width:100%',
-      'height:140px',
+      'height:280px',
       'background:rgb(30 41 59)',
       'display:flex',
       'align-items:center',
@@ -77,7 +77,7 @@ var MobInspect = (function () {
       var img = document.createElement('img');
       img.src = mob.image_url;
       img.alt = mob.name;
-      img.style.cssText = 'width:100%;height:100%;object-fit:cover;';
+      img.style.cssText = 'width:100%;height:100%;object-fit:contain;';
       imgBox.appendChild(img);
     } else {
       var typeIcon = document.createElement('div');
