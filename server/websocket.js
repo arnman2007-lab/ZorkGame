@@ -8,6 +8,7 @@ const db = require('./database');
 const { verifyToken } = require('./utils/jwtHelper');
 const wsAdmin = require('./wsAdmin');
 const courierService = require('./services/courierService');
+const mobMovement = require('./services/mobMovementService');
 
 /**
  * Create and configure a WebSocket server
@@ -176,6 +177,24 @@ function createWebSocketServer(server, options = {}) {
     }, clients, null);
   });
 
+  // ── Mob movement events → notify players in affected rooms ───────────────
+  mobMovement.on(mobMovement.EVENTS.MOB_MOVED, async ({ mobId, fromLocationId, toLocationId }) => {
+    const getMobsAt = async (locId) => {
+      if (!locId) return [];
+      return db.query(
+        `SELECT id, name, mob_type, level, max_health, behavior, description
+         FROM mobs WHERE current_location_id = ?`,
+        [locId]
+      );
+    };
+    const [fromMobs, toMobs] = await Promise.all([getMobsAt(fromLocationId), getMobsAt(toLocationId)]);
+    if (fromLocationId) broadcastToLocation(fromLocationId, { type: 'mob_moved', mobs: fromMobs }, clients, null);
+    if (toLocationId)   broadcastToLocation(toLocationId,   { type: 'mob_moved', mobs: toMobs   }, clients, null);
+  });
+
+  // Start mob movement ticker
+  mobMovement.start().catch(err => console.error('[MobMovement] start error:', err));
+
   return wss;
 }
 
@@ -315,7 +334,7 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
   const parallelQueries = [
     db.query('SELECT direction, is_door, door_name FROM location_exits WHERE location_id = ?', [location.id]),
     db.query('SELECT id, name, npc_type, description, dialogue_json FROM npcs WHERE location_id = ?', [location.id]),
-    db.query('SELECT id, name, mob_type, level, max_health, behavior, description FROM mobs WHERE location_id = ?', [location.id]),
+    db.query('SELECT id, name, mob_type, level, max_health, behavior, description FROM mobs WHERE current_location_id = ?', [location.id]),
     db.query(
       `SELECT li.id AS location_item_id, li.item_id, li.quantity, i.name, i.icon, i.rarity, i.description
        FROM location_items li JOIN items i ON i.id = li.item_id

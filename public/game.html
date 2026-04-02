@@ -1719,6 +1719,10 @@
           case 'players_update':
             updateLocationPlayers(msg.players || []);
             break;
+          case 'mob_moved':
+            // A mob entered or left the player's current location — refresh mob list
+            if (msg.mobs !== undefined) updateLocationMobs(msg.mobs);
+            break;
           case 'chat':
             if (msg.data) {
               if (msg.data.type === 'say') {

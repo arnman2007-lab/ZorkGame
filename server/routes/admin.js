@@ -22,6 +22,7 @@ const playerMgmt = require('../services/adminPlayerService');
 const itemMgmt = require('../services/adminItemService');
 const npcMgmt = require('../services/adminNpcService');
 const mobMgmt = require('../services/adminMobService');
+const mobMovement = require('../services/mobMovementService');
 const questMgmt = require('../services/adminQuestService');
 const mapMgmt = require('../services/adminMapService');
 const { ErrorCodes } = require('../utils/responseFormatter');
@@ -632,6 +633,7 @@ router.post('/mobs', authenticate, requireEditContent, async (req, res) => {
     if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.MOB,
       action: 'mob_created', details: { id: result.mob.id, name: result.mob.name }, ip: req.ip });
+    mobMovement.reloadMob(result.mob.id);
     return res.success({ mob: result.mob }, 201);
   } catch (e) { return res.error('Failed', {}, 500); }
 });
@@ -646,6 +648,7 @@ router.patch('/mobs/:id', authenticate, requireEditContent, async (req, res) => 
     }
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.MOB,
       action: 'mob_updated', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+    mobMovement.reloadMob(parseInt(req.params.id, 10));
     return res.success({ mob: result.mob });
   } catch (e) { return res.error('Failed', {}, 500); }
 });
@@ -653,10 +656,12 @@ router.patch('/mobs/:id', authenticate, requireEditContent, async (req, res) => 
 /** DELETE /api/admin/mobs/:id */
 router.delete('/mobs/:id', authenticate, requireEditContent, async (req, res) => {
   try {
-    const result = await mobMgmt.deleteMob(req.user.id, parseInt(req.params.id, 10));
+    const mobId = parseInt(req.params.id, 10);
+    const result = await mobMgmt.deleteMob(req.user.id, mobId);
     if (!result.success) return res.error('Mob not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    mobMovement.removeMob(mobId);
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.MOB,
-      action: 'mob_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+      action: 'mob_deleted', details: { id: mobId }, ip: req.ip });
     return res.success({ message: 'Mob deleted' });
   } catch (e) { return res.error('Failed', {}, 500); }
 });

@@ -563,6 +563,26 @@
                     class="w-full bg-slate-700 border border-slate-600 rounded px-3 py-1.5 text-sm focus:outline-none" />
                 </div>
                 <div class="col-span-2 border-t border-slate-700 pt-3">
+                  <label class="block text-xs text-slate-400 mb-2">Movement Area <span class="text-slate-500">(0×0 = stationary)</span></label>
+                  <div class="flex gap-2 items-center">
+                    <div class="flex-1">
+                      <label class="block text-xs text-slate-500 mb-1">Wander Width (tiles E/W)</label>
+                      <input id="mob-wander-w" type="number" min="0" max="50" value="0"
+                        class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm text-center" />
+                    </div>
+                    <div class="flex-1">
+                      <label class="block text-xs text-slate-500 mb-1">Wander Height (tiles N/S)</label>
+                      <input id="mob-wander-h" type="number" min="0" max="50" value="0"
+                        class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm text-center" />
+                    </div>
+                    <div class="flex-1">
+                      <label class="block text-xs text-slate-500 mb-1">Move Delay (ms)</label>
+                      <input id="mob-move-delay" type="number" min="500" max="30000" value="2500"
+                        class="w-full bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm text-center" />
+                    </div>
+                  </div>
+                </div>
+                <div class="col-span-2 border-t border-slate-700 pt-3">
                   <label class="block text-xs text-slate-400 mb-2">Location <span class="text-slate-500">(optional — can be placed later)</span></label>
                   <div class="flex gap-2 mb-2 items-center">
                     <select id="mob-map-select" class="flex-1 bg-slate-700 border border-slate-600 rounded px-2 py-1.5 text-sm">
@@ -3736,6 +3756,9 @@ async function openMobModal(mobId) {
     document.getElementById('mob-behavior').value = 'aggressive';
     document.getElementById('mob-level').value = '1';
     document.getElementById('mob-max-health').value = '100';
+    document.getElementById('mob-wander-w').value = '0';
+    document.getElementById('mob-wander-h').value = '0';
+    document.getElementById('mob-move-delay').value = '2500';
     loadMobStatsIntoUi(null);
     loadMobLootIntoUi(null);
   } else {
@@ -3748,6 +3771,9 @@ async function openMobModal(mobId) {
     document.getElementById('mob-behavior').value = m.behavior || 'aggressive';
     document.getElementById('mob-level').value = m.level || 1;
     document.getElementById('mob-max-health').value = m.max_health || 100;
+    document.getElementById('mob-wander-w').value = m.wander_w != null ? m.wander_w : 0;
+    document.getElementById('mob-wander-h').value = m.wander_h != null ? m.wander_h : 0;
+    document.getElementById('mob-move-delay').value = m.move_delay_ms || 2500;
     try {
       loadMobStatsIntoUi(m.stats_json);
     } catch(e) { loadMobStatsIntoUi(null); }
@@ -3805,7 +3831,10 @@ async function submitMob() {
     max_health: parseInt(document.getElementById('mob-max-health').value, 10) || 100,
     stats_json: buildMobStatsJson(),
     loot_json: buildMobLootJson(),
-    location_id: locationId
+    location_id: locationId,
+    wander_w: parseInt(document.getElementById('mob-wander-w').value, 10) || 0,
+    wander_h: parseInt(document.getElementById('mob-wander-h').value, 10) || 0,
+    move_delay_ms: parseInt(document.getElementById('mob-move-delay').value, 10) || 2500
   };
 
   const url = editingMobId ? `/api/admin/mobs/${editingMobId}` : '/api/admin/mobs';

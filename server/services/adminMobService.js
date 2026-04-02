@@ -83,9 +83,12 @@ async function createMob(actorAdminId, data) {
     if (!loc) return { success: false, error: MOB_ERRORS.INVALID_LOCATION };
   }
 
+  const locId = data.location_id || null;
   const result = await db.query(
-    `INSERT INTO mobs (name, description, mob_type, level, max_health, behavior, stats_json, loot_json, location_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO mobs (name, description, mob_type, level, max_health, behavior, stats_json, loot_json,
+                       location_id, home_location_id, current_location_id,
+                       wander_w, wander_h, move_delay_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       name,
       data.description || '',
@@ -95,7 +98,10 @@ async function createMob(actorAdminId, data) {
       data.behavior || 'aggressive',
       safeJson(data.stats_json),
       safeJson(data.loot_json),
-      data.location_id || null
+      locId, locId, locId,
+      parseInt(data.wander_w) || 0,
+      parseInt(data.wander_h) || 0,
+      parseInt(data.move_delay_ms) || 2500
     ]
   );
 
@@ -120,9 +126,13 @@ async function updateMob(actorAdminId, mobId, changes) {
   if ('location_id' in changes && changes.location_id) {
     const loc = await db.queryOne('SELECT id FROM locations WHERE id = ?', [changes.location_id]);
     if (!loc) return { success: false, error: MOB_ERRORS.INVALID_LOCATION };
+    // Moving a mob resets home and current to the new location
+    changes.home_location_id    = changes.location_id;
+    changes.current_location_id = changes.location_id;
   }
 
-  const ALLOWED = ['name', 'description', 'mob_type', 'level', 'max_health', 'behavior', 'stats_json', 'loot_json', 'location_id'];
+  const ALLOWED = ['name', 'description', 'mob_type', 'level', 'max_health', 'behavior', 'stats_json', 'loot_json',
+                   'location_id', 'home_location_id', 'current_location_id', 'wander_w', 'wander_h', 'move_delay_ms'];
   const setClauses = [];
   const values = [];
 
