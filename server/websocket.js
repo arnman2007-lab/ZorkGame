@@ -179,17 +179,17 @@ function createWebSocketServer(server, options = {}) {
 
   // ── Mob movement events → notify players in affected rooms ───────────────
   mobMovement.on(mobMovement.EVENTS.MOB_MOVED, async ({ mobId, fromLocationId, toLocationId }) => {
-    const getMobsAt = async (locId) => {
-      if (!locId) return [];
-      return db.query(
-        `SELECT id, name, mob_type, level, max_health, behavior, description
-         FROM mobs WHERE current_location_id = ?`,
-        [locId]
-      );
+    const getLocData = async (locId) => {
+      if (!locId) return { mobs: [], x: null, y: null };
+      const [mobs, loc] = await Promise.all([
+        db.query('SELECT id, name, mob_type, level, max_health, behavior, description FROM mobs WHERE current_location_id = ?', [locId]),
+        db.queryOne('SELECT x_coord, y_coord FROM locations WHERE id = ?', [locId])
+      ]);
+      return { mobs: mobs || [], x: loc ? loc.x_coord : null, y: loc ? loc.y_coord : null };
     };
-    const [fromMobs, toMobs] = await Promise.all([getMobsAt(fromLocationId), getMobsAt(toLocationId)]);
-    if (fromLocationId) broadcastToLocation(fromLocationId, { type: 'mob_moved', mobs: fromMobs }, clients, null);
-    if (toLocationId)   broadcastToLocation(toLocationId,   { type: 'mob_moved', mobs: toMobs   }, clients, null);
+    const [fromData, toData] = await Promise.all([getLocData(fromLocationId), getLocData(toLocationId)]);
+    if (fromLocationId) broadcastToLocation(fromLocationId, { type: 'mob_moved', mobs: fromData.mobs, x: fromData.x, y: fromData.y }, clients, null);
+    if (toLocationId)   broadcastToLocation(toLocationId,   { type: 'mob_moved', mobs: toData.mobs,   x: toData.x,   y: toData.y   }, clients, null);
   });
 
   // Start mob movement ticker
@@ -352,9 +352,15 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
        WHERE l.map_id = ? AND l.x_coord >= ? AND l.x_coord <= ? AND l.y_coord >= ? AND l.y_coord <= ?
        GROUP BY l.id`,
       [character.current_map, cx - vr, cx + vr, cy - vr, cy + vr]
+    ) : Promise.resolve(null),
+    includeViewport ? db.query(
+      `SELECT l.x_coord, l.y_coord
+       FROM mobs m JOIN locations l ON l.id = m.current_location_id
+       WHERE l.map_id = ?`,
+      [character.current_map]
     ) : Promise.resolve(null)
   ];
-  const [exitRows, npcs, mobs, groundItems, nearbyRows] = await Promise.all(parallelQueries);
+  const [exitRows, npcs, mobs, groundItems, nearbyRows, mapMobRows] = await Promise.all(parallelQueries);
 
   const result = {
     locationId: location.id,
@@ -414,6 +420,10 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
       isImpassable: !!r.is_impassable,
       spriteUrl: r.sprite_filename ? `/img/tiles/${r.sprite_filename}` : null
     }));
+  }
+
+  if (mapMobRows) {
+    result.mapMobMarkers = mapMobRows.map(r => ({ x: r.x_coord, y: r.y_coord }));
   }
 
   return result;

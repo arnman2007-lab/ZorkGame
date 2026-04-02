@@ -160,6 +160,24 @@ var MinimapCanvas = (function () {
     if (_hasNpcMarkers()) _startNpcPulse();
   }
 
+  // removeTileMarker: remove a single marker type from a specific tile.
+  function removeTileMarker(x, y, type) {
+    var key = _exploredKey(Number(x) || 0, Number(y) || 0);
+    if (_markers[key]) {
+      delete _markers[key][type];
+      if (Object.keys(_markers[key]).length === 0) delete _markers[key];
+    }
+  }
+
+  // clearMarkerType: remove a specific marker type from every tile.
+  function clearMarkerType(type) {
+    var keys = Object.keys(_markers);
+    for (var i = 0; i < keys.length; i++) {
+      delete _markers[keys[i]][type];
+      if (Object.keys(_markers[keys[i]]).length === 0) delete _markers[keys[i]];
+    }
+  }
+
   // clearMarkers: remove all location markers and stop pulse.
   function clearMarkers() {
     _markers = {};
@@ -881,6 +899,8 @@ var MinimapCanvas = (function () {
     clearExplored:        clearExplored,
     setMarkers:           setMarkers,
     addTileMarkers:       addTileMarkers,
+    removeTileMarker:     removeTileMarker,
+    clearMarkerType:      clearMarkerType,
     clearMarkers:         clearMarkers,
     getMarkers:           getMarkers,
     setTileExits:         setTileExits,

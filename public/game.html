@@ -1661,10 +1661,21 @@
                 });
                 MinimapCanvas.addTileMarkers(msg.data.x, msg.data.y, _npcMarkerTypes);
               }
-              if (Array.isArray(msg.data.mobs) && msg.data.mobs.length > 0 && msg.data.x != null && msg.data.y != null) {
-                MinimapCanvas.addTileMarkers(msg.data.x, msg.data.y, msg.data.mobs.map(function() { return 'mob'; }));
-              }
               if (msg.data.mapId != null) switchMinimapMap(msg.data.mapId);
+              // Restore all mob markers for the current map (sent on join / map change)
+              if (Array.isArray(msg.data.mapMobMarkers)) {
+                MinimapCanvas.clearMarkerType('mob');
+                for (var mi = 0; mi < msg.data.mapMobMarkers.length; mi++) {
+                  MinimapCanvas.addTileMarkers(msg.data.mapMobMarkers[mi].x, msg.data.mapMobMarkers[mi].y, ['mob']);
+                }
+              } else if (Array.isArray(msg.data.mobs) && msg.data.x != null && msg.data.y != null) {
+                // Normal move: update just the current tile's mob marker
+                if (msg.data.mobs.length > 0) {
+                  MinimapCanvas.addTileMarkers(msg.data.x, msg.data.y, msg.data.mobs.map(function() { return 'mob'; }));
+                } else {
+                  MinimapCanvas.removeTileMarker(msg.data.x, msg.data.y, 'mob');
+                }
+              }
               if (msg.data.x != null && msg.data.y != null) {
                 if (Array.isArray(msg.data.nearbyExits)) {
                   for (var ni = 0; ni < msg.data.nearbyExits.length; ni++) {
@@ -1720,8 +1731,16 @@
             updateLocationPlayers(msg.players || []);
             break;
           case 'mob_moved':
-            // A mob entered or left the player's current location — refresh mob list
+            // Update mob list if player is in the affected room
             if (msg.mobs !== undefined) updateLocationMobs(msg.mobs);
+            // Update mob minimap marker for this tile
+            if (msg.x != null && msg.y != null) {
+              if (msg.mobs && msg.mobs.length > 0) {
+                MinimapCanvas.addTileMarkers(msg.x, msg.y, msg.mobs.map(function() { return 'mob'; }));
+              } else {
+                MinimapCanvas.removeTileMarker(msg.x, msg.y, 'mob');
+              }
+            }
             break;
           case 'chat':
             if (msg.data) {
