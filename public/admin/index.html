@@ -3879,9 +3879,10 @@ async function renderPickerGrid() {
   grid.style.height = `${H * C}px`;
   grid.innerHTML = `<div style="color:#94a3b8;font-size:11px;padding:12px;grid-column:span ${W}">Loading map…</div>`;
 
+  // Use viewport query (no LIMIT, includes exit/door data)
   _pickerLocMap = {};
   try {
-    const res = await apiFetch(`/api/admin/maps/${_pickerMapId}/locations`);
+    const res = await apiFetch(`/api/admin/maps/${_pickerMapId}/locations?x_min=0&y_min=0&x_max=${W-1}&y_max=${H-1}`);
     if (res.status === 'success') {
       for (const loc of res.data.locations) _pickerLocMap[`${loc.x},${loc.y}`] = loc;
     }
@@ -3896,7 +3897,7 @@ async function renderPickerGrid() {
       if (loc) {
         const exits = new Set(loc.exits || []);
         const doors = new Set(loc.doors || []);
-        const wall = `1px solid #e2e8f0`, door = `1px solid #f59e0b`, open = `1px solid transparent`;
+        const wall = `1px solid #cbd5e1`, door = `1px solid #f59e0b`, open = `1px solid transparent`;
         const side = d => exits.has(d) ? open : (doors.has(d) ? door : wall);
         const border = `border-top:${side('n')};border-right:${side('e')};border-bottom:${side('s')};border-left:${side('w')}`;
         let bg = loc.is_safe_zone ? '#1d4ed8' : '#15803d';
@@ -3905,7 +3906,7 @@ async function renderPickerGrid() {
           style="width:${C}px;height:${C}px;background:${bg};cursor:pointer;box-sizing:border-box;${border}"
           title="${escapeHtml(loc.title||'')} (${x},${y})"></div>`;
       } else {
-        html += `<div style="width:${C}px;height:${C}px;background:#0f172a;" title="(${x},${y})"></div>`;
+        html += `<div style="width:${C}px;height:${C}px;background:#1e293b;border:1px solid #334155;box-sizing:border-box;" title="(${x},${y})"></div>`;
       }
     }
   }
