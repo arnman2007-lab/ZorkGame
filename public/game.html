@@ -1731,15 +1731,27 @@
             updateLocationPlayers(msg.players || []);
             break;
           case 'mob_moved':
-            // Update mob list if player is in the affected room
-            if (msg.mobs !== undefined) updateLocationMobs(msg.mobs);
-            // Update mob minimap marker for this tile
-            if (msg.x != null && msg.y != null) {
-              if (msg.mobs && msg.mobs.length > 0) {
-                MinimapCanvas.addTileMarkers(msg.x, msg.y, msg.mobs.map(function() { return 'mob'; }));
+            // msg.from and msg.to each have { locationId, x, y, mobs[] }
+            // Update minimap markers for both tiles regardless of where the player is
+            if (msg.from && msg.from.x != null) {
+              if (msg.from.mobs && msg.from.mobs.length > 0) {
+                MinimapCanvas.addTileMarkers(msg.from.x, msg.from.y, msg.from.mobs.map(function() { return 'mob'; }));
               } else {
-                MinimapCanvas.removeTileMarker(msg.x, msg.y, 'mob');
+                MinimapCanvas.removeTileMarker(msg.from.x, msg.from.y, 'mob');
               }
+            }
+            if (msg.to && msg.to.x != null) {
+              if (msg.to.mobs && msg.to.mobs.length > 0) {
+                MinimapCanvas.addTileMarkers(msg.to.x, msg.to.y, msg.to.mobs.map(function() { return 'mob'; }));
+              } else {
+                MinimapCanvas.removeTileMarker(msg.to.x, msg.to.y, 'mob');
+              }
+            }
+            // Update the text mob list if the player is in one of the affected rooms
+            if (msg.from && msg.from.locationId == currentLocationId) {
+              updateLocationMobs(msg.from.mobs);
+            } else if (msg.to && msg.to.locationId == currentLocationId) {
+              updateLocationMobs(msg.to.mobs);
             }
             break;
           case 'chat':

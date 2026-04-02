@@ -178,18 +178,18 @@ function createWebSocketServer(server, options = {}) {
   });
 
   // ── Mob movement events → notify players in affected rooms ───────────────
-  mobMovement.on(mobMovement.EVENTS.MOB_MOVED, async ({ mobId, fromLocationId, toLocationId }) => {
+  mobMovement.on(mobMovement.EVENTS.MOB_MOVED, async ({ mobId, fromLocationId, toLocationId, mapId }) => {
     const getLocData = async (locId) => {
-      if (!locId) return { mobs: [], x: null, y: null };
+      if (!locId) return null;
       const [mobs, loc] = await Promise.all([
         db.query('SELECT id, name, mob_type, level, max_health, behavior, description FROM mobs WHERE current_location_id = ?', [locId]),
         db.queryOne('SELECT x_coord, y_coord FROM locations WHERE id = ?', [locId])
       ]);
-      return { mobs: mobs || [], x: loc ? loc.x_coord : null, y: loc ? loc.y_coord : null };
+      return { locationId: locId, x: loc ? loc.x_coord : null, y: loc ? loc.y_coord : null, mobs: mobs || [] };
     };
     const [fromData, toData] = await Promise.all([getLocData(fromLocationId), getLocData(toLocationId)]);
-    if (fromLocationId) broadcastToLocation(fromLocationId, { type: 'mob_moved', mobs: fromData.mobs, x: fromData.x, y: fromData.y }, clients, null);
-    if (toLocationId)   broadcastToLocation(toLocationId,   { type: 'mob_moved', mobs: toData.mobs,   x: toData.x,   y: toData.y   }, clients, null);
+    // Broadcast to every player on this map so all minimaps update regardless of position
+    broadcastToMap(mapId, { type: 'mob_moved', from: fromData, to: toData }, clients, null);
   });
 
   // Start mob movement ticker
@@ -238,6 +238,15 @@ function broadcastToLocation(locationId, message, clients, excludeClientId) {
   const str = JSON.stringify(message);
   clients.forEach((c, cId) => {
     if (c.locationId === locationId && cId !== excludeClientId && c.ws.readyState === WebSocket.OPEN) {
+      c.ws.send(str);
+    }
+  });
+}
+
+function broadcastToMap(mapId, message, clients, excludeClientId) {
+  const str = JSON.stringify(message);
+  clients.forEach((c, cId) => {
+    if (c.mapId === mapId && cId !== excludeClientId && c.ws.readyState === WebSocket.OPEN) {
       c.ws.send(str);
     }
   });
@@ -442,6 +451,7 @@ async function handleDoorEntry(ws, clientId, client, charId, exitId, clients) {
     broadcastToLocation(oldLocationId, { type: 'players_update', players: oldPlayers }, clients, clientId);
   }
   const loc = await getCharacterLocation(charId, { includeViewport: true });
+  if (loc && client) client.mapId = loc.mapId;
   if (loc) ws.send(JSON.stringify({ type: 'location_update', data: loc }));
   const newPlayers = getPlayersAtLocation(result.locationId, clients);
   ws.send(JSON.stringify({ type: 'players_update', players: newPlayers }));
@@ -486,6 +496,7 @@ async function handleMove(ws, clientId, client, charId, dir, clients) {
 
   // Send mover their new location
   const loc = await getCharacterLocation(charId);
+  if (loc && client) client.mapId = loc.mapId;
   if (loc) ws.send(JSON.stringify({ type: 'location_update', moved: true, data: loc }));
 
   // Send mover the player list for the new room
@@ -820,7 +831,7 @@ function handleMessage(ws, clientId, message, wss, clients) {
 
         ws.send(JSON.stringify({ type: 'inventory_update', items: invItems }));
         if (loc) {
-          if (client) client.locationId = loc.locationId;
+          if (client) { client.locationId = loc.locationId; client.mapId = loc.mapId; }
           ws.send(JSON.stringify({ type: 'location_update', data: loc }));
           // Send joining player the current player list
           const players = getPlayersAtLocation(loc.locationId, clients);
