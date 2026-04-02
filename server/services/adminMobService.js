@@ -132,7 +132,8 @@ async function updateMob(actorAdminId, mobId, changes) {
   }
 
   const ALLOWED = ['name', 'description', 'mob_type', 'level', 'max_health', 'behavior', 'stats_json', 'loot_json',
-                   'location_id', 'home_location_id', 'current_location_id', 'wander_w', 'wander_h', 'move_delay_ms'];
+                   'location_id', 'home_location_id', 'current_location_id', 'wander_w', 'wander_h', 'move_delay_ms',
+                   'image_filename'];
   const setClauses = [];
   const values = [];
 

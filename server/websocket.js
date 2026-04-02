@@ -182,10 +182,11 @@ function createWebSocketServer(server, options = {}) {
     const getLocData = async (locId) => {
       if (!locId) return null;
       const [mobs, loc] = await Promise.all([
-        db.query('SELECT id, name, mob_type, level, max_health, behavior, description FROM mobs WHERE current_location_id = ?', [locId]),
+        db.query('SELECT id, name, mob_type, level, max_health, behavior, description, image_filename FROM mobs WHERE current_location_id = ?', [locId]),
         db.queryOne('SELECT x_coord, y_coord FROM locations WHERE id = ?', [locId])
       ]);
-      return { locationId: locId, x: loc ? loc.x_coord : null, y: loc ? loc.y_coord : null, mobs: mobs || [] };
+      const mobList = (mobs || []).map(m => ({ ...m, image_url: m.image_filename ? `/img/mobs/${m.image_filename}` : null }));
+      return { locationId: locId, x: loc ? loc.x_coord : null, y: loc ? loc.y_coord : null, mobs: mobList };
     };
     const [fromData, toData] = await Promise.all([getLocData(fromLocationId), getLocData(toLocationId)]);
     // Broadcast only to players within minimap range of the affected tiles
@@ -363,7 +364,7 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
   const parallelQueries = [
     db.query('SELECT direction, is_door, door_name FROM location_exits WHERE location_id = ?', [location.id]),
     db.query('SELECT id, name, npc_type, description, dialogue_json FROM npcs WHERE location_id = ?', [location.id]),
-    db.query('SELECT id, name, mob_type, level, max_health, behavior, description FROM mobs WHERE current_location_id = ?', [location.id]),
+    db.query('SELECT id, name, mob_type, level, max_health, behavior, description, image_filename FROM mobs WHERE current_location_id = ?', [location.id]),
     db.query(
       `SELECT li.id AS location_item_id, li.item_id, li.quantity, i.name, i.icon, i.rarity, i.description
        FROM location_items li JOIN items i ON i.id = li.item_id
@@ -421,7 +422,8 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
       level: m.level || 1,
       max_health: m.max_health || 100,
       behavior: m.behavior || 'aggressive',
-      description: m.description || ''
+      description: m.description || '',
+      image_url: m.image_filename ? `/img/mobs/${m.image_filename}` : null
     })),
     groundItems: (groundItems || []).map(g => ({
       locationItemId: g.location_item_id,

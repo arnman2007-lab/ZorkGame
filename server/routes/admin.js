@@ -44,6 +44,7 @@ const charMgmt = require('../services/adminCharacterService');
 const tileMgmt = require('../services/adminTileService');
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
 
 // Multer config: store to public/img/tiles/, accept PNG/GIF/WEBP/JPG only, max 200KB
 const _tileUpload = multer({
@@ -58,6 +59,23 @@ const _tileUpload = multer({
   fileFilter: (req, file, cb) => {
     const ok = ['.png', '.gif', '.webp', '.jpg', '.jpeg'].includes(path.extname(file.originalname).toLowerCase());
     cb(ok ? null : new Error('Only PNG/GIF/WEBP/JPG allowed'), ok);
+  }
+});
+
+// Multer config for mob portraits: public/img/mobs/, max 512KB, PNG/JPG/WEBP/GIF
+const MOB_IMG_DIR = path.join(__dirname, '../../public/img/mobs');
+const _mobImgUpload = multer({
+  storage: multer.diskStorage({
+    destination: MOB_IMG_DIR,
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      cb(null, `mob_${Date.now()}_${Math.random().toString(36).slice(2)}${ext}`);
+    }
+  }),
+  limits: { fileSize: 512 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = ['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(path.extname(file.originalname).toLowerCase());
+    cb(ok ? null : new Error('Only PNG/JPG/WEBP/GIF allowed'), ok);
   }
 });
 
@@ -663,6 +681,41 @@ router.delete('/mobs/:id', authenticate, requireEditContent, async (req, res) =>
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.MOB,
       action: 'mob_deleted', details: { id: mobId }, ip: req.ip });
     return res.success({ message: 'Mob deleted' });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+/** POST /api/admin/mobs/:id/image — upload a mob portrait */
+router.post('/mobs/:id/image', authenticate, requireEditContent, (req, res) => {
+  const mobId = parseInt(req.params.id, 10);
+  _mobImgUpload.single('image')(req, res, async (err) => {
+    if (err) return res.error(err.message || 'Upload failed', {}, 400);
+    if (!req.file) return res.error('No file uploaded', {}, 400);
+    try {
+      const mob = await mobMgmt.getMob(mobId);
+      if (!mob) { fs.unlinkSync(req.file.path); return res.error('Mob not found', { code: ErrorCodes.NOT_FOUND }, 404); }
+      // Delete old image file if one exists
+      if (mob.image_filename) {
+        try { fs.unlinkSync(path.join(MOB_IMG_DIR, mob.image_filename)); } catch (_) {}
+      }
+      await mobMgmt.updateMob(req.user.id, mobId, { image_filename: req.file.filename });
+      actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.MOB,
+        action: 'mob_image_uploaded', details: { id: mobId, filename: req.file.filename }, ip: req.ip });
+      return res.success({ image_url: `/img/mobs/${req.file.filename}` });
+    } catch (e) { return res.error('Failed', {}, 500); }
+  });
+});
+
+/** DELETE /api/admin/mobs/:id/image — remove mob portrait */
+router.delete('/mobs/:id/image', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const mobId = parseInt(req.params.id, 10);
+    const mob = await mobMgmt.getMob(mobId);
+    if (!mob) return res.error('Mob not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    if (mob.image_filename) {
+      try { fs.unlinkSync(path.join(MOB_IMG_DIR, mob.image_filename)); } catch (_) {}
+      await mobMgmt.updateMob(req.user.id, mobId, { image_filename: null });
+    }
+    return res.success({ message: 'Image removed' });
   } catch (e) { return res.error('Failed', {}, 500); }
 });
 

@@ -531,6 +531,29 @@
 
             <!-- INFO TAB -->
             <div id="mob-tab-content-info">
+              <!-- Portrait upload -->
+              <div class="flex gap-3 mb-3 p-3 bg-slate-800/50 rounded border border-slate-700">
+                <div id="mob-img-preview-wrap" style="width:96px;height:96px;flex-shrink:0;background:rgb(30 41 59);border:1px solid rgb(71 85 105);border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden;">
+                  <span id="mob-img-placeholder" style="font-size:36px;">👹</span>
+                  <img id="mob-img-preview" src="" alt="" style="display:none;width:100%;height:100%;object-fit:cover;" />
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="text-xs font-medium text-slate-300 mb-1">Portrait Image</div>
+                  <div class="text-xs text-slate-500 mb-2">
+                    Recommended: <strong class="text-slate-400">256 × 256 px</strong><br>
+                    Max size: <strong class="text-slate-400">512 KB</strong><br>
+                    Formats: <strong class="text-slate-400">PNG, JPG, WEBP, GIF</strong>
+                  </div>
+                  <div class="flex gap-2 flex-wrap">
+                    <label class="cursor-pointer px-2 py-1 bg-slate-600 hover:bg-slate-500 border border-slate-500 rounded text-xs text-slate-200">
+                      📁 Upload
+                      <input id="mob-img-file" type="file" accept=".png,.jpg,.jpeg,.webp,.gif" class="hidden" onchange="handleMobImageUpload(this)" />
+                    </label>
+                    <button type="button" id="mob-img-remove-btn" onclick="handleMobImageRemove()" class="hidden px-2 py-1 bg-red-900/50 hover:bg-red-900 border border-red-800 rounded text-xs text-red-300">🗑 Remove</button>
+                  </div>
+                  <div id="mob-img-status" class="text-xs mt-1 text-slate-500"></div>
+                </div>
+              </div>
               <div class="grid grid-cols-2 gap-3">
                 <div class="col-span-2">
                   <label class="block text-xs text-slate-400 mb-1">Name *</label>
@@ -3749,6 +3772,7 @@ async function openMobModal(mobId) {
   document.getElementById('mob-location-id').value = '';
   document.getElementById('mob-location-label').textContent = 'No location assigned.';
 
+  _setMobImagePreview(null);
   if (!mobId) {
     document.getElementById('mob-name').value = '';
     document.getElementById('mob-desc').value = '';
@@ -3781,6 +3805,7 @@ async function openMobModal(mobId) {
       const loot = m.loot_json ? (typeof m.loot_json === 'string' ? JSON.parse(m.loot_json) : m.loot_json) : null;
       loadMobLootIntoUi(loot);
     } catch(e) { loadMobLootIntoUi(null); }
+    _setMobImagePreview(m.image_filename ? `/img/mobs/${m.image_filename}` : null);
     if (m.location_id) {
       document.getElementById('mob-location-id').value = m.location_id;
       if (m.x_coord != null) document.getElementById('mob-loc-x').value = m.x_coord;
@@ -3793,6 +3818,72 @@ async function openMobModal(mobId) {
     }
   }
   document.getElementById('mob-modal').classList.remove('hidden');
+}
+
+function _setMobImagePreview(url) {
+  const img = document.getElementById('mob-img-preview');
+  const placeholder = document.getElementById('mob-img-placeholder');
+  const removeBtn = document.getElementById('mob-img-remove-btn');
+  document.getElementById('mob-img-file').value = '';
+  document.getElementById('mob-img-status').textContent = '';
+  if (url) {
+    img.src = url;
+    img.style.display = 'block';
+    placeholder.style.display = 'none';
+    removeBtn.classList.remove('hidden');
+  } else {
+    img.src = '';
+    img.style.display = 'none';
+    placeholder.style.display = '';
+    removeBtn.classList.add('hidden');
+  }
+}
+
+async function handleMobImageUpload(input) {
+  if (!editingMobId) {
+    document.getElementById('mob-img-status').textContent = 'Save the mob first, then upload an image.';
+    input.value = '';
+    return;
+  }
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById('mob-img-status');
+  statusEl.textContent = 'Uploading…';
+  const form = new FormData();
+  form.append('image', file);
+  try {
+    const uploadHeaders = { 'x-csrf-token': getCsrfToken() };
+    if (adminState.token) uploadHeaders['Authorization'] = 'Bearer ' + adminState.token;
+    const res = await fetch(`/api/admin/mobs/${editingMobId}/image`, {
+      method: 'POST',
+      headers: uploadHeaders,
+      body: form
+    });
+    const json = await res.json();
+    if (json.status === 'success') {
+      _setMobImagePreview(json.data.image_url);
+      statusEl.textContent = 'Image uploaded ✓';
+    } else {
+      statusEl.textContent = 'Error: ' + (json.message || 'Upload failed');
+    }
+  } catch (e) {
+    statusEl.textContent = 'Upload failed — check file size/format.';
+  }
+}
+
+async function handleMobImageRemove() {
+  if (!editingMobId) return;
+  const statusEl = document.getElementById('mob-img-status');
+  statusEl.textContent = 'Removing…';
+  try {
+    const res = await apiFetch(`/api/admin/mobs/${editingMobId}/image`, 'DELETE');
+    if (res.status === 'success') {
+      _setMobImagePreview(null);
+      statusEl.textContent = 'Image removed.';
+    } else {
+      statusEl.textContent = 'Remove failed.';
+    }
+  } catch (e) { statusEl.textContent = 'Error removing image.'; }
 }
 
 function closeMobModal() {
