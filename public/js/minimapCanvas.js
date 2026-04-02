@@ -20,11 +20,12 @@ var MinimapCanvas = (function () {
   // Location marker colors
   var COLOR_MARKER_NPC      = '#06b6d4'; // cyan-500    – neutral NPC (centered diamond)
   var COLOR_MARKER_MERCHANT = '#eab308'; // yellow-500  – merchant NPC (centered diamond)
+  var COLOR_MARKER_MOB      = '#ef4444'; // red-500     – hostile mob (centered diamond)
   var COLOR_MARKER_ITEM     = '#22c55e'; // green-500   – item present (top-right corner dot)
   var COLOR_MARKER_EXIT     = '#3b82f6'; // blue-500    – exit present (bottom-left corner dot)
 
   // Valid marker types
-  var MARKER_TYPES = ['npc', 'merchant', 'item', 'exit'];
+  var MARKER_TYPES = ['npc', 'merchant', 'mob', 'item', 'exit'];
 
   // Zoom level configuration: each entry has gridSize (must be odd) and tileSize.
   // Level 1 = most zoomed out (many tiles, small pixels).
@@ -346,6 +347,11 @@ var MinimapCanvas = (function () {
       var mx = tileMarkers.npc ? cx + half + 1 : cx;
       _drawDiamond(ctx, mx, cy, half, COLOR_MARKER_MERCHANT);
     }
+    // Mob — red diamond (offset left of center if NPCs also present)
+    if (tileMarkers.mob) {
+      var mobX = (tileMarkers.npc || tileMarkers.merchant) ? cx - half - 1 : cx;
+      _drawDiamond(ctx, mobX, cy, half, COLOR_MARKER_MOB);
+    }
     // Item — small green dot, top-right corner
     if (tileMarkers.item) {
       ctx.fillStyle = COLOR_MARKER_ITEM;
@@ -358,11 +364,11 @@ var MinimapCanvas = (function () {
     }
   }
 
-  // _hasNpcMarkers: returns true if any tile has an npc or merchant marker.
+  // _hasNpcMarkers: returns true if any tile has an npc, merchant, or mob marker.
   function _hasNpcMarkers() {
     var keys = Object.keys(_markers);
     for (var i = 0; i < keys.length; i++) {
-      if (_markers[keys[i]].npc || _markers[keys[i]].merchant) return true;
+      if (_markers[keys[i]].npc || _markers[keys[i]].merchant || _markers[keys[i]].mob) return true;
     }
     return false;
   }
@@ -861,6 +867,7 @@ var MinimapCanvas = (function () {
     COLOR_BG:             COLOR_BG,
     COLOR_COORDS_TEXT:    COLOR_COORDS_TEXT,
     COLOR_MARKER_NPC:     COLOR_MARKER_NPC,
+    COLOR_MARKER_MOB:     COLOR_MARKER_MOB,
     COLOR_MARKER_ITEM:    COLOR_MARKER_ITEM,
     COLOR_MARKER_EXIT:    COLOR_MARKER_EXIT,
     MARKER_TYPES:         MARKER_TYPES,

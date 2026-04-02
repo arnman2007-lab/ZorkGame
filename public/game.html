@@ -1661,6 +1661,9 @@
                 });
                 MinimapCanvas.addTileMarkers(msg.data.x, msg.data.y, _npcMarkerTypes);
               }
+              if (Array.isArray(msg.data.mobs) && msg.data.mobs.length > 0 && msg.data.x != null && msg.data.y != null) {
+                MinimapCanvas.addTileMarkers(msg.data.x, msg.data.y, msg.data.mobs.map(function() { return 'mob'; }));
+              }
               if (msg.data.mapId != null) switchMinimapMap(msg.data.mapId);
               if (msg.data.x != null && msg.data.y != null) {
                 if (Array.isArray(msg.data.nearbyExits)) {
