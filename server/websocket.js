@@ -188,8 +188,8 @@ function createWebSocketServer(server, options = {}) {
       return { locationId: locId, x: loc ? loc.x_coord : null, y: loc ? loc.y_coord : null, mobs: mobs || [] };
     };
     const [fromData, toData] = await Promise.all([getLocData(fromLocationId), getLocData(toLocationId)]);
-    // Broadcast to every player on this map so all minimaps update regardless of position
-    broadcastToMap(mapId, { type: 'mob_moved', from: fromData, to: toData }, clients, null);
+    // Broadcast only to players within minimap range of the affected tiles
+    broadcastNearby(mapId, [fromData, toData], { type: 'mob_moved', from: fromData, to: toData }, clients, null);
   });
 
   // Start mob movement ticker
@@ -248,6 +248,26 @@ function broadcastToMap(mapId, message, clients, excludeClientId) {
   clients.forEach((c, cId) => {
     if (c.mapId === mapId && cId !== excludeClientId && c.ws.readyState === WebSocket.OPEN) {
       c.ws.send(str);
+    }
+  });
+}
+
+// Send only to players on the same map whose position is within `radius` tiles
+// of at least one of the provided {x, y} points (Chebyshev distance).
+// Keeps mob movement messages local — players far away don't receive them.
+const MOB_BROADCAST_RADIUS = 10; // slightly larger than max minimap half-width (7)
+function broadcastNearby(mapId, points, message, clients, excludeClientId) {
+  const str = JSON.stringify(message);
+  clients.forEach((c, cId) => {
+    if (c.mapId !== mapId || cId === excludeClientId || c.ws.readyState !== WebSocket.OPEN) return;
+    if (c.x == null || c.y == null) { c.ws.send(str); return; } // no position yet — send to be safe
+    for (const pt of points) {
+      if (pt && pt.x != null && pt.y != null) {
+        if (Math.abs(c.x - pt.x) <= MOB_BROADCAST_RADIUS && Math.abs(c.y - pt.y) <= MOB_BROADCAST_RADIUS) {
+          c.ws.send(str);
+          return;
+        }
+      }
     }
   });
 }
@@ -451,7 +471,7 @@ async function handleDoorEntry(ws, clientId, client, charId, exitId, clients) {
     broadcastToLocation(oldLocationId, { type: 'players_update', players: oldPlayers }, clients, clientId);
   }
   const loc = await getCharacterLocation(charId, { includeViewport: true });
-  if (loc && client) client.mapId = loc.mapId;
+  if (loc && client) { client.mapId = loc.mapId; client.x = loc.x; client.y = loc.y; }
   if (loc) ws.send(JSON.stringify({ type: 'location_update', data: loc }));
   const newPlayers = getPlayersAtLocation(result.locationId, clients);
   ws.send(JSON.stringify({ type: 'players_update', players: newPlayers }));
@@ -496,7 +516,7 @@ async function handleMove(ws, clientId, client, charId, dir, clients) {
 
   // Send mover their new location
   const loc = await getCharacterLocation(charId);
-  if (loc && client) client.mapId = loc.mapId;
+  if (loc && client) { client.mapId = loc.mapId; client.x = loc.x; client.y = loc.y; }
   if (loc) ws.send(JSON.stringify({ type: 'location_update', moved: true, data: loc }));
 
   // Send mover the player list for the new room
@@ -831,7 +851,7 @@ function handleMessage(ws, clientId, message, wss, clients) {
 
         ws.send(JSON.stringify({ type: 'inventory_update', items: invItems }));
         if (loc) {
-          if (client) { client.locationId = loc.locationId; client.mapId = loc.mapId; }
+          if (client) { client.locationId = loc.locationId; client.mapId = loc.mapId; client.x = loc.x; client.y = loc.y; }
           ws.send(JSON.stringify({ type: 'location_update', data: loc }));
           // Send joining player the current player list
           const players = getPlayersAtLocation(loc.locationId, clients);
