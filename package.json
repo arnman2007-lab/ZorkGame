@@ -323,6 +323,7 @@
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.1.1",
     "mysql2": "^3.16.1",
+    "sharp": "^0.34.5",
     "ws": "^8.19.0"
   },
   "devDependencies": {

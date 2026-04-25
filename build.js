@@ -79,6 +79,7 @@ const BUNDLES = {
     'itemNotificationBroadcaster.js',
     'npcNotificationBroadcaster.js',
     'serverAnnouncementDisplay.js',
+    'achievementNotification.js',
   ],
 };
 

@@ -13,6 +13,8 @@
 const express = require('express');
 const db = require('../database');
 const { authenticate } = require('../middleware/authMiddleware');
+const { verifyToken } = require('../utils/jwtHelper');
+const { isBlacklisted } = require('../utils/tokenBlacklist');
 const {
   validateAdminLogin, isAdmin, getAdmin, assignRole,
   removeAdmin, listAdmins, hasPermission, PERMISSION_LEVELS, ADMIN_AUTH_ERRORS,
@@ -23,7 +25,10 @@ const itemMgmt = require('../services/adminItemService');
 const npcMgmt = require('../services/adminNpcService');
 const mobMgmt = require('../services/adminMobService');
 const mobMovement = require('../services/mobMovementService');
+const spawnerMgmt = require('../services/adminSpawnerService');
 const questMgmt = require('../services/adminQuestService');
+const achievementMgmt = require('../services/adminAchievementService');
+const achievementGame = require('../services/achievementGameService');
 const mapMgmt = require('../services/adminMapService');
 const { ErrorCodes } = require('../utils/responseFormatter');
 const actionLog = require('../services/adminActionLog');
@@ -42,6 +47,14 @@ const pathfinding = require('../services/pathfindingService');
 const maintenanceMgmt = require('../services/adminMaintenanceService');
 const charMgmt = require('../services/adminCharacterService');
 const tileMgmt = require('../services/adminTileService');
+const imageLib = require('../services/imageLibraryService');
+const bankService = require('../services/bankService');
+const adminAlerts = require('../services/adminAlertService');
+const contactCategories = require('../services/contactCategoryService');
+const itemHistory = require('../services/itemHistoryService');
+const supportTickets = require('../services/supportTicketService');
+const wsAdmin = require('../wsAdmin');
+const adminEvents = require('../adminEvents');
 const multer = require('multer');
 const path = require('path');
 const fs = require('fs');
@@ -576,6 +589,19 @@ router.get('/npcs', authenticate, requireViewPlayers, async (req, res) => {
   } catch (e) { return res.error('Failed', {}, 500); }
 });
 
+/** GET /api/admin/npcs/typeahead?q= — returns [{id, name}] for NPC ID pickers */
+router.get('/npcs/typeahead', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const q = (req.query.q || '').trim();
+    if (!q) return res.success({ npcs: [] });
+    const rows = await db.query(
+      'SELECT id, name FROM npcs WHERE name LIKE ? ORDER BY name LIMIT 20',
+      [`%${q}%`]
+    );
+    return res.success({ npcs: (rows || []).map(r => ({ id: r.id, name: r.name })) });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
 /** GET /api/admin/npcs/:id */
 router.get('/npcs/:id', authenticate, requireViewPlayers, async (req, res) => {
   try {
@@ -719,57 +745,369 @@ router.delete('/mobs/:id/image', authenticate, requireEditContent, async (req, r
   } catch (e) { return res.error('Failed', {}, 500); }
 });
 
+// ─── Mob Spawners ─────────────────────────────────────────────────────────────
+
+/** GET /api/admin/spawners */
+router.get('/spawners', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const spawners = await spawnerMgmt.listSpawners();
+    return res.success({ spawners });
+  } catch (e) { return res.error('Failed to list spawners', {}, 500); }
+});
+
+/** GET /api/admin/spawners/:id */
+router.get('/spawners/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const spawner = await spawnerMgmt.getSpawner(parseInt(req.params.id, 10));
+    if (!spawner) return res.error('Spawner not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    return res.success({ spawner });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+/** POST /api/admin/spawners */
+router.post('/spawners', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await spawnerMgmt.createSpawner(req.body);
+    if (!result.success) return res.error(result.message || result.error, { code: result.error }, 400);
+    // Reload movement service so the new mob instance starts moving immediately
+    await mobMovement.reloadMob(result.spawner.instance_mob_id);
+    return res.success({ spawner: result.spawner });
+  } catch (e) { console.error('[spawners POST]', e); return res.error('Failed to create spawner', {}, 500); }
+});
+
+/** PUT /api/admin/spawners/:id */
+router.put('/spawners/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await spawnerMgmt.updateSpawner(parseInt(req.params.id, 10), req.body);
+    if (!result.success) return res.error(result.message || result.error, { code: result.error }, 400);
+    const instanceId = result.spawner.instance_mob_id;
+    if (instanceId) {
+      if (!result.isActive) {
+        // Spawner deactivated — pull mob out of the world immediately
+        mobMovement.removeMob(instanceId);
+      } else {
+        // Spawner active — (re)load into movement service
+        await mobMovement.reloadMob(instanceId);
+      }
+    }
+    return res.success({ spawner: result.spawner });
+  } catch (e) { console.error('[spawners PUT]', e); return res.error('Failed to update spawner', {}, 500); }
+});
+
+/** DELETE /api/admin/spawners/:id */
+router.delete('/spawners/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const spawner = await spawnerMgmt.getSpawner(parseInt(req.params.id, 10));
+    if (!spawner) return res.error('Spawner not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    if (spawner.instance_mob_id) mobMovement.removeMob(spawner.instance_mob_id);
+    const result = await spawnerMgmt.deleteSpawner(parseInt(req.params.id, 10));
+    if (!result.success) return res.error(result.error, {}, 400);
+    return res.success({ message: 'Spawner deleted' });
+  } catch (e) { return res.error('Failed to delete spawner', {}, 500); }
+});
+
+// ─── Item Image Upload ────────────────────────────────────────────────────────
+
+const ITEM_IMG_DIR = path.join(__dirname, '../../public/img/items');
+if (!fs.existsSync(ITEM_IMG_DIR)) fs.mkdirSync(ITEM_IMG_DIR, { recursive: true });
+
+const _itemImgUpload = multer({
+  storage: multer.diskStorage({
+    destination: ITEM_IMG_DIR,
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      cb(null, `item_${Date.now()}_${Math.random().toString(36).slice(2)}${ext}`);
+    }
+  }),
+  limits: { fileSize: 512 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ok = ['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(path.extname(file.originalname).toLowerCase());
+    cb(ok ? null : new Error('Only PNG/JPG/WEBP/GIF allowed'), ok);
+  }
+});
+
+/** POST /api/admin/items/:id/image — upload an item image */
+router.post('/items/:id/image', authenticate, requireEditContent, (req, res) => {
+  const itemId = parseInt(req.params.id, 10);
+  _itemImgUpload.single('image')(req, res, async (err) => {
+    if (err) return res.error(err.message || 'Upload failed', {}, 400);
+    if (!req.file) return res.error('No file uploaded', {}, 400);
+    try {
+      const item = await itemMgmt.getItem(itemId);
+      if (!item) { fs.unlinkSync(req.file.path); return res.error('Item not found', { code: ErrorCodes.NOT_FOUND }, 404); }
+      if (item.image_filename) {
+        try { fs.unlinkSync(path.join(ITEM_IMG_DIR, item.image_filename)); } catch (_) {}
+      }
+      await itemMgmt.updateItem(req.user.id, itemId, { image_filename: req.file.filename });
+      actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.ITEM || 'item',
+        action: 'item_image_uploaded', details: { id: itemId, filename: req.file.filename }, ip: req.ip });
+      return res.success({ image_url: `/img/items/${req.file.filename}` });
+    } catch (e) { return res.error('Failed', {}, 500); }
+  });
+});
+
+/** DELETE /api/admin/items/:id/image — remove item image */
+router.delete('/items/:id/image', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const itemId = parseInt(req.params.id, 10);
+    const item = await itemMgmt.getItem(itemId);
+    if (!item) return res.error('Item not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    if (item.image_filename) {
+      try { fs.unlinkSync(path.join(ITEM_IMG_DIR, item.image_filename)); } catch (_) {}
+      await itemMgmt.updateItem(req.user.id, itemId, { image_filename: null });
+    }
+    return res.success({ message: 'Image removed' });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+/** POST /api/admin/items/:id/assign-library-image — assign a library image to an item */
+router.post('/items/:id/assign-library-image', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const itemId = parseInt(req.params.id, 10);
+    const { image_library_id } = req.body || {};
+    if (!image_library_id) return res.error('image_library_id required', {}, 400);
+
+    const item = await itemMgmt.getItem(itemId);
+    if (!item) return res.error('Item not found', { code: ErrorCodes.NOT_FOUND }, 404);
+
+    // Get library image info
+    const libRow = await db.queryOne('SELECT id, mime_type FROM image_library WHERE id = ?', [image_library_id]);
+    if (!libRow) return res.error('Library image not found', {}, 404);
+
+    const ext = libRow.mime_type === 'image/jpeg' || libRow.mime_type === 'image/jpg' ? 'jpg'
+              : libRow.mime_type === 'image/gif'  ? 'gif'
+              : libRow.mime_type === 'image/webp' ? 'webp' : 'png';
+
+    // Source: prefer icon preset (48×48), fall back to original
+    const iconPath = path.join(__dirname, '../../public/img/library', `${libRow.id}_icon.png`);
+    const origPath = path.join(__dirname, '../../public/img/library', `${libRow.id}_original.${ext}`);
+    const srcPath  = fs.existsSync(iconPath) ? iconPath : origPath;
+    if (!fs.existsSync(srcPath)) return res.error('Library image file not found on disk', {}, 404);
+
+    // Copy to img/items/ with a stable name tied to the library id
+    const destFilename = `lib_${libRow.id}_icon.png`;
+    const destPath = path.join(ITEM_IMG_DIR, destFilename);
+
+    // Remove old item image if different
+    if (item.image_filename && item.image_filename !== destFilename) {
+      try { fs.unlinkSync(path.join(ITEM_IMG_DIR, item.image_filename)); } catch (_) {}
+    }
+
+    fs.copyFileSync(srcPath, destPath);
+    await itemMgmt.updateItem(req.user.id, itemId, { image_filename: destFilename });
+
+    return res.success({ image_url: `/img/items/${destFilename}` });
+  } catch (e) { console.error('[assign-library-image]', e.message); return res.error('Failed', {}, 500); }
+});
+
 // ─── Quest Management ─────────────────────────────────────────────────────────
 
+/** GET /api/admin/quests/search?q=X — lightweight name search for linking UI */
+router.get('/quests/search', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const q = (req.query.q || '').trim();
+    if (!q) return res.success({ results: [] });
+    const rows = await db.query(
+      'SELECT id, name, quest_type FROM quests WHERE name LIKE ? ORDER BY name LIMIT 20',
+      [`%${q}%`]
+    );
+    return res.success({ results: rows || [] });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** GET /api/admin/npcs/:id/quests — quests linked to this NPC */
+router.get('/npcs/:id/quests', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const rows = await db.query(
+      'SELECT id, name, quest_type, min_level FROM quests WHERE npc_id = ? ORDER BY name',
+      [parseInt(req.params.id, 10)]
+    );
+    return res.success({ quests: rows || [] });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
 /** GET /api/admin/quests */
-router.get('/quests', authenticate, requireViewPlayers, (req, res) => {
-  const { search = '', quest_type = '', is_hidden, is_unique, limit, offset } = req.query;
-  const opts = { search, quest_type, limit: parseInt(limit, 10) || 50, offset: parseInt(offset, 10) || 0 };
-  if (is_hidden === 'true')  opts.is_hidden = true;
-  if (is_hidden === 'false') opts.is_hidden = false;
-  if (is_unique === 'true')  opts.is_unique = true;
-  if (is_unique === 'false') opts.is_unique = false;
-  const quests = questMgmt.listQuests(opts);
-  const total = questMgmt.countQuests(search, quest_type);
-  return res.success({ quests, total, types: questMgmt.QUEST_TYPES });
+router.get('/quests', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const { search = '', quest_type = '', is_hidden, is_unique, limit, offset } = req.query;
+    const opts = { search, quest_type, limit: parseInt(limit, 10) || 50, offset: parseInt(offset, 10) || 0 };
+    if (is_hidden === 'true')  opts.is_hidden = true;
+    if (is_hidden === 'false') opts.is_hidden = false;
+    if (is_unique === 'true')  opts.is_unique = true;
+    if (is_unique === 'false') opts.is_unique = false;
+    const [quests, total] = await Promise.all([
+      questMgmt.listQuests(opts),
+      questMgmt.countQuests(search, quest_type)
+    ]);
+    return res.success({ quests, total, types: questMgmt.QUEST_TYPES });
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** GET /api/admin/quests/:id */
-router.get('/quests/:id', authenticate, requireViewPlayers, (req, res) => {
-  const q = questMgmt.getQuest(parseInt(req.params.id, 10));
-  if (!q) return res.error('Quest not found', { code: ErrorCodes.NOT_FOUND }, 404);
-  return res.success({ quest: q });
+router.get('/quests/:id', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const q = await questMgmt.getQuest(parseInt(req.params.id, 10));
+    if (!q) return res.error('Quest not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    return res.success({ quest: q });
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** POST /api/admin/quests */
-router.post('/quests', authenticate, requireEditContent, (req, res) => {
-  const result = questMgmt.createQuest(req.user.id, req.body || {});
-  if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
-  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
-    action: 'quest_created', details: { id: result.quest.id, name: result.quest.name }, ip: req.ip });
-  return res.success({ quest: result.quest }, 201);
+router.post('/quests', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await questMgmt.createQuest(req.user.id, req.body || {});
+    if (!result.success) return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'quest_created', details: { id: result.quest.id, name: result.quest.name }, ip: req.ip });
+    return res.success({ quest: result.quest }, 201);
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** PATCH /api/admin/quests/:id */
-router.patch('/quests/:id', authenticate, requireEditContent, (req, res) => {
-  const result = questMgmt.updateQuest(req.user.id, parseInt(req.params.id, 10), req.body || {});
-  if (!result.success) {
-    if (result.error === questMgmt.QUEST_ERRORS.NOT_FOUND) return res.error('Quest not found', { code: ErrorCodes.NOT_FOUND }, 404);
-    return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
-  }
-  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
-    action: 'quest_updated', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
-  return res.success({ quest: result.quest });
+router.patch('/quests/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await questMgmt.updateQuest(req.user.id, parseInt(req.params.id, 10), req.body || {});
+    if (!result.success) {
+      if (result.error === questMgmt.QUEST_ERRORS.NOT_FOUND) return res.error('Quest not found', { code: ErrorCodes.NOT_FOUND }, 404);
+      return res.error(result.error, { code: ErrorCodes.VALIDATION_ERROR }, 400);
+    }
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'quest_updated', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+    return res.success({ quest: result.quest });
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
 
 /** DELETE /api/admin/quests/:id */
-router.delete('/quests/:id', authenticate, requireEditContent, (req, res) => {
-  const result = questMgmt.deleteQuest(req.user.id, parseInt(req.params.id, 10));
-  if (!result.success) return res.error('Quest not found', { code: ErrorCodes.NOT_FOUND }, 404);
-  actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
-    action: 'quest_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
-  return res.success({ message: 'Quest deleted' });
+router.delete('/quests/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await questMgmt.deleteQuest(req.user.id, parseInt(req.params.id, 10));
+    if (!result.success) return res.error('Quest not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'quest_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+    return res.success({ message: 'Quest deleted' });
+  } catch (e) { return res.error(e.message, {}, 500); }
 });
+
+// ─── Achievement Management ────────────────────────────────────────────────────
+
+/** GET /api/admin/achievements */
+router.get('/achievements', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const { search = '', type = '', limit, offset } = req.query;
+    const opts = { search, type, limit: parseInt(limit, 10) || 50, offset: parseInt(offset, 10) || 0 };
+    const [achievements, total] = await Promise.all([
+      achievementMgmt.listAchievements(opts),
+      achievementMgmt.countAchievements(search, type)
+    ]);
+    return res.success({ achievements, total, types: achievementMgmt.ACHIEVEMENT_TYPES });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** GET /api/admin/achievements/:id */
+router.get('/achievements/:id', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const a = await achievementMgmt.getAchievement(parseInt(req.params.id, 10));
+    if (!a) return res.error('Achievement not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    return res.success({ achievement: a });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** POST /api/admin/achievements */
+router.post('/achievements', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await achievementMgmt.createAchievement(req.user.id, req.body || {});
+    if (!result.success) return res.error(result.error, {}, 400);
+    achievementGame.invalidateCache();
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'achievement_created', details: { id: result.achievement.id, name: result.achievement.name }, ip: req.ip });
+    return res.success({ achievement: result.achievement }, 201);
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** PATCH /api/admin/achievements/:id */
+router.patch('/achievements/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await achievementMgmt.updateAchievement(req.user.id, parseInt(req.params.id, 10), req.body || {});
+    if (!result.success) {
+      if (result.error === achievementMgmt.ERRORS.NOT_FOUND) return res.error('Achievement not found', { code: ErrorCodes.NOT_FOUND }, 404);
+      return res.error(result.error, {}, 400);
+    }
+    achievementGame.invalidateCache();
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'achievement_updated', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+    return res.success({ achievement: result.achievement });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** DELETE /api/admin/achievements/:id */
+router.delete('/achievements/:id', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const result = await achievementMgmt.deleteAchievement(req.user.id, parseInt(req.params.id, 10));
+    if (!result.success) return res.error('Achievement not found', { code: ErrorCodes.NOT_FOUND }, 404);
+    achievementGame.invalidateCache();
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
+      action: 'achievement_deleted', details: { id: parseInt(req.params.id, 10) }, ip: req.ip });
+    return res.success({ message: 'Achievement deleted' });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+// ─── Autocomplete ─────────────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/autocomplete?type=kill&q=mou
+ * Returns up to 20 name suggestions based on objective type:
+ *   kill     → mobs + npcs
+ *   gather   → items
+ *   deliver  → items
+ *   talk     → npcs
+ *   explore  → locations (title)
+ */
+router.get('/autocomplete', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const q    = (req.query.q || '').trim();
+    const type = (req.query.type || '').toLowerCase();
+    if (!q || q.length < 1) return res.success({ results: [] });
+
+    const like = `%${q}%`;
+    let rows = [];
+
+    if (type === 'kill') {
+      const [mobs, npcs] = await Promise.all([
+        db.query('SELECT COALESCE(display_name, name) AS label FROM mobs WHERE COALESCE(display_name, name) LIKE ? GROUP BY label ORDER BY label LIMIT 20', [like]),
+        db.query('SELECT name AS label FROM npcs WHERE name LIKE ? ORDER BY name LIMIT 20', [like])
+      ]);
+      const seen = new Set();
+      for (const r of [...(mobs||[]), ...(npcs||[])]) {
+        if (!seen.has(r.label)) { seen.add(r.label); rows.push(r.label); }
+      }
+      rows = rows.slice(0, 20);
+    } else if (type === 'gather' || type === 'deliver') {
+      const items = await db.query('SELECT name AS label FROM items WHERE name LIKE ? ORDER BY name LIMIT 20', [like]);
+      rows = (items || []).map(r => r.label);
+    } else if (type === 'talk') {
+      const npcs = await db.query('SELECT name AS label FROM npcs WHERE name LIKE ? ORDER BY name LIMIT 20', [like]);
+      rows = (npcs || []).map(r => r.label);
+    } else if (type === 'explore') {
+      const locs = await db.query('SELECT title AS label FROM locations WHERE title LIKE ? ORDER BY title LIMIT 20', [like]);
+      rows = (locs || []).map(r => r.label);
+    } else {
+      // Generic fallback — search everything
+      const [mobs, npcs, items] = await Promise.all([
+        db.query('SELECT COALESCE(display_name, name) AS label FROM mobs WHERE COALESCE(display_name, name) LIKE ? LIMIT 10', [like]),
+        db.query('SELECT name AS label FROM npcs WHERE name LIKE ? LIMIT 10', [like]),
+        db.query('SELECT name AS label FROM items WHERE name LIKE ? LIMIT 10', [like])
+      ]);
+      const seen = new Set();
+      for (const r of [...(mobs||[]), ...(npcs||[]), ...(items||[])]) {
+        if (!seen.has(r.label)) { seen.add(r.label); rows.push(r.label); }
+      }
+      rows = rows.slice(0, 20);
+    }
+
+    return res.success({ results: rows });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
 
 // ─── Map Management ───────────────────────────────────────────────────────────
 
@@ -848,12 +1186,13 @@ router.delete('/maps/:id', authenticate, requireEditContent, async (req, res) =>
 /** GET /api/admin/maps/:mapId/locations
  *  ?x=&y=               → single location lookup
  *  ?x_min=&y_min=&x_max=&y_max=  → viewport rectangle (used by map grid editor)
+ *  ?search=&limit=      → name search (used by spawner picker)
  *  (no params)          → all locations up to 2000
  */
 router.get('/maps/:mapId/locations', authenticate, requireViewPlayers, async (req, res) => {
   try {
     const mapId = parseInt(req.params.mapId, 10);
-    const { x, y, x_min, y_min, x_max, y_max } = req.query;
+    const { x, y, x_min, y_min, x_max, y_max, search, limit } = req.query;
 
     if (x !== undefined && y !== undefined) {
       const loc = await mapMgmt.getLocationAt(mapId, Number(x), Number(y));
@@ -864,6 +1203,16 @@ router.get('/maps/:mapId/locations', authenticate, requireViewPlayers, async (re
     if (x_min !== undefined && y_min !== undefined && x_max !== undefined && y_max !== undefined) {
       const locations = await mapMgmt.getLocationsInViewport(mapId, Number(x_min), Number(y_min), Number(x_max), Number(y_max));
       return res.success({ locations, total: locations.length });
+    }
+
+    if (search !== undefined) {
+      const lim = Math.min(100, parseInt(limit) || 30);
+      const rows = await db.query(
+        `SELECT id, title, x_coord, y_coord FROM locations
+         WHERE map_id = ? AND title LIKE ? ORDER BY title ASC LIMIT ${lim}`,
+        [mapId, `%${search}%`]
+      );
+      return res.success({ locations: rows || [], total: (rows || []).length });
     }
 
     const locations = await mapMgmt.getLocationsForMap(mapId);
@@ -926,6 +1275,21 @@ router.post('/maps/:mapId/auto-connect-exits', authenticate, requireEditContent,
 /** GET /api/admin/maps/:mapId/locations/:locId/exits
  *  Returns full exit details for a location including door data.
  */
+/** GET /api/admin/maps/location-by-id/:locId — look up any location by its ID across all maps */
+router.get('/maps/location-by-id/:locId', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const locId = parseInt(req.params.locId, 10);
+    if (!locId) return res.error('Invalid location ID', {}, 400);
+    const loc = await db.queryOne(
+      `SELECT l.id, l.title, l.x_coord, l.y_coord, l.map_id, m.name AS map_name
+       FROM locations l JOIN maps m ON m.id = l.map_id WHERE l.id = ?`,
+      [locId]
+    );
+    if (!loc) return res.notFound('Location not found');
+    return res.success({ location: loc });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
 router.get('/maps/:mapId/locations/:locId/exits', authenticate, async (req, res) => {
   try {
     const locId = parseInt(req.params.locId, 10);
@@ -1805,9 +2169,12 @@ router.post('/characters/:charId/whisper', authenticate, async (req, res) => {
   try {
     const admin = getAdmin(req.user.id);
     const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const reason = (req.body && req.body.reason) || '';
     const result = await charMgmt.sendWhisper(req.params.charId, req.body.message || '', username);
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
       action: 'char_whisper', details: { charId: req.params.charId, message: req.body.message }, ip: req.ip });
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'whisper',
+      { message: req.body.message }, reason || `Sent admin message: "${req.body.message}"`);
     return res.success(result);
   } catch (e) { return res.error('Failed', {}, 500); }
 });
@@ -1820,10 +2187,15 @@ router.post('/characters/:charId/give-item', authenticate, async (req, res) => {
   if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
   if (!hasPermission(req.user.id, 'canEditPlayers')) return res.error('canEditPlayers required', {}, 403);
   try {
+    const admin = getAdmin(req.user.id);
+    const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const reason = (req.body && req.body.reason) || '';
     const result = await charMgmt.giveItem(req.params.charId, req.body.itemId, req.body.quantity || 1);
     if (!result.success) return res.error(result.error || 'Failed', {}, 400);
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
       action: 'char_give_item', details: { charId: req.params.charId, itemId: req.body.itemId, quantity: req.body.quantity }, ip: req.ip });
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'give_item',
+      { itemId: req.body.itemId, itemName: result.itemName, quantity: req.body.quantity || 1 }, reason);
     return res.success(result);
   } catch (e) { return res.error('Failed', {}, 500); }
 });
@@ -1836,10 +2208,57 @@ router.post('/characters/:charId/give-currency', authenticate, async (req, res) 
   if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
   if (!hasPermission(req.user.id, 'canEditPlayers')) return res.error('canEditPlayers required', {}, 403);
   try {
+    const admin = getAdmin(req.user.id);
+    const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const reason = (req.body && req.body.reason) || '';
     const result = await charMgmt.giveCurrency(req.params.charId, req.body.copperAmount);
     if (!result.success) return res.error(result.error || 'Failed', {}, 400);
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
       action: 'char_give_currency', details: { charId: req.params.charId, copper: req.body.copperAmount }, ip: req.ip });
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'give_currency',
+      { copper: req.body.copperAmount }, reason);
+    return res.success(result);
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+/**
+ * POST /api/admin/characters/:charId/give-stat-points
+ * Give (or remove) stat points. Body: { amount }
+ */
+router.post('/characters/:charId/give-stat-points', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  if (!hasPermission(req.user.id, 'canEditPlayers')) return res.error('canEditPlayers required', {}, 403);
+  try {
+    const admin = getAdmin(req.user.id);
+    const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const reason = (req.body && req.body.reason) || '';
+    const result = await charMgmt.giveStatPoints(req.params.charId, req.body.amount);
+    if (!result.success) return res.error(result.error || 'Failed', {}, 400);
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
+      action: 'char_give_stat_points', details: { charId: req.params.charId, amount: req.body.amount }, ip: req.ip });
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'give_stat_points',
+      { amount: req.body.amount }, reason);
+    return res.success(result);
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+/**
+ * POST /api/admin/characters/:charId/give-skill-points
+ * Give (or remove) skill points. Body: { amount }
+ */
+router.post('/characters/:charId/give-skill-points', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  if (!hasPermission(req.user.id, 'canEditPlayers')) return res.error('canEditPlayers required', {}, 403);
+  try {
+    const admin = getAdmin(req.user.id);
+    const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const reason = (req.body && req.body.reason) || '';
+    const result = await charMgmt.giveSkillPoints(req.params.charId, req.body.amount);
+    if (!result.success) return res.error(result.error || 'Failed', {}, 400);
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
+      action: 'char_give_skill_points', details: { charId: req.params.charId, amount: req.body.amount }, ip: req.ip });
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'give_skill_points',
+      { amount: req.body.amount }, reason);
     return res.success(result);
   } catch (e) { return res.error('Failed', {}, 500); }
 });
@@ -1852,10 +2271,15 @@ router.delete('/characters/:charId/inventory/:invId', authenticate, async (req, 
   if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
   if (!hasPermission(req.user.id, 'canEditPlayers')) return res.error('canEditPlayers required', {}, 403);
   try {
+    const admin = getAdmin(req.user.id);
+    const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const reason = (req.body && req.body.reason) || (req.query && req.query.reason) || '';
     const result = await charMgmt.removeInventoryItem(req.params.charId, req.params.invId);
     if (!result.success) return res.error(result.error || 'Not found', {}, 404);
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
       action: 'char_remove_item', details: { charId: req.params.charId, invId: req.params.invId }, ip: req.ip });
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'remove_item',
+      { invId: req.params.invId, itemName: result.itemName }, reason);
     return res.success(result);
   } catch (e) { return res.error('Failed', {}, 500); }
 });
@@ -1868,11 +2292,15 @@ router.post('/characters/:charId/teleport', authenticate, async (req, res) => {
   if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
   if (!hasPermission(req.user.id, 'canEditPlayers')) return res.error('canEditPlayers required', {}, 403);
   try {
-    const { mapId, x, y } = req.body || {};
+    const admin = getAdmin(req.user.id);
+    const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const { mapId, x, y, reason } = req.body || {};
     const result = await charMgmt.teleportCharacter(req.params.charId, mapId, parseInt(x), parseInt(y));
     if (!result.success) return res.error(result.error || 'Failed', {}, 400);
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.PLAYER,
       action: 'char_teleport', details: { charId: req.params.charId, mapId, x, y }, ip: req.ip });
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'teleport',
+      { mapId, x, y }, reason || '');
     return res.success(result);
   } catch (e) { return res.error('Failed', {}, 500); }
 });
@@ -1890,19 +2318,95 @@ router.post('/characters/:charId/lock', authenticate, requireBan, async (req, re
     if (!result.success) return res.error(result.error || 'Failed', {}, 400);
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.BAN,
       action: 'char_locked', details: { charId: req.params.charId, reason, durationHours }, ip: req.ip });
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'lock',
+      { durationHours: durationHours || 'indefinite' }, reason || '');
     return res.success(result);
   } catch (e) { return res.error('Failed', {}, 500); }
 });
 
 /**
  * DELETE /api/admin/characters/:charId/lock
- * Unlock a character.
+ * Unlock a character. Body: { reason }
  */
 router.delete('/characters/:charId/lock', authenticate, requireBan, async (req, res) => {
   try {
+    const admin = getAdmin(req.user.id);
+    const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const reason = (req.body && req.body.reason) || '';
     const result = await charMgmt.unlockCharacter(req.params.charId);
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.BAN,
       action: 'char_unlocked', details: { charId: req.params.charId }, ip: req.ip });
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'unlock', {}, reason);
+    return res.success(result);
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+// ── Character history / reopen routes ─────────────────────────────────────────
+
+router.get('/characters/:charId/changelog', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const rows = await charMgmt.getChangelog(req.params.charId,
+      { limit: parseInt(req.query.limit)||50, offset: parseInt(req.query.offset)||0 });
+    return res.success({ changelog: rows });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+router.get('/characters/:charId/completed-quests', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const quests = await charMgmt.getCompletedQuests(req.params.charId);
+    return res.success({ quests });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+router.get('/characters/:charId/completed-achievements', authenticate, requireViewPlayers, async (req, res) => {
+  try {
+    const achievements = await charMgmt.getCompletedAchievements(req.params.charId);
+    return res.success({ achievements });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+router.post('/characters/:charId/quests/:questId/abandon', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  if (!hasPermission(req.user.id, 'canEditPlayers')) return res.error('canEditPlayers required', {}, 403);
+  try {
+    const admin = getAdmin(req.user.id);
+    const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const result = await charMgmt.abandonQuest(req.params.charId, req.params.questId);
+    if (!result.success) return res.error(result.error || 'Failed', {}, 400);
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'abandon_quest',
+      { questId: req.params.questId }, 'Admin abandoned active quest');
+    return res.success(result);
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+router.post('/characters/:charId/quests/:questId/reopen', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  if (!hasPermission(req.user.id, 'canEditPlayers')) return res.error('canEditPlayers required', {}, 403);
+  try {
+    const admin = getAdmin(req.user.id);
+    const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const reason = (req.body && req.body.reason) || '';
+    const result = await charMgmt.reopenQuest(req.params.charId, req.params.questId);
+    if (!result.success) return res.error(result.error || 'Failed', {}, 400);
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'reopen_quest',
+      { questId: req.params.questId }, reason);
+    return res.success(result);
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+router.post('/characters/:charId/achievements/:achId/reopen', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  if (!hasPermission(req.user.id, 'canEditPlayers')) return res.error('canEditPlayers required', {}, 403);
+  try {
+    const admin = getAdmin(req.user.id);
+    const username = (admin && admin.username) || `admin#${req.user.id}`;
+    const reason = (req.body && req.body.reason) || '';
+    const result = await charMgmt.reopenAchievement(req.params.charId, req.params.achId);
+    if (!result.success) return res.error(result.error || 'Failed', {}, 400);
+    // Flush the in-memory progress cache so the game service re-reads from DB
+    achievementGame.invalidateCharState(parseInt(req.params.charId));
+    await charMgmt.logChange(req.params.charId, req.user.id, username, 'reopen_achievement',
+      { achievementId: req.params.achId }, reason);
     return res.success(result);
   } catch (e) { return res.error('Failed', {}, 500); }
 });
@@ -2037,6 +2541,354 @@ router.delete('/tile-sprites/:id', authenticate, requireEditContent, async (req,
     actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.CONTENT,
       action: 'tile_sprite_deleted', details: { id: req.params.id }, ip: req.ip });
     return res.success({});
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+// ── Server Settings ──────────────────────────────────────────────────────────
+const serverSettings = require('../services/serverSettingsService');
+const timeOfDay = require('../services/timeOfDayService');
+
+/** GET /api/admin/settings — get all server settings */
+router.get('/settings', authenticate, async (req, res) => {
+  try {
+    const settings = await serverSettings.getAll();
+    return res.success({ settings });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** POST /api/admin/settings — update one or more server settings */
+router.post('/settings', authenticate, requireEditContent, async (req, res) => {
+  try {
+    const updates = req.body;
+    if (!updates || typeof updates !== 'object') return res.error('Invalid body', {}, 400);
+    await serverSettings.setMany(updates);
+    // Apply time settings live (no restart needed)
+    if ('time_real_seconds_per_game_hour' in updates || 'time_start_hour' in updates) {
+      const s = await serverSettings.getAll();
+      const secsPerHour = parseFloat(s.time_real_seconds_per_game_hour || '60');
+      const startHour   = parseInt(s.time_start_hour || '8', 10);
+      timeOfDay.stop();
+      timeOfDay.setConfig({ realSecondsPerGameHour: secsPerHour, startHour });
+      // Keep current day/time — don't reset to startHour when only speed changes
+      const cur = timeOfDay.getCurrentTime();
+      timeOfDay.setTime(cur.hour, cur.minute, cur.day);
+      timeOfDay.start();
+    }
+    actionLog.logAction({ adminUserId: req.user.id, category: actionLog.ACTION_CATEGORIES.SERVER,
+      action: 'server_settings_updated', details: updates, ip: req.ip });
+    const settings = await serverSettings.getAll();
+    return res.success({ settings });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+// ── Image Library ─────────────────────────────────────────────────────────────
+
+const LIBRARY_IMG_DIR = path.join(__dirname, '../../public/img/library');
+const _libUpload = multer({
+  storage: multer.memoryStorage(), // keep in buffer so sharp can process
+  limits: { fileSize: 5 * 1024 * 1024 }, // 5MB max
+  fileFilter: (req, file, cb) => {
+    const ok = ['.png', '.jpg', '.jpeg', '.webp', '.gif'].includes(
+      path.extname(file.originalname).toLowerCase()
+    );
+    cb(ok ? null : new Error('Only PNG/JPG/WEBP/GIF allowed'), ok);
+  }
+});
+
+/** POST /api/admin/image-library — upload a new image */
+router.post('/image-library', authenticate, _libUpload.single('image'), async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  if (!req.file) return res.error('No file uploaded', {}, 400);
+  try {
+    const result = await imageLib.uploadImage(
+      req.file.buffer,
+      req.file.originalname,
+      req.file.mimetype,
+      (req.body.display_name || '').trim(),
+      (req.body.group_name  || '').trim() || 'Uncategorized'
+    );
+    if (!result.success) return res.error(result.error || 'Upload failed', {}, 500);
+    return res.success({ image: result.image });
+  } catch (e) { console.error('[image-library upload]', e.message); return res.error(e.message, {}, 500); }
+});
+
+/** GET /api/admin/image-library — list images, optional ?group= filter */
+router.get('/image-library', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const images = await imageLib.listImages({ group: req.query.group || null });
+    const groups = await imageLib.listGroups();
+    return res.success({ images, groups });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** DELETE /api/admin/image-library/:id — delete image and all presets */
+router.delete('/image-library/:id', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const result = await imageLib.deleteImage(parseInt(req.params.id));
+    return result.success ? res.success({}) : res.error(result.error, {}, 404);
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** GET /api/admin/asset-images/search?q= — autocomplete assignable entities */
+router.get('/asset-images/search', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const results = await imageLib.searchAssignables(req.query.q || '');
+    return res.success({ results });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** GET /api/admin/asset-images/:assetType/:assetId — get assignment */
+router.get('/asset-images/:assetType/:assetId', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const assignment = await imageLib.getAssignment(req.params.assetType, req.params.assetId);
+    return res.success({ assignment });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** POST /api/admin/asset-images — assign image to asset */
+router.post('/asset-images', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  const { asset_type, asset_id, image_library_id } = req.body || {};
+  if (!asset_type || image_library_id == null) return res.error('asset_type and image_library_id required', {}, 400);
+  try {
+    const assignment = await imageLib.assignImage(asset_type, asset_id || 0, image_library_id);
+    return res.success({ assignment });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** DELETE /api/admin/asset-images/:assetType/:assetId — remove assignment */
+router.delete('/asset-images/:assetType/:assetId', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    await imageLib.removeAssignment(req.params.assetType, req.params.assetId);
+    return res.success({});
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+// ── Banking Settings ──────────────────────────────────────────────────────────
+
+/** GET /api/admin/bank-settings — fetch global bank config */
+router.get('/bank-settings', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const settings = await bankService.getSettings();
+    return res.success({ settings });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+/** POST /api/admin/bank-settings — save global bank config */
+router.post('/bank-settings', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const { copper_per_silver, silver_per_gold, default_slots, upgrade_tiers } = req.body;
+    const fields = {};
+    if (copper_per_silver != null) fields.copper_per_silver = parseInt(copper_per_silver);
+    if (silver_per_gold   != null) fields.silver_per_gold   = parseInt(silver_per_gold);
+    if (default_slots     != null) fields.default_slots     = parseInt(default_slots);
+    if (upgrade_tiers     != null) fields.upgrade_tiers_json = JSON.stringify(upgrade_tiers);
+    await bankService.saveSettings(fields);
+    const settings = await bankService.getSettings();
+    return res.success({ settings });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+// ── Admin Alerts ──────────────────────────────────────────────────────────────
+
+router.get('/alerts', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const unreadOnly = req.query.unread === '1';
+    const alerts = await adminAlerts.getAlerts({ unreadOnly, limit: 100 });
+    const unreadCount = await adminAlerts.getUnreadCount();
+    return res.success({ alerts, unreadCount });
+  } catch (e) { console.error('[alerts GET]', e); return res.error(e.message, {}, 500); }
+});
+
+router.post('/alerts/:id/read', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    await adminAlerts.markRead(parseInt(req.params.id));
+    const unreadCount = await adminAlerts.getUnreadCount();
+    return res.success({ unreadCount });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+router.post('/alerts/read-all', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    await adminAlerts.markAllRead();
+    return res.success({ unreadCount: 0 });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+router.delete('/alerts/:id', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    await adminAlerts.deleteAlert(parseInt(req.params.id));
+    const unreadCount = await adminAlerts.getUnreadCount();
+    return res.success({ unreadCount });
+  } catch (e) { return res.error('Failed', {}, 500); }
+});
+
+// ── Support Tickets ────────────────────────────────────────────────────────────
+
+// ── Admin SSE stream ───────────────────────────────────────────────────────────
+
+const _sseClients = new Set();
+
+function _emitSSE(event, data) {
+  const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  _sseClients.forEach(res => {
+    try { res.write(msg); } catch (e) { _sseClients.delete(res); }
+  });
+}
+
+// Forward adminEvents → SSE
+adminEvents.on('ticket:created', (data) => _emitSSE('ticket:created', data));
+adminEvents.on('ticket:replied', (data) => _emitSSE('ticket:replied', data));
+adminEvents.on('ticket:updated', (data) => _emitSSE('ticket:updated', data));
+
+router.get('/stream', (req, res) => {
+  // EventSource can't send headers — accept token from query param or Authorization header
+  let userId = null;
+  try {
+    const rawToken = req.query.token ||
+      (req.headers.authorization && req.headers.authorization.replace(/^Bearer\s+/i, ''));
+    if (!rawToken || isBlacklisted(rawToken)) { res.status(401).end(); return; }
+    const decoded = verifyToken(rawToken);
+    userId = decoded.userId || decoded.sub;
+  } catch (e) { res.status(401).end(); return; }
+  if (!isAdmin(userId)) { res.status(403).end(); return; }
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no'); // disable nginx buffering if applicable
+  res.flushHeaders();
+  res.write('event: connected\ndata: {"ok":true}\n\n');
+  _sseClients.add(res);
+  // Heartbeat every 25s to keep connection alive through proxies
+  const hb = setInterval(() => { try { res.write(': heartbeat\n\n'); } catch(e) { clearInterval(hb); } }, 25000);
+  req.on('close', () => { _sseClients.delete(res); clearInterval(hb); });
+});
+
+// ── Support Tickets ────────────────────────────────────────────────────────────
+
+router.get('/support-tickets', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const { status, priority, limit, offset } = req.query;
+    const tickets = await supportTickets.getAllTickets({ status, priority, limit, offset });
+    const openCount = await supportTickets.getOpenCount();
+    return res.success({ tickets, openCount });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+router.patch('/support-tickets/:id', authenticate, requireEditContent, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const { status, priority, adminNotes } = req.body;
+    const admin = await getAdmin(req.user.id);
+    const adminName = admin ? (admin.username || `Admin #${req.user.id}`) : `Admin #${req.user.id}`;
+    // adminNotes is internal-only (admin_comment column); thread replies go through /reply
+    await supportTickets.updateTicket(req.params.id, {
+      status, priority, adminComment: adminNotes, adminId: req.user.id, adminName
+    });
+    const ticket = await supportTickets.getTicketById(req.params.id);
+    if (ticket) {
+      const sl = supportTickets.STATUS_LABELS[ticket.status] || ticket.status;
+      wsAdmin.sendToCharacter(ticket.character_id, {
+        type: 'support_ticket_update',
+        data: { ticketId: ticket.id, status: ticket.status, statusLabel: sl, adminName,
+                message: `Your support ticket #${ticket.id} status changed to "${sl}".` }
+      });
+      adminEvents.emit('ticket:updated', { ticketId: ticket.id, ticket });
+    }
+    return res.success({ ticket });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+// Admin adds a standalone thread reply (without changing status/priority)
+router.post('/support-tickets/:id/reply', authenticate, requireEditContent, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const { message } = req.body;
+    if (!message || !message.trim()) return res.error('message required', {}, 400);
+    const admin = await getAdmin(req.user.id);
+    const adminName = admin ? (admin.username || `Admin #${req.user.id}`) : `Admin #${req.user.id}`;
+    await supportTickets.addThreadMessage(req.params.id, { from: 'admin', name: adminName, message: message.trim() });
+    const ticket = await supportTickets.getTicketById(req.params.id);
+    if (ticket) {
+      wsAdmin.sendToCharacter(ticket.character_id, {
+        type: 'support_ticket_update',
+        data: { ticketId: ticket.id, status: ticket.status,
+                statusLabel: supportTickets.STATUS_LABELS[ticket.status] || ticket.status,
+                adminName, adminReply: message.trim(),
+                message: `${adminName} replied to your support ticket #${ticket.id}.` }
+      });
+      adminEvents.emit('ticket:updated', { ticketId: ticket.id, ticket });
+    }
+    return res.success({ ticket });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+// ── Contact Admin Categories ───────────────────────────────────────────────────
+
+router.get('/contact-categories', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const categories = await contactCategories.getCategories({ activeOnly: false });
+    return res.success({ categories });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+router.post('/contact-categories', authenticate, requireEditContent, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const { name, slug, followUpType, sortOrder } = req.body;
+    if (!name || !slug) return res.error('name and slug required', {}, 400);
+    const id = await contactCategories.addCategory({ name, slug, followUpType, sortOrder });
+    return res.success({ id });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+router.put('/contact-categories/:id', authenticate, requireEditContent, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    await contactCategories.updateCategory(req.params.id, req.body);
+    return res.success({});
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+router.delete('/contact-categories/:id', authenticate, requireEditContent, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    await contactCategories.deleteCategory(req.params.id);
+    return res.success({});
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+// ── Item History ───────────────────────────────────────────────────────────────
+
+router.get('/characters/:charId/item-history', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const limit  = parseInt(req.query.limit)  || 100;
+    const offset = parseInt(req.query.offset) || 0;
+    const history = await itemHistory.getHistory(parseInt(req.params.charId), { limit, offset });
+    return res.success({ history });
+  } catch (e) { return res.error(e.message, {}, 500); }
+});
+
+router.post('/item-history/cleanup', authenticate, async (req, res) => {
+  if (!isAdmin(req.user && req.user.id)) return res.error('Not an admin', {}, 403);
+  try {
+    const { retentionDays } = req.body;
+    const deleted = await itemHistory.cleanup(retentionDays);
+    return res.success({ deleted });
   } catch (e) { return res.error(e.message, {}, 500); }
 });
 

@@ -4,6 +4,10 @@ var NpcDialogue = (function () {
   var MODAL_ID = 'npc-dialogue-modal';
   var _onCommand = null;
   var _onQuestAccept = null;
+  var _onQuestTrack = null;
+  var _onQuestTurnIn = null;
+  var _onQuestDeliver = null;
+  var _onClose = null;
   var _npcData = null;
 
   function esc(str) {
@@ -19,7 +23,7 @@ var NpcDialogue = (function () {
   // ── Render helpers ────────────────────────────────────────────────────────
 
   var PANEL_STYLE = 'background:rgb(15 23 42);border:1px solid rgb(71 85 105);'
-    + 'border-radius:6px;min-width:300px;max-width:440px;width:100%;'
+    + 'border-radius:6px;min-width:340px;max-width:500px;width:100%;'
     + 'box-shadow:0 8px 24px rgba(0,0,0,0.6);max-height:85vh;display:flex;flex-direction:column;';
 
   var HEADER_STYLE = 'padding:8px 12px 6px;border-bottom:1px solid rgb(51 65 85);'
@@ -33,8 +37,10 @@ var NpcDialogue = (function () {
     + 'background:rgb(30 41 59);border:1px solid rgb(71 85 105);'
     + 'border-radius:3px;color:rgb(148 163 184);font-size:11px;cursor:pointer;margin-bottom:4px;';
 
-  var SHOP_BTN_STYLE = BTN_STYLE.replace('rgb(71 85 105)', 'rgb(180 120 40)').replace('rgb(148 163 184)', 'rgb(251 191 36)');
-  var QUEST_BTN_STYLE = BTN_STYLE.replace('rgb(71 85 105)', 'rgb(80 100 170)').replace('rgb(148 163 184)', 'rgb(147 197 253)');
+  var SHOP_BTN_STYLE    = BTN_STYLE.replace('rgb(71 85 105)', 'rgb(180 120 40)').replace('rgb(148 163 184)', 'rgb(251 191 36)');
+  var QUEST_BTN_STYLE   = BTN_STYLE.replace('rgb(71 85 105)', 'rgb(80 100 170)').replace('rgb(148 163 184)', 'rgb(147 197 253)');
+  var TURNIN_BTN_STYLE  = BTN_STYLE.replace('rgb(71 85 105)', 'rgb(30 100 60)').replace('rgb(148 163 184)', 'rgb(110 231 183)');
+  var DELIVER_BTN_STYLE = BTN_STYLE.replace('rgb(71 85 105)', 'rgb(120 53 15)').replace('rgb(148 163 184)', 'rgb(253 186 116)');
 
   var CLOSE_STYLE = 'display:block;width:100%;text-align:center;padding:5px 8px;'
     + 'background:rgb(51 65 85);border:none;border-radius:3px;'
@@ -75,14 +81,31 @@ var NpcDialogue = (function () {
       html += '<button data-action="shop" style="' + SHOP_BTN_STYLE + '">Browse Wares</button>';
     }
 
-    // Auto: Quest button
+    // Auto: Turn-in quests (show first — player is returning)
+    var turnIns = Array.isArray(npc.turnInQuests) ? npc.turnInQuests : [];
+    turnIns.forEach(function(q) {
+      html += '<button data-action="turnin-quest" data-quest-id="' + q.id + '" data-quest-name="' + esc(q.name) + '" '
+        + 'style="' + TURNIN_BTN_STYLE + '">&#10003; Turn In: ' + esc(q.name) + '</button>';
+    });
+
+    // Auto: Delivery quests (active quests with a deliver objective here)
+    var deliveries = Array.isArray(npc.deliveryQuests) ? npc.deliveryQuests : [];
+    deliveries.forEach(function(dq) {
+      var label = '&#128666; [Delivery] ' + esc(dq.questName);
+      if (dq.giveItem) label += ' — give ' + esc(dq.giveItem);
+      html += '<button data-action="deliver-quest" data-quest-id="' + dq.questId + '" data-npc-id="' + esc(String(npc.id)) + '" '
+        + 'data-give-item="' + esc(dq.giveItem || '') + '" data-receive-item="' + esc(dq.receiveItem || '') + '" '
+        + 'style="' + DELIVER_BTN_STYLE + '">' + label + '</button>';
+    });
+
+    // Auto: Available quest button
     var quests = Array.isArray(npc.availableQuests) ? npc.availableQuests : [];
     if (quests.length > 0) {
-      var label = quests.length === 1 ? 'I have a job for you.' : 'I have ' + quests.length + ' jobs for you.';
-      html += '<button data-action="quests" style="' + QUEST_BTN_STYLE + '">' + label + '</button>';
+      var label2 = quests.length === 1 ? 'I have a job for you.' : 'I have ' + quests.length + ' jobs for you.';
+      html += '<button data-action="quests" style="' + QUEST_BTN_STYLE + '">' + label2 + '</button>';
     }
 
-    if (buttons.length === 0 && !npc.hasShop && quests.length === 0) {
+    if (buttons.length === 0 && !npc.hasShop && quests.length === 0 && deliveries.length === 0 && turnIns.length === 0) {
       html += '<div style="color:rgb(100 116 139);font-size:11px;font-style:italic;margin-bottom:8px;">'
         + esc(npc.name) + ' nods but says nothing.</div>';
     }
@@ -175,14 +198,55 @@ var NpcDialogue = (function () {
       if (q.description) {
         html += '<div style="color:rgb(148 163 184);font-size:11px;line-height:1.5;margin-bottom:6px;">' + esc(q.description) + '</div>';
       }
-      // Rewards summary
-      var rewardParts = [];
-      if (q.rewards && q.rewards.gold) rewardParts.push(q.rewards.gold + ' gold');
-      if (q.rewards && q.rewards.xp) rewardParts.push(q.rewards.xp + ' XP');
-      if (q.rewards && q.rewards.sp) rewardParts.push(q.rewards.sp + ' SP');
-      if (rewardParts.length > 0) {
-        html += '<div style="color:rgb(251 191 36);font-size:10px;margin-bottom:6px;">Reward: ' + rewardParts.join(', ') + '</div>';
+      // Rewards summary — stacked rows
+      var rew = q.rewards || {};
+      var hasReward = false;
+      var rewHtml = '<div style="background:rgb(15 25 50);border:1px solid rgb(51 65 85);border-radius:4px;'
+                  + 'padding:7px 10px;margin-bottom:8px;font-size:12px;">'
+                  + '<div style="color:rgb(148 163 184);font-size:10px;font-weight:700;text-transform:uppercase;'
+                  + 'letter-spacing:.05em;margin-bottom:5px;">Rewards</div>';
+      if (rew.xp) {
+        rewHtml += '<div style="color:rgb(251 191 36);">Experience: ' + rew.xp + ' XP</div>';
+        hasReward = true;
       }
+      // Currency
+      var cur = rew.currency || {};
+      var moneyParts = [];
+      if (cur.gold   || (!cur.gold && rew.gold)) moneyParts.push((cur.gold || rew.gold) + ' gold');
+      if (cur.silver) moneyParts.push(cur.silver + ' silver');
+      if (cur.copper) moneyParts.push(cur.copper + ' copper');
+      if (moneyParts.length) {
+        rewHtml += '<div style="color:rgb(251 191 36);">Money: ' + moneyParts.join(', ') + '</div>';
+        hasReward = true;
+      }
+      // Items
+      if (Array.isArray(rew.items) && rew.items.length) {
+        var itemList = rew.items.filter(function(it){ return it && it.name; }).map(function(it){
+          return (it.quantity && it.quantity > 1 ? it.quantity + 'x ' : '') + it.name;
+        });
+        if (itemList.length) {
+          rewHtml += '<div style="color:rgb(251 191 36);">Item' + (itemList.length > 1 ? 's' : '') + ': ' + itemList.join(', ') + '</div>';
+          hasReward = true;
+        }
+      }
+      // Stat bonuses
+      if (Array.isArray(rew.stats) && rew.stats.length) {
+        var statLabels = { strength:'Strength', agility:'Agility', intelligence:'Intelligence',
+          wisdom:'Wisdom', constitution:'Constitution', charisma:'Charisma', max_health:'Max Health' };
+        rew.stats.forEach(function(s) {
+          if (s && s.stat && s.amount) {
+            rewHtml += '<div style="color:rgb(192 132 252);">+' + s.amount + ' ' + (statLabels[s.stat] || s.stat) + ' (permanent)</div>';
+            hasReward = true;
+          }
+        });
+      }
+      // Skill Points
+      if (rew.sp) {
+        rewHtml += '<div style="color:rgb(251 191 36);">Skill Points: ' + rew.sp + '</div>';
+        hasReward = true;
+      }
+      rewHtml += '</div>';
+      if (hasReward) html += rewHtml;
       html += '<button data-action="accept-quest" data-quest-id="' + q.id + '" data-quest-name="' + esc(q.name) + '" '
         + 'style="padding:4px 10px;background:rgb(30 80 30);border:1px solid rgb(34 197 94);border-radius:3px;'
         + 'color:rgb(134 239 172);font-size:11px;cursor:pointer;">Accept</button>';
@@ -198,14 +262,30 @@ var NpcDialogue = (function () {
 
   // ── Quest accepted confirmation ────────────────────────────────────────────
 
-  function renderQuestAccepted(npc, questName) {
+  function renderQuestAccepted(npc, questName, questId, startItems) {
     var el = getEl();
     if (!el) return;
+
+    var TRACK_LABEL = 'color:rgb(148 163 184);font-size:12px;display:flex;align-items:center;gap:6px;'
+      + 'cursor:pointer;padding:6px 8px;background:rgb(20 30 55);border-radius:3px;margin-bottom:8px;';
 
     var html = '<div style="' + PANEL_STYLE + '">';
     html += '<div style="' + HEADER_STYLE + '">' + esc(npc.name) + '</div>';
     html += '<div style="' + BODY_STYLE + '">';
-    html += '<div style="' + RESP_STYLE + '">Quest accepted: <strong>' + esc(questName) + '</strong></div>';
+    html += '<div style="color:rgb(134 239 172);font-size:13px;font-weight:bold;margin-bottom:8px;">&#10003; Quest Accepted!</div>';
+    html += '<div style="' + RESP_STYLE + '">' + esc(questName) + '</div>';
+    if (startItems && startItems.length) {
+      html += '<div style="background:rgb(20 40 20);border:1px solid rgb(34 197 94);border-radius:4px;padding:6px 10px;margin-bottom:8px;">';
+      html += '<div style="color:rgb(134 239 172);font-size:11px;font-weight:bold;margin-bottom:4px;">Items Received:</div>';
+      startItems.forEach(function(name) {
+        html += '<div style="color:rgb(232 184 75);font-size:12px;">&#9670; ' + esc(name) + '</div>';
+      });
+      html += '</div>';
+    }
+    html += '<label style="' + TRACK_LABEL + '">'
+      + '<input type="checkbox" data-action="track-quest" data-quest-id="' + (questId || 0) + '" checked '
+      + 'style="width:14px;height:14px;accent-color:rgb(99 102 241);cursor:pointer;flex-shrink:0;">'
+      + 'Track this quest</label>';
     html += '<button data-action="quests" style="' + BTN_STYLE + '">&#8592; Back to Jobs</button>';
     html += '<button data-action="close" style="' + CLOSE_STYLE + '">Leave</button>';
     html += '</div></div>';
@@ -252,6 +332,28 @@ var NpcDialogue = (function () {
       return;
     }
 
+    if (action === 'track-quest') {
+      var tqId = parseInt(btn.getAttribute('data-quest-id'), 10);
+      if (_onQuestTrack) _onQuestTrack(tqId, btn.checked);
+      return;
+    }
+
+    if (action === 'turnin-quest') {
+      var tiId = parseInt(btn.getAttribute('data-quest-id'), 10);
+      var tiName = btn.getAttribute('data-quest-name');
+      if (_onQuestTurnIn) _onQuestTurnIn(tiId, tiName);
+      return;
+    }
+
+    if (action === 'deliver-quest') {
+      var dqId    = parseInt(btn.getAttribute('data-quest-id'), 10);
+      var dNpcId  = parseInt(btn.getAttribute('data-npc-id'), 10);
+      var dGive   = btn.getAttribute('data-give-item') || '';
+      var dRecv   = btn.getAttribute('data-receive-item') || '';
+      if (_onQuestDeliver) _onQuestDeliver(dqId, dNpcId, dGive, dRecv);
+      return;
+    }
+
     if (action === 'story-next') {
       var sBtn = parseInt(btn.getAttribute('data-btn-idx'), 10);
       var sPage = parseInt(btn.getAttribute('data-page-idx'), 10);
@@ -277,19 +379,50 @@ var NpcDialogue = (function () {
     _npcData = npc;
     _onCommand = (options && options.onCommand) || null;
     _onQuestAccept = (options && options.onQuestAccept) || null;
+    _onQuestTrack = (options && options.onQuestTrack) || null;
+    _onQuestTurnIn = (options && options.onQuestTurnIn) || null;
+    _onQuestDeliver = (options && options.onQuestDeliver) || null;
+    _onClose = (options && options.onClose) || null;
     renderButtons(npc);
   }
 
   function close() {
     var el = getEl();
     if (el) el.style.display = 'none';
+    var closedNpc = _npcData;
     _npcData = null;
     _onCommand = null;
     _onQuestAccept = null;
+    _onQuestTrack = null;
+    _onQuestTurnIn = null;
+    _onQuestDeliver = null;
+    var cb = _onClose;
+    _onClose = null;
+    if (cb && closedNpc) cb(closedNpc);
   }
 
-  function questAccepted(questName) {
-    if (_npcData) renderQuestAccepted(_npcData, questName);
+  function deliveryResult(data) {
+    var el = getEl();
+    if (!el || !_npcData) return;
+    var html = '<div style="' + PANEL_STYLE + '">';
+    html += '<div style="' + HEADER_STYLE + '">' + esc(_npcData.name) + '</div>';
+    html += '<div style="' + BODY_STYLE + '">';
+    if (!data.success) {
+      html += '<div style="' + RESP_STYLE + 'border-left-color:rgb(239 68 68);">' + esc(data.message || 'Delivery failed.') + '</div>';
+    } else {
+      var lines = [];
+      if (data.gaveItem)     lines.push('You handed over ' + esc(data.gaveItem) + '.');
+      if (data.receivedItem) lines.push(_npcData.name + ' gave you ' + esc(data.receivedItem) + '.');
+      html += '<div style="' + RESP_STYLE + '">' + (lines.join('<br>') || 'Delivery complete.') + '</div>';
+    }
+    html += '<button data-action="back" style="' + BTN_STYLE + '">&#8592; Back</button>';
+    html += '<button data-action="close" style="' + CLOSE_STYLE + '">Leave</button>';
+    html += '</div></div>';
+    el.innerHTML = html;
+  }
+
+  function questAccepted(questName, questId, startItems) {
+    if (_npcData) renderQuestAccepted(_npcData, questName, questId, startItems);
   }
 
   function questFailed(message) {
@@ -316,7 +449,7 @@ var NpcDialogue = (function () {
     return el;
   }
 
-  return { init, open, close, questAccepted, questFailed, MODAL_ID };
+  return { init, open, close, questAccepted, questFailed, deliveryResult, MODAL_ID };
 })();
 
 if (typeof module !== 'undefined' && module.exports) {

@@ -6,9 +6,10 @@
  * Stat bonuses from skills are stored in character_skill_points.skill_stat_bonuses_json
  * as a flat object: { "charisma": 3, "strength": 2, ... }
  *
- * Vendor price formula (Charisma only for now):
- *   Each +1 charisma from skills = 5% buy discount / sell bonus
- *   Cap: 30% (6 charisma points)
+ * Vendor price formula:
+ *   Each +1 charisma from skills  = 5% buy discount / sell bonus
+ *   Each +1 charisma stat above 10 = 1% buy discount / sell bonus
+ *   Cap: 30% total
  *
  * To tune the formula, change CHARISMA_PERCENT_PER_POINT and MAX_DISCOUNT_PERCENT below.
  */
@@ -91,16 +92,25 @@ async function applyStatModifiers(characterId, statModifiers) {
  * @returns {Promise<{buyMultiplier: number, sellMultiplier: number, charismaBonus: number, discountPercent: number}>}
  */
 async function getVendorPriceMultipliers(characterId) {
-  const bonuses = await getSkillStatBonuses(characterId);
-  const charismaBonus = bonuses.charisma || 0;
+  const [bonuses, charRow] = await Promise.all([
+    getSkillStatBonuses(characterId),
+    db.queryOne('SELECT charisma FROM characters WHERE id = ?', [characterId])
+  ]);
 
-  const rawPercent    = charismaBonus * CHARISMA_PERCENT_PER_POINT;
-  const discountPercent = Math.min(rawPercent, MAX_DISCOUNT_PERCENT);
+  // Skill-based charisma bonus: 5% per point
+  const skillCharisma  = bonuses.charisma || 0;
+  const skillPercent   = skillCharisma * CHARISMA_PERCENT_PER_POINT;
+
+  // Stat-point charisma bonus: 1% per point above 10 (the "Luck/Charisma" stat)
+  const baseCharisma   = charRow ? (charRow.charisma || 10) : 10;
+  const statPercent    = Math.max(0, baseCharisma - 10);
+
+  const discountPercent = Math.min(skillPercent + statPercent, MAX_DISCOUNT_PERCENT);
 
   const buyMultiplier  = parseFloat(((100 - discountPercent) / 100).toFixed(4));
   const sellMultiplier = parseFloat(((100 + discountPercent) / 100).toFixed(4));
 
-  return { buyMultiplier, sellMultiplier, charismaBonus, discountPercent };
+  return { buyMultiplier, sellMultiplier, charismaBonus: skillCharisma, discountPercent };
 }
 
 module.exports = {

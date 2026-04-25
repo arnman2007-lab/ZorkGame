@@ -111,41 +111,50 @@ var InventoryContextMenu = (function () {
     return el;
   }
 
+  function _openMenu(e, slotEl, item, options) {
+    e.preventDefault();
+    var doc = getDoc(options);
+    if (!doc) return;
+    var callbacks = {};
+    var actionList = (options && options.actions) || ACTIONS;
+    actionList.forEach(function(entry) {
+      var action = typeof entry === 'string' ? entry : entry.action;
+      var camel = 'on' + action.charAt(0).toUpperCase() + action.slice(1);
+      var fn = (options && options[action]) || (options && options[camel]);
+      if (fn) callbacks[action] = (function(f) { return function() { f(item); }; })(fn);
+    });
+    show(e.clientX || 0, e.clientY || 0, item, callbacks, options);
+
+    // Dismiss on outside click
+    var dismissFn = function (ev) {
+      var menuEl = getMenuEl(options);
+      if (menuEl && menuEl.contains && menuEl.contains(ev.target)) return;
+      hide(options);
+      doc.removeEventListener('click', dismissFn);
+    };
+    setTimeout(function() { doc.addEventListener('click', dismissFn); }, 0);
+
+    // Dismiss on Escape key
+    var keydownFn = function (ev) {
+      if (ev.key === 'Escape') {
+        hide(options);
+        doc.removeEventListener('keydown', keydownFn);
+        doc.removeEventListener('click', dismissFn);
+      }
+    };
+    doc.addEventListener('keydown', keydownFn);
+  }
+
   function attachContextMenu(slotEl, item, options) {
     if (!slotEl || !item || !item.name) return;
+    // Left-click opens menu
+    slotEl.addEventListener('click', function (e) {
+      e.stopPropagation();
+      _openMenu(e, slotEl, item, options);
+    });
+    // Right-click also opens menu
     slotEl.addEventListener('contextmenu', function (e) {
-      e.preventDefault();
-      var doc = getDoc(options);
-      if (!doc) return;
-      // Build callbacks: support both on<Action> style and direct action-keyed functions
-      var callbacks = {};
-      var actionList = (options && options.actions) || ACTIONS;
-      actionList.forEach(function(entry) {
-        var action = typeof entry === 'string' ? entry : entry.action;
-        var camel = 'on' + action.charAt(0).toUpperCase() + action.slice(1);
-        var fn = (options && options[action]) || (options && options[camel]);
-        if (fn) callbacks[action] = (function(f) { return function() { f(item); }; })(fn);
-      });
-      show(e.clientX || 0, e.clientY || 0, item, callbacks, options);
-
-      // Dismiss on outside click
-      var dismissFn = function (ev) {
-        var menuEl = getMenuEl(options);
-        if (menuEl && menuEl.contains && menuEl.contains(ev.target)) return;
-        hide(options);
-        doc.removeEventListener('click', dismissFn);
-      };
-      doc.addEventListener('click', dismissFn);
-
-      // Dismiss on Escape key
-      var keydownFn = function (ev) {
-        if (ev.key === 'Escape') {
-          hide(options);
-          doc.removeEventListener('keydown', keydownFn);
-          doc.removeEventListener('click', dismissFn);
-        }
-      };
-      doc.addEventListener('keydown', keydownFn);
+      _openMenu(e, slotEl, item, options);
     });
   }
 

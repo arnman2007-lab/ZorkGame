@@ -6,7 +6,7 @@
 const db = require('../database');
 const EventEmitter = require('events');
 
-const NPC_TYPES = ['merchant', 'guard', 'quest_giver', 'trainer', 'innkeeper', 'enemy', 'neutral', 'boss'];
+const NPC_TYPES = ['merchant', 'guard', 'quest_giver', 'trainer', 'innkeeper', 'enemy', 'neutral', 'boss', 'banker'];
 
 const NPC_ERRORS = {
   NOT_FOUND: 'npc_not_found',
@@ -60,8 +60,8 @@ async function createNpc(actorAdminId, data) {
   }
 
   const result = await db.query(
-    `INSERT INTO npcs (name, description, npc_type, level, location_id, is_hostile, dialogue_json, shop_inventory_json)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO npcs (name, description, npc_type, level, location_id, is_hostile, dialogue_json, shop_inventory_json, wander_w, wander_h, move_delay_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       name,
       data.description || '',
@@ -70,7 +70,10 @@ async function createNpc(actorAdminId, data) {
       data.location_id || null,
       data.is_hostile ? 1 : 0,
       safeJson(data.dialogue_json),
-      safeJson(data.shop_inventory_json)
+      safeJson(data.shop_inventory_json),
+      parseInt(data.wander_w) || 0,
+      parseInt(data.wander_h) || 0,
+      parseInt(data.move_delay_ms) || 5000
     ]
   );
 
@@ -97,7 +100,7 @@ async function updateNpc(actorAdminId, npcId, changes) {
     if (!loc) return { success: false, error: NPC_ERRORS.INVALID_LOCATION };
   }
 
-  const ALLOWED = ['name', 'description', 'npc_type', 'level', 'location_id', 'is_hostile', 'dialogue_json', 'shop_inventory_json', 'loot_json'];
+  const ALLOWED = ['name', 'description', 'npc_type', 'level', 'location_id', 'is_hostile', 'dialogue_json', 'shop_inventory_json', 'loot_json', 'wander_w', 'wander_h', 'move_delay_ms'];
   const setClauses = [];
   const values = [];
 

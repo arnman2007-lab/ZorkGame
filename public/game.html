@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Zork MMORPG — Play</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
   <!-- tailwindcss: pre-compiled to /css/tailwind.min.css -->
   <link rel="stylesheet" href="/css/tailwind.min.css" />
   <script src="/js/dist/game.bundle.min.js"></script>
@@ -352,7 +353,7 @@
 
       /* Three-column layout in landscape: left sidebar + main + right sidebar */
       #game-layout {
-        grid-template-columns: 160px 1fr 200px !important;
+        grid-template-columns: 160px 1fr 380px !important;
         grid-template-rows: 1fr 100px auto auto !important;
       }
 
@@ -537,7 +538,7 @@
   </style>
   <script>
     /* tailwind.config: documents Tailwind customizations used in this project */
-    tailwind = tailwind || {};
+    window.tailwind = window.tailwind || {};
     tailwind.config = {
       darkMode: 'class',
       theme: {
@@ -555,6 +556,196 @@
   <!-- Server Announcement Banner -->
   <div id="server-announcement-banner" style="display:none;opacity:0;position:fixed;top:0;left:0;right:0;z-index:9999;background:#1e293b;text-align:center;padding:8px 16px;font-weight:bold;font-size:14px;border-bottom:2px solid #f59e0b;"></div>
 
+  <!-- Loot Window -->
+  <!-- Level-Up Window -->
+  <div id="levelup-window" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:210;min-width:300px;max-width:400px;background:#0f172a;border:2px solid #f59e0b;border-radius:10px;padding:0;box-shadow:0 8px 40px rgba(245,158,11,0.4);">
+    <div style="background:linear-gradient(135deg,#1e293b,#0f172a);border-radius:8px 8px 0 0;padding:14px 18px;text-align:center;border-bottom:1px solid #334155;">
+      <div style="font-size:28px;margin-bottom:4px;">&#x2728;</div>
+      <div id="levelup-title" style="font-weight:700;color:#f59e0b;font-size:20px;">Level Up!</div>
+      <div id="levelup-subtitle" style="color:#94a3b8;font-size:13px;margin-top:2px;"></div>
+    </div>
+    <div style="padding:16px 18px;">
+      <div id="levelup-body" style="color:#e2e8f0;font-size:14px;line-height:1.8;"></div>
+      <div style="margin-top:8px;padding-top:8px;border-top:1px solid #1e293b;color:#64748b;font-size:11px;font-style:italic;">Spend stat points from the Character window. Skill points will be usable in a future update.</div>
+    </div>
+    <div style="padding:0 18px 14px;text-align:center;">
+      <button onclick="closeLevelUpWindow()" style="background:#f59e0b;color:#0f172a;font-weight:700;padding:8px 32px;border:none;border-radius:6px;cursor:pointer;font-size:14px;">Awesome!</button>
+    </div>
+  </div>
+
+  <!-- ── Bank Window ── -->
+  <div id="bank-window" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:210;width:640px;max-width:96vw;background:#0f172a;border:1px solid #22d3ee;border-radius:8px;padding:0;box-shadow:0 8px 32px rgba(0,0,0,0.8);">
+    <div style="background:#1e293b;border-radius:7px 7px 0 0;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;">
+      <span style="font-weight:700;color:#22d3ee;font-size:15px;">🏦 Bank of the Realm</span>
+      <button onclick="closeBankWindow()" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:18px;line-height:1;padding:0 2px;">&times;</button>
+    </div>
+    <!-- Tabs -->
+    <div style="display:flex;gap:0;border-bottom:1px solid #334155;">
+      <button id="bank-tab-currency" onclick="bankSwitchTab('currency')" style="flex:1;padding:7px 10px;font-size:12px;font-weight:600;background:#22d3ee;color:#0f172a;border:none;cursor:pointer;">Currency</button>
+      <button id="bank-tab-items"    onclick="bankSwitchTab('items')"    style="flex:1;padding:7px 10px;font-size:12px;font-weight:600;background:#1e293b;color:#94a3b8;border:none;cursor:pointer;">Item Storage</button>
+      <button id="bank-tab-convert"  onclick="bankSwitchTab('convert')"  style="flex:1;padding:7px 10px;font-size:12px;font-weight:600;background:#1e293b;color:#94a3b8;border:none;cursor:pointer;">Convert</button>
+      <button id="bank-tab-upgrade"  onclick="bankSwitchTab('upgrade')"  style="flex:1;padding:7px 10px;font-size:12px;font-weight:600;background:#1e293b;color:#94a3b8;border:none;cursor:pointer;">Upgrades</button>
+    </div>
+
+    <!-- ── Currency Tab ── -->
+    <div id="bank-panel-currency" style="padding:14px;">
+      <!-- Balance display -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
+        <div style="background:#1e293b;border:1px solid #334155;border-radius:6px;padding:10px 12px;">
+          <div style="font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">On Your Person</div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
+            <span style="font-size:12px;color:#64748b;">Gold</span>
+            <span id="bank-carry-gold" style="font-size:17px;font-weight:700;color:#f59e0b;">0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
+            <span style="font-size:12px;color:#64748b;">Silver</span>
+            <span id="bank-carry-silver" style="font-size:17px;font-weight:700;color:#94a3b8;">0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span style="font-size:12px;color:#64748b;">Copper</span>
+            <span id="bank-carry-copper" style="font-size:17px;font-weight:700;color:#b87333;">0</span>
+          </div>
+        </div>
+        <div style="background:#1e293b;border:1px solid rgba(34,211,238,0.25);border-radius:6px;padding:10px 12px;">
+          <div style="font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:8px;">In the Vault</div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
+            <span style="font-size:12px;color:#64748b;">Gold</span>
+            <span id="bank-vault-gold" style="font-size:17px;font-weight:700;color:#f59e0b;">0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px;">
+            <span style="font-size:12px;color:#64748b;">Silver</span>
+            <span id="bank-vault-silver" style="font-size:17px;font-weight:700;color:#94a3b8;">0</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;">
+            <span style="font-size:12px;color:#64748b;">Copper</span>
+            <span id="bank-vault-copper" style="font-size:17px;font-weight:700;color:#b87333;">0</span>
+          </div>
+        </div>
+      </div>
+      <!-- Per-denomination deposit / withdraw -->
+      <div style="display:flex;flex-direction:column;gap:5px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;background:#1e293b;border-radius:5px;padding:7px 10px;">
+          <span style="font-size:13px;color:#f59e0b;font-weight:600;width:54px;">Gold</span>
+          <input id="bank-dep-gold" type="number" min="0" placeholder="0" style="flex:1;background:#0f172a;border:1px solid #334155;border-radius:4px;padding:4px 8px;color:#e2e8f0;font-size:13px;min-width:0;" />
+          <button onclick="bankDepositDenom('gold')"  style="padding:5px 12px;background:#22d3ee;color:#0f172a;border:none;border-radius:4px;cursor:pointer;font-weight:600;font-size:11px;white-space:nowrap;">Deposit</button>
+          <button onclick="bankWithdrawDenom('gold')" style="padding:5px 12px;background:#f59e0b;color:#0f172a;border:none;border-radius:4px;cursor:pointer;font-weight:600;font-size:11px;white-space:nowrap;">Withdraw</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;background:#1e293b;border-radius:5px;padding:7px 10px;">
+          <span style="font-size:13px;color:#94a3b8;font-weight:600;width:54px;">Silver</span>
+          <input id="bank-dep-silver" type="number" min="0" placeholder="0" style="flex:1;background:#0f172a;border:1px solid #334155;border-radius:4px;padding:4px 8px;color:#e2e8f0;font-size:13px;min-width:0;" />
+          <button onclick="bankDepositDenom('silver')"  style="padding:5px 12px;background:#22d3ee;color:#0f172a;border:none;border-radius:4px;cursor:pointer;font-weight:600;font-size:11px;white-space:nowrap;">Deposit</button>
+          <button onclick="bankWithdrawDenom('silver')" style="padding:5px 12px;background:#f59e0b;color:#0f172a;border:none;border-radius:4px;cursor:pointer;font-weight:600;font-size:11px;white-space:nowrap;">Withdraw</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;background:#1e293b;border-radius:5px;padding:7px 10px;">
+          <span style="font-size:13px;color:#b87333;font-weight:600;width:54px;">Copper</span>
+          <input id="bank-dep-copper" type="number" min="0" placeholder="0" style="flex:1;background:#0f172a;border:1px solid #334155;border-radius:4px;padding:4px 8px;color:#e2e8f0;font-size:13px;min-width:0;" />
+          <button onclick="bankDepositDenom('copper')"  style="padding:5px 12px;background:#22d3ee;color:#0f172a;border:none;border-radius:4px;cursor:pointer;font-weight:600;font-size:11px;white-space:nowrap;">Deposit</button>
+          <button onclick="bankWithdrawDenom('copper')" style="padding:5px 12px;background:#f59e0b;color:#0f172a;border:none;border-radius:4px;cursor:pointer;font-weight:600;font-size:11px;white-space:nowrap;">Withdraw</button>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;margin-bottom:6px;">
+        <button onclick="bankDepositAll()" style="flex:1;padding:5px;background:#0f4c81;color:#7dd3fc;border:1px solid #0369a1;border-radius:4px;cursor:pointer;font-size:11px;">Deposit All</button>
+        <button onclick="bankWithdrawAll()" style="flex:1;padding:5px;background:#431407;color:#fdba74;border:1px solid #9a3412;border-radius:4px;cursor:pointer;font-size:11px;">Withdraw All</button>
+      </div>
+      <p id="bank-currency-msg" style="font-size:11px;color:#94a3b8;margin-top:4px;min-height:16px;"></p>
+    </div>
+
+    <!-- ── Item Storage Tab ── -->
+    <div id="bank-panel-items" style="display:none;padding:12px 14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <span id="bank-slots-label" style="font-size:11px;color:#64748b;">0 / 0 slots</span>
+        <div style="display:flex;gap:6px;">
+          <button onclick="bankStoreAll()" style="padding:4px 10px;background:#0f4c81;color:#7dd3fc;border:1px solid #0369a1;border-radius:4px;cursor:pointer;font-size:11px;">Store All</button>
+          <button onclick="bankTakeAll()"  style="padding:4px 10px;background:#431407;color:#fdba74;border:1px solid #9a3412;border-radius:4px;cursor:pointer;font-size:11px;">Take All</button>
+        </div>
+      </div>
+      <!-- Side-by-side: inventory (left) | bank vault (right) -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div>
+          <div style="font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Your Inventory</div>
+          <div id="bank-inv-grid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;border:1px solid #1e293b;border-radius:4px;padding:3px;" ondragover="event.preventDefault()" ondrop="bankOnDropToInv(event)"></div>
+          <p style="font-size:10px;color:#475569;margin-top:3px;">Click or right-click to store</p>
+        </div>
+        <div>
+          <div style="font-size:10px;color:#64748b;text-transform:uppercase;letter-spacing:0.05em;margin-bottom:4px;">Bank Vault</div>
+          <div id="bank-item-grid" style="display:grid;grid-template-columns:repeat(5,1fr);gap:3px;border:1px solid #1e293b;border-radius:4px;padding:3px;" ondragover="event.preventDefault()" ondrop="bankOnDropToVault(event)"></div>
+          <p style="font-size:10px;color:#475569;margin-top:3px;">Click or right-click to retrieve</p>
+        </div>
+      </div>
+      <p id="bank-items-msg" style="font-size:11px;color:#94a3b8;margin-top:8px;min-height:16px;"></p>
+    </div>
+
+    <!-- ── Convert Tab ── -->
+    <div id="bank-panel-convert" style="display:none;padding:14px;">
+      <!-- Source selector -->
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+        <span style="font-size:12px;color:#64748b;flex-shrink:0;">Convert from:</span>
+        <button id="bank-conv-src-wallet" onclick="bankConvSetSource('wallet')" style="padding:5px 14px;background:#22d3ee;color:#0f172a;border:none;border-radius:4px;cursor:pointer;font-size:12px;font-weight:600;">Wallet</button>
+        <button id="bank-conv-src-bank"   onclick="bankConvSetSource('bank')"   style="padding:5px 14px;background:#1e293b;color:#94a3b8;border:1px solid #334155;border-radius:4px;cursor:pointer;font-size:12px;">Bank Vault</button>
+      </div>
+      <!-- Available balance -->
+      <div style="background:#1e293b;border-radius:5px;padding:8px 12px;margin-bottom:12px;font-size:12px;">
+        <span style="color:#64748b;">Available:  </span>
+        <span id="bank-conv-bal-gold"   style="color:#f59e0b;font-weight:600;margin-right:8px;">0 Gold</span>
+        <span id="bank-conv-bal-silver" style="color:#94a3b8;font-weight:600;margin-right:8px;">0 Silver</span>
+        <span id="bank-conv-bal-copper" style="color:#b87333;font-weight:600;">0 Copper</span>
+      </div>
+      <!-- From / To inputs -->
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap;">
+        <input id="bank-conv-amount" type="number" min="1" value="1" oninput="bankConvPreview()" style="width:80px;flex-shrink:0;background:#1e293b;border:1px solid #475569;border-radius:4px;padding:5px 8px;color:#e2e8f0;font-size:13px;" />
+        <select id="bank-conv-from" onchange="bankConvPreview()" style="flex:1;background:#1e293b;border:1px solid #475569;border-radius:4px;padding:5px 8px;color:#e2e8f0;font-size:13px;min-width:80px;">
+          <option value="copper">Copper</option>
+          <option value="silver">Silver</option>
+          <option value="gold">Gold</option>
+        </select>
+        <span style="color:#64748b;font-size:16px;flex-shrink:0;">&#8594;</span>
+        <select id="bank-conv-to" onchange="bankConvPreview()" style="flex:1;background:#1e293b;border:1px solid #475569;border-radius:4px;padding:5px 8px;color:#e2e8f0;font-size:13px;min-width:80px;">
+          <option value="silver">Silver</option>
+          <option value="gold">Gold</option>
+          <option value="copper">Copper</option>
+        </select>
+      </div>
+      <!-- Preview -->
+      <div id="bank-conv-preview" style="background:#0f172a;border:1px solid #334155;border-radius:5px;padding:8px 12px;margin-bottom:10px;font-size:12px;color:#94a3b8;min-height:32px;line-height:1.5;"></div>
+      <button onclick="bankConvExchange()" style="padding:7px 20px;background:#7c3aed;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;font-size:13px;">Exchange</button>
+      <!-- Inline confirmation (shown after Exchange) -->
+      <div id="bank-conv-confirm" style="display:none;margin-top:10px;background:#1e293b;border:1px solid #7c3aed33;border-radius:6px;padding:12px;">
+        <div style="font-size:12px;font-weight:600;color:#c4b5fd;margin-bottom:8px;">Confirm Exchange</div>
+        <div id="bank-conv-confirm-detail" style="font-size:13px;color:#e2e8f0;margin-bottom:10px;"></div>
+        <div style="display:flex;gap:8px;">
+          <button onclick="bankConvConfirm()" style="padding:6px 18px;background:#7c3aed;color:#fff;border:none;border-radius:4px;cursor:pointer;font-weight:600;font-size:12px;">Confirm</button>
+          <button onclick="document.getElementById('bank-conv-confirm').style.display='none'" style="padding:6px 14px;background:#334155;color:#cbd5e1;border:none;border-radius:4px;cursor:pointer;font-size:12px;">Cancel</button>
+        </div>
+      </div>
+      <p id="bank-convert-msg" style="font-size:11px;color:#94a3b8;margin-top:8px;min-height:16px;"></p>
+    </div>
+
+    <!-- ── Upgrade Tab ── -->
+    <div id="bank-panel-upgrade" style="display:none;padding:14px;">
+      <p style="font-size:12px;color:#94a3b8;margin-bottom:10px;">Purchase additional storage slots (permanent, paid from your carry currency).</p>
+      <div id="bank-upgrade-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      <p id="bank-upgrade-msg" style="font-size:11px;color:#94a3b8;margin-top:10px;min-height:16px;"></p>
+    </div>
+  </div>
+  <!-- bank right-click context menu -->
+  <div id="bank-ctx-menu" style="display:none;position:fixed;z-index:500;background:#1e293b;border:1px solid #334155;border-radius:5px;box-shadow:0 4px 16px rgba(0,0,0,0.6);padding:4px 0;min-width:130px;font-size:13px;"></div>
+  <!-- ── /Bank Window ── -->
+
+  <div id="loot-window" style="display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);z-index:200;min-width:280px;max-width:380px;background:#0f172a;border:1px solid #f59e0b;border-radius:8px;padding:0;box-shadow:0 8px 32px rgba(0,0,0,0.7);">
+    <div style="background:#1e293b;border-radius:7px 7px 0 0;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #334155;">
+      <span id="loot-window-title" style="font-weight:700;color:#f59e0b;font-size:15px;">Loot</span>
+      <button onclick="hideLootWindow()" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:18px;line-height:1;padding:0 2px;">&times;</button>
+    </div>
+    <div style="padding:12px 14px;">
+      <div id="loot-window-items" style="margin-bottom:10px;max-height:200px;overflow-y:auto;"></div>
+      <div id="loot-window-currency" style="margin-bottom:12px;font-size:13px;color:#cbd5e1;"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button onclick="lootAll()" id="loot-btn-all" style="background:#16a34a;color:#fff;border:none;border-radius:4px;padding:6px 14px;font-size:13px;font-weight:600;cursor:pointer;">Loot All</button>
+        <button onclick="leaveLoot()" style="background:#334155;color:#cbd5e1;border:none;border-radius:4px;padding:6px 14px;font-size:13px;cursor:pointer;">Leave</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Header -->
   <header id="game-header" class="bg-slate-800 border-b border-slate-700 px-4 py-2 flex-shrink-0">
     <div class="flex items-center justify-between">
@@ -562,7 +753,7 @@
       <!-- Time Display -->
       <div id="time-display" class="flex items-center gap-1 text-xs" title="In-game time">
         <span id="time-period-icon" class="text-yellow-400">&#9788;</span>
-        <span id="time-text" class="text-slate-300 font-mono">Day 1, 8:00 AM</span>
+        <span id="time-text" class="text-slate-300 font-mono">Day 1, 08:00</span>
         <span id="time-period-label" class="text-slate-500">(morning)</span>
       </div>
       <div class="flex items-center gap-3">
@@ -575,6 +766,11 @@
         <!-- Hamburger menu button (hidden on desktop, shown on mobile via CSS) -->
         <button id="hamburger-btn" style="display:none;" aria-label="Open settings" class="text-slate-400 hover:text-slate-200 transition-colors border border-slate-600 rounded px-2 py-0.5 text-base leading-none">&#9776;</button>
         <a id="admin-link" href="/admin/" style="display:none;" class="text-amber-400 hover:text-amber-300 text-xs font-semibold transition-colors border border-amber-700 rounded px-2 py-0.5">Admin</a>
+        <button id="support-btn" onclick="openSupportModal()" style="position:relative;"
+          class="text-slate-400 hover:text-slate-200 text-xs transition-colors border border-slate-600 rounded px-2 py-0.5">
+          Support
+          <span id="support-unread-badge" style="display:none;position:absolute;top:-5px;right:-5px;background:#ef4444;color:#fff;font-size:9px;font-weight:700;border-radius:50%;width:14px;height:14px;line-height:14px;text-align:center;">!</span>
+        </button>
         <button id="logout-btn" class="text-slate-400 hover:text-slate-200 text-xs transition-colors">Logout</button>
       </div>
     </div>
@@ -590,7 +786,7 @@
 
   <!-- Main Game Grid -->
   <div id="game-layout" class="flex-1 grid overflow-hidden"
-       style="grid-template-columns: 195px 1fr 230px; grid-template-rows: 1fr 170px auto auto; min-height:0;">
+       style="grid-template-columns: 195px 1fr 380px; grid-template-rows: 1fr 170px auto auto; min-height:0;">
 
     <!-- Left Sidebar: Character Panel -->
     <aside id="game-left-sidebar" class="bg-slate-850 border-r border-slate-700">
@@ -671,6 +867,8 @@
         <div id="location-exits" class="text-xs text-slate-500"></div>
         <!-- Items placeholder (populated by Location Display tasks) -->
         <div id="location-items" class="text-xs text-slate-500"></div>
+        <!-- Loot crates on the ground -->
+        <div id="location-crates" class="text-xs text-slate-500"></div>
         <!-- NPCs placeholder (populated by Location Display tasks) -->
         <div id="location-npcs" class="text-xs text-slate-500"></div>
         <!-- Mobs placeholder (populated by Location Display tasks) -->
@@ -691,7 +889,7 @@
            style="min-height:0; grid-column:3; grid-row: 1 / 3;">
 
       <!-- Minimap -->
-      <div id="game-minimap" class="bg-slate-850 flex flex-col border-b border-slate-700" style="height:260px;min-height:160px;flex-shrink:0;">
+      <div id="game-minimap" class="bg-slate-850 flex flex-col border-b border-slate-700" style="height:390px;min-height:220px;flex-shrink:0;">
         <div class="px-2 py-1.5 border-b border-slate-700 flex items-center justify-between flex-shrink-0">
           <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Map</span>
           <div class="flex items-center gap-2">
@@ -707,11 +905,12 @@
 
       <!-- Quest Tracker -->
       <div id="quest-tracker-panel" class="flex flex-col flex-1 min-h-0">
-        <div class="px-2 py-1.5 border-b border-slate-700 flex-shrink-0">
-          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Tracked Quests</span>
+        <div class="px-2 py-1.5 border-b border-slate-700 flex-shrink-0 flex items-center justify-between">
+          <span class="text-xs font-semibold text-slate-400 uppercase tracking-wide">Tracker</span>
+          <button onclick="openJournal()" class="text-xs text-slate-500 hover:text-slate-300 px-1.5 py-0.5 rounded hover:bg-slate-700" title="Open Quest Journal">Journal</button>
         </div>
         <div id="quest-tracker-list" class="flex-1 overflow-y-auto p-2">
-          <span class="text-slate-700 text-xs italic">No tracked quests</span>
+          <span class="text-slate-700 text-xs italic">Nothing tracked</span>
         </div>
       </div>
 
@@ -770,12 +969,53 @@
     })();
 
     // ── Character window: build DOM eagerly so inventory slots can be placed inside it ──
-    CharacterWindow.init();
+    var _cwCharId = parseInt(sessionStorage.getItem('selected_character_id') || localStorage.getItem('selected_character_id'), 10) || null;
+    var _journalResolve = null;  // promise resolver waiting for journal_data WS response
+    var _questsResolve  = null;  // promise resolver waiting for quests_data WS response
+    CharacterWindow.init({
+      charId: _cwCharId,
+      loadAchievements: function () {
+        return new Promise(function (resolve) {
+          _journalResolve = resolve;
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'request_journal' }));
+          else resolve(null);
+        });
+      },
+      loadQuests: function () {
+        return new Promise(function (resolve) {
+          _questsResolve = resolve;
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'request_quests' }));
+          else resolve(null);
+        });
+      },
+      trackAchievement: function (charId, achId, tracked) {
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'achievement_track', data: { achievementId: achId, tracked: tracked } }));
+        }
+        return Promise.resolve();
+      },
+      trackQuest: function (questId, tracked) {
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'quest_track', data: { questId: questId, tracked: tracked } }));
+        }
+      },
+      abandonQuest: function (questId) {
+        if (ws && ws.readyState === 1) {
+          ws.send(JSON.stringify({ type: 'quest_abandon', data: { questId: questId } }));
+        }
+      }
+    });
 
     document.getElementById('logout-btn').addEventListener('click', function () {
       TokenStorage.clearTokens();
       window.location.href = '/login.html';
     });
+
+    // Load tracked achievements from server and populate the tracker panel (WS-based)
+    var _trackedAchievementsLoaded = false;
+    function _loadTrackedAchievements() {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'request_journal' }));
+    }
 
     // Current character name (used to distinguish self vs others in players list)
     var _currentCharName = '';
@@ -787,6 +1027,59 @@
 
     // Update left-sidebar stats from character data object
     // { name, level, health, maxHealth, mana, maxMana, exp, expToNext }
+    var _TIME_ICONS = {
+      'midnight':        '&#9790;', // ☾
+      'wee hours':       '&#9790;',
+      'late night':      '&#9790;',
+      'dawn':            '&#9788;', // ☼
+      'early morning':   '&#9788;',
+      'morning':         '&#9728;', // ☀
+      'mid-morning':     '&#9728;',
+      'midday':          '&#9728;',
+      'early afternoon': '&#9728;',
+      'afternoon':       '&#9728;',
+      'late afternoon':  '&#9788;',
+      'dusk':            '&#9788;',
+      'evening':         '&#9790;',
+      'night':           '&#9790;'
+    };
+    var _TIME_COLORS = {
+      'midnight':        'text-indigo-400',
+      'wee hours':       'text-indigo-400',
+      'late night':      'text-indigo-300',
+      'dawn':            'text-amber-300',
+      'early morning':   'text-amber-300',
+      'morning':         'text-yellow-400',
+      'mid-morning':     'text-yellow-400',
+      'midday':          'text-yellow-300',
+      'early afternoon': 'text-yellow-300',
+      'afternoon':       'text-yellow-400',
+      'late afternoon':  'text-orange-300',
+      'dusk':            'text-orange-400',
+      'evening':         'text-blue-400',
+      'night':           'text-blue-500'
+    };
+    function updateGameTime(t) {
+      var hour = t.hour || 0;
+      var minute = t.minute || 0;
+      var day = t.day || 1;
+      var period = t.period || 'morning';
+      var h = String(hour).padStart(2, '0');
+      var m = String(minute).padStart(2, '0');
+      var timeStr = 'Day ' + day + ', ' + h + ':' + m;
+      var iconEl   = document.getElementById('time-period-icon');
+      var textEl   = document.getElementById('time-text');
+      var labelEl  = document.getElementById('time-period-label');
+      if (textEl)  textEl.textContent = timeStr;
+      if (labelEl) labelEl.textContent = '(' + period + ')';
+      if (iconEl) {
+        iconEl.innerHTML = _TIME_ICONS[period] || '&#9788;';
+        // Swap colour class
+        Object.values(_TIME_COLORS).forEach(function(cls) { iconEl.classList.remove(cls); });
+        iconEl.classList.add(_TIME_COLORS[period] || 'text-yellow-400');
+      }
+    }
+
     function updateHeaderStats(stats) {
       if (stats.name !== undefined) {
         _currentCharName = stats.name;
@@ -831,8 +1124,11 @@
         } else {
           document.getElementById('exp-bar').style.width = expPct + '%';
         }
-        document.getElementById('exp-text').textContent = Math.floor(expPct) + '%';
+        document.getElementById('exp-text').textContent = (stats.exp || 0) + '/' + stats.expToNext;
         _prevExpPct = expPct;
+      }
+      if (stats.currencyCopper !== undefined) {
+        updateCurrency(stats.currencyCopper);
       }
     }
 
@@ -892,8 +1188,683 @@
       });
     }
 
+    // Update loot crates on the ground
+    function updateLocationCrates(crates) {
+      var container = document.getElementById('location-crates');
+      container.innerHTML = '';
+      if (!crates || crates.length === 0) return;
+      var label = document.createElement('span');
+      label.className = 'text-slate-500 text-xs uppercase tracking-wide mr-1';
+      label.textContent = 'Crates:';
+      container.appendChild(label);
+      crates.forEach(function(crate, idx) {
+        var btn = document.createElement('button');
+        btn.className = 'text-amber-400 hover:text-amber-300 text-xs underline decoration-dotted transition-colors';
+        btn.textContent = '\uD83D\uDCE6 Loot crate' + (crate.mobName ? ' (' + crate.mobName + ')' : '');
+        btn.title = 'Click to open loot crate';
+        btn.dataset.crateId = crate.id;
+        btn.addEventListener('click', function() {
+          if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'get_crate', data: { crateId: crate.id } }));
+        });
+        container.appendChild(btn);
+        if (idx < crates.length - 1) {
+          container.appendChild(document.createTextNode(', '));
+        }
+      });
+    }
+
     // Update visible NPCs list in current location
     // npcs: array of { id, name, dialogue, choices } objects
+    // ── Quest Tracker ─────────────────────────────────────────────────────────
+
+    function buildObjLabel(obj) {
+      var TYPE_LABELS = { kill: 'Kill', gather: 'Gather', deliver: 'Deliver', talk: 'Talk to', explore: 'Explore', craft: 'Craft', collection: 'Collect' };
+      var typeLabel = TYPE_LABELS[obj.type] || (obj.type ? obj.type.charAt(0).toUpperCase() + obj.type.slice(1) : '');
+      if (obj.count) {
+        var prog = (obj.progress !== undefined ? obj.progress : 0);
+        var done = prog >= obj.count;
+        var target = obj.target || '';
+        return { text: (typeLabel ? typeLabel + ' ' : '') + prog + '/' + obj.count + (target ? ' ' + target : ''), done: done };
+      }
+      return { text: obj.description || (typeLabel + (obj.target ? ' ' + obj.target : '')), done: false };
+    }
+
+    function buildQuestTrackerItem(quest) {
+      var div = document.createElement('div');
+      div.className = 'quest-tracker-item mb-2 p-2 rounded';
+      div.style.cssText = 'background:rgb(15 23 42);border:1px solid rgb(51 65 85);';
+      div.setAttribute('data-quest-id', quest.id);
+
+      var header = document.createElement('div');
+      header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;';
+
+      var name = document.createElement('span');
+      name.style.cssText = 'color:rgb(147 197 253);font-size:11px;font-weight:bold;';
+      name.textContent = quest.name;
+
+      var untrack = document.createElement('button');
+      untrack.title = 'Untrack';
+      untrack.style.cssText = 'color:rgb(100 116 139);font-size:10px;background:none;border:none;cursor:pointer;padding:0 2px;line-height:1;';
+      untrack.textContent = '✕';
+      untrack.addEventListener('click', function() {
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'quest_track', data: { questId: quest.id, tracked: false } }));
+      });
+
+      header.appendChild(name);
+      header.appendChild(untrack);
+      div.appendChild(header);
+
+      var objectives = Array.isArray(quest.objectives) ? quest.objectives : [];
+      objectives.forEach(function(obj) {
+        var lbl = buildObjLabel(obj);
+        var objEl = document.createElement('div');
+        objEl.className = 'quest-obj';
+        objEl.style.cssText = 'font-size:10px;padding-left:4px;' + (lbl.done ? 'color:rgb(134 239 172);text-decoration:line-through;' : 'color:rgb(100 116 139);');
+        objEl.textContent = '• ' + lbl.text;
+        div.appendChild(objEl);
+      });
+
+      return div;
+    }
+
+    function _trackerEmpty() {
+      var list = document.getElementById('quest-tracker-list');
+      if (!list) return;
+      if (!list.querySelector('.quest-tracker-item,.ach-tracker-item')) {
+        list.innerHTML = '<span class="text-slate-700 text-xs italic">Nothing tracked</span>';
+      }
+    }
+
+    function renderTrackedQuests(quests) {
+      var list = document.getElementById('quest-tracker-list');
+      if (!list) return;
+      // Remove existing quest items only (keep achievement items)
+      list.querySelectorAll('.quest-tracker-item').forEach(function(el) { el.remove(); });
+      if (quests && quests.length) {
+        quests.forEach(function(q) { list.appendChild(buildQuestTrackerItem(q)); });
+      }
+      _trackerEmpty();
+    }
+
+    function addQuestToTracker(quest) {
+      var list = document.getElementById('quest-tracker-list');
+      if (!list) return;
+      var placeholder = list.querySelector('span.italic');
+      if (placeholder) placeholder.remove();
+      var existing = list.querySelector('[data-quest-id="' + quest.id + '"]');
+      if (existing) existing.remove();
+      list.appendChild(buildQuestTrackerItem(quest));
+    }
+
+    function removeQuestFromTracker(questId) {
+      var list = document.getElementById('quest-tracker-list');
+      if (!list) return;
+      var el = list.querySelector('[data-quest-id="' + questId + '"]');
+      if (el) el.remove();
+      _trackerEmpty();
+    }
+
+    // ── Achievement tracker items ──────────────────────────────────────────────
+
+    function buildAchievementTrackerItem(ach) {
+      var div = document.createElement('div');
+      div.className = 'ach-tracker-item mb-2 p-2 rounded';
+      div.style.cssText = 'background:rgb(15 23 42);border:1px solid rgb(71 51 18);';
+      div.setAttribute('data-ach-id', ach.id);
+
+      var header = document.createElement('div');
+      header.style.cssText = 'display:flex;justify-content:space-between;align-items:center;margin-bottom:3px;';
+
+      var name = document.createElement('span');
+      name.style.cssText = 'color:rgb(251 191 36);font-size:11px;font-weight:bold;';
+      name.textContent = '🏆 ' + ach.name;
+
+      var untrack = document.createElement('button');
+      untrack.title = 'Untrack';
+      untrack.style.cssText = 'color:rgb(100 116 139);font-size:10px;background:none;border:none;cursor:pointer;padding:0 2px;line-height:1;';
+      untrack.textContent = '✕';
+      untrack.addEventListener('click', function() {
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'achievement_track', data: { achievementId: ach.id, tracked: false } }));
+      });
+
+      header.appendChild(name);
+      header.appendChild(untrack);
+      div.appendChild(header);
+
+      var current = ach.current || 0;
+      var required = ach.required || 1;
+      var pct = Math.min(100, Math.round(current / required * 100));
+
+      var TYPE_LABELS = { kill: 'Kill', gather: 'Gather', travel: 'Travel', death: 'Die', craft: 'Craft' };
+      var typeLabel = TYPE_LABELS[ach.type] || (ach.type || '');
+      var desc = document.createElement('div');
+      desc.setAttribute('data-ach-desc', ach.id);
+      desc.style.cssText = 'font-size:10px;color:rgb(100 116 139);padding-left:4px;';
+      desc.textContent = '• ' + typeLabel + ' ' + current + '/' + required + (ach.target_name ? ' ' + ach.target_name : '');
+      div.appendChild(desc);
+
+      var barWrap = document.createElement('div');
+      barWrap.style.cssText = 'height:3px;background:rgb(30 41 59);border-radius:2px;margin-top:3px;';
+      var barFill = document.createElement('div');
+      barFill.setAttribute('data-ach-bar', ach.id);
+      barFill.style.cssText = 'height:3px;background:rgb(245 158 11);border-radius:2px;width:' + pct + '%;';
+      barWrap.appendChild(barFill);
+      div.appendChild(barWrap);
+
+      return div;
+    }
+
+    function addAchievementToTracker(ach) {
+      var list = document.getElementById('quest-tracker-list');
+      if (!list) return;
+      var placeholder = list.querySelector('span.italic');
+      if (placeholder) placeholder.remove();
+      var existing = list.querySelector('[data-ach-id="' + ach.id + '"]');
+      if (existing) existing.remove();
+      // Insert achievements before quests so they appear at top
+      var firstQuest = list.querySelector('.quest-tracker-item');
+      list.insertBefore(buildAchievementTrackerItem(ach), firstQuest || null);
+    }
+
+    function removeAchievementFromTracker(achId) {
+      var list = document.getElementById('quest-tracker-list');
+      if (!list) return;
+      var el = list.querySelector('[data-ach-id="' + achId + '"]');
+      if (el) el.remove();
+      _trackerEmpty();
+    }
+
+    function updateAchievementTrackerProgress(achId, current, required) {
+      var list = document.getElementById('quest-tracker-list');
+      if (!list) return;
+      var item = list.querySelector('[data-ach-id="' + achId + '"]');
+      if (!item) return;
+      var desc = item.querySelector('[data-ach-desc="' + achId + '"]');
+      if (desc) {
+        // Rebuild label preserving type/target from existing text prefix
+        var existing = desc.textContent;
+        // Extract everything before the N/M portion and replace the counter
+        var parts = existing.replace(/^[•\s]+/, '').split(/\d+\/\d+/);
+        var prefix = parts[0].trim();
+        var suffix = parts[1] || '';
+        desc.textContent = '• ' + prefix + ' ' + current + '/' + required + suffix;
+      }
+      var bar = item.querySelector('[data-ach-bar="' + achId + '"]');
+      if (bar && required > 0) bar.style.width = Math.min(100, Math.round(current / required * 100)) + '%';
+    }
+
+    function updateTrackerObjectives(questId, objectives) {
+      var list = document.getElementById('quest-tracker-list');
+      if (!list) return;
+      var item = list.querySelector('[data-quest-id="' + questId + '"]');
+      if (!item) return;
+      item.querySelectorAll('.quest-obj').forEach(function(el) { el.remove(); });
+      objectives.forEach(function(obj) {
+        var lbl = buildObjLabel(obj);
+        var objEl = document.createElement('div');
+        objEl.className = 'quest-obj';
+        objEl.style.cssText = 'font-size:10px;padding-left:4px;' + (lbl.done ? 'color:rgb(134 239 172);text-decoration:line-through;' : 'color:rgb(100 116 139);');
+        objEl.textContent = '• ' + lbl.text;
+        item.appendChild(objEl);
+      });
+    }
+
+    // ── Quest ready / completed notifications ─────────────────────────────────
+
+    function showQuestReady(data) {
+      // Update tracker item with "Return to NPC" hint
+      var list = document.getElementById('quest-tracker-list');
+      if (list) {
+        var item = list.querySelector('[data-quest-id="' + data.questId + '"]');
+        if (item) {
+          var existing = item.querySelector('.quest-return-hint');
+          if (!existing) {
+            var hint = document.createElement('div');
+            hint.className = 'quest-return-hint';
+            hint.style.cssText = 'color:rgb(251 191 36);font-size:10px;padding-left:4px;margin-top:2px;font-style:italic;';
+            hint.textContent = data.npcName ? '★ Return to ' + data.npcName : '★ Return to quest giver';
+            item.appendChild(hint);
+          }
+        }
+      }
+      // Show banner
+      showQuestBanner('&#9733; Objectives Complete! Return to ' + (data.npcName || 'quest giver') + ' to finish the quest.', '#b45309');
+    }
+
+    function showQuestCompleted(data) {
+      // Remove from tracker
+      removeQuestFromTracker(data.questId);
+      // Build reward string
+      var parts = [];
+      if (data.rewards) {
+        if (data.rewards.xp)  parts.push('+' + data.rewards.xp + ' XP');
+        if (data.rewards.sp)  parts.push('+' + data.rewards.sp + ' SP');
+        if (data.rewards.currencyCopper > 0) {
+          var g = Math.floor(data.rewards.currencyCopper / 10000);
+          var s = Math.floor((data.rewards.currencyCopper % 10000) / 100);
+          var c = data.rewards.currencyCopper % 100;
+          var cur = [];
+          if (g) cur.push(g + 'g');
+          if (s) cur.push(s + 's');
+          if (c) cur.push(c + 'c');
+          if (cur.length) parts.push(cur.join(' '));
+        }
+      }
+      if (data.rewards && Array.isArray(data.rewards.stats)) {
+        var statLabels = { strength:'Strength', agility:'Agility', intelligence:'Intelligence',
+          wisdom:'Wisdom', constitution:'Constitution', charisma:'Charisma', max_health:'Max Health' };
+        data.rewards.stats.forEach(function(s) {
+          if (s && s.stat && s.amount) parts.push('+' + s.amount + ' ' + (statLabels[s.stat] || s.stat));
+        });
+      }
+      var rewardLine = parts.length ? parts.join('  ') : '';
+      showQuestBanner('&#10003; Quest Complete: ' + data.questName + (rewardLine ? '\n' + rewardLine : ''), '#166534');
+    }
+
+    var _bannerTimer = null;
+    function showQuestBanner(text, bgColor) {
+      var el = document.getElementById('quest-complete-banner');
+      if (!el) return;
+      el.style.background = bgColor || 'rgb(20 40 20)';
+      var lines = text.split('\n');
+      el.innerHTML = lines.map(function(l, i) {
+        return '<div style="' + (i === 0 ? 'color:rgb(134 239 172);font-weight:bold;font-size:13px;' : 'color:rgb(251 191 36);font-size:11px;margin-top:4px;') + '">' + l + '</div>';
+      }).join('');
+      el.style.display = 'block';
+      if (_bannerTimer) clearTimeout(_bannerTimer);
+      _bannerTimer = setTimeout(function() { el.style.display = 'none'; }, 5000);
+    }
+
+    // ── System Messages ───────────────────────────────────────────────────────
+
+    var _sysMsgTimer = null;
+    function showSystemMessage(text, style) {
+      var el = document.getElementById('system-message-toast');
+      if (!el) return;
+      var colors = style === 'warning'
+        ? { bg: 'rgb(69 26 3)', border: 'rgb(217 119 6)', text: 'rgb(252 211 77)' }
+        : { bg: 'rgb(15 30 60)', border: 'rgb(59 130 246)', text: 'rgb(147 197 253)' };
+      el.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);'
+        + 'background:' + colors.bg + ';border:1px solid ' + colors.border + ';border-radius:6px;'
+        + 'padding:10px 16px;color:' + colors.text + ';font-size:12px;max-width:380px;text-align:center;'
+        + 'z-index:8000;box-shadow:0 4px 12px rgba(0,0,0,0.5);';
+      el.textContent = text;
+      el.style.display = 'block';
+      if (_sysMsgTimer) clearTimeout(_sysMsgTimer);
+      _sysMsgTimer = setTimeout(function() { el.style.display = 'none'; }, 6000);
+    }
+
+    // ── Support Modal ─────────────────────────────────────────────────────────
+
+    var _caCategories   = [];
+    var _caQuestList    = [];
+    var _supportTab     = 'new';
+    var _myOpenTickets  = [];
+    var _myDoneTickets  = [];
+
+    function openSupportModal() {
+      document.getElementById('support-modal').style.display = 'flex';
+      _switchSupportTab('new');
+      // Mark any unread updates as read
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'mark_tickets_read' }));
+      document.getElementById('support-unread-badge').style.display = 'none';
+      // Load categories if needed
+      if (_caCategories.length === 0 && ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'get_contact_categories' }));
+      } else { _caRenderCategories(); }
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'request_quests' }));
+    }
+
+    // Keep old name working (called from WS result)
+    function openContactAdminModal() { openSupportModal(); }
+
+    function closeSupportModal() {
+      document.getElementById('support-modal').style.display = 'none';
+    }
+    function closeContactAdminModal() { closeSupportModal(); }
+
+    function _switchSupportTab(tab) {
+      _supportTab = tab;
+      ['new','open','done'].forEach(function(t) {
+        document.getElementById('stab-' + t).className = 'flex-1 py-2 text-xs font-semibold border-b-2 cursor-pointer transition-colors '
+          + (t === tab ? 'border-blue-500 text-blue-400' : 'border-transparent text-slate-500 hover:text-slate-300');
+        document.getElementById('spane-' + t).style.display = t === tab ? 'block' : 'none';
+      });
+      if (tab === 'open') _loadMyTickets(false);
+      if (tab === 'done') _loadMyTickets(true);
+    }
+
+    function _loadMyTickets(resolved) {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'get_my_tickets', data: { resolved: resolved } }));
+    }
+
+    function _escHtml(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function _renderMyTickets(tickets, resolved) {
+      var pane = document.getElementById(resolved ? 'spane-done' : 'spane-open');
+      if (!pane) return;
+      if (!tickets.length) {
+        pane.innerHTML = '<p style="color:#475569;font-size:11px;text-align:center;padding:20px;font-style:italic;">'
+          + (resolved ? 'No resolved tickets.' : 'No open tickets. Submit one in the "New Issue" tab.') + '</p>';
+        return;
+      }
+      var STATUS_COLORS = { open:'#60a5fa', in_progress:'#f59e0b', resolved:'#22c55e', closed:'#64748b' };
+      var STATUS_LABELS = { open:'Open', in_progress:'In Progress', resolved:'Resolved', closed:'Closed' };
+      var PRIORITY_COLORS = { low:'#64748b', medium:'#94a3b8', high:'#f59e0b', urgent:'#ef4444' };
+      pane.innerHTML = tickets.map(function(t) {
+        var sc = STATUS_COLORS[t.status] || '#94a3b8';
+        var sl = STATUS_LABELS[t.status] || t.status;
+        var pc = PRIORITY_COLORS[t.priority] || '#94a3b8';
+        var dt = new Date(t.created_at).toLocaleDateString();
+        var isNew = t.char_notified === 0;
+        var isOpen = (t.status === 'open' || t.status === 'in_progress');
+
+        // Build thread HTML
+        var thread = [];
+        try { thread = t.thread_json ? (typeof t.thread_json === 'string' ? JSON.parse(t.thread_json) : t.thread_json) : []; } catch(e) {}
+        var threadHtml = '';
+        if (thread.length) {
+          threadHtml += '<div style="margin-top:8px;border-top:1px solid #0f172a;padding-top:8px;">';
+          threadHtml += '<div style="font-size:9px;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px;">Conversation</div>';
+          threadHtml += '<div class="ticket-thread-msgs">';
+          thread.forEach(function(msg) {
+            var isAdm = msg.from === 'admin';
+            var bg = isAdm ? '#162032' : '#243447';
+            var border = isAdm ? '#3b82f6' : '#475569';
+            var nameColor = isAdm ? '#60a5fa' : '#94a3b8';
+            var ts = msg.created_at ? new Date(msg.created_at).toLocaleDateString() : '';
+            threadHtml += '<div style="margin-bottom:5px;padding:6px 8px;background:' + bg + ';border-left:2px solid ' + border + ';border-radius:0 4px 4px 0;">'
+              + '<div style="font-size:9px;font-weight:700;color:' + nameColor + ';margin-bottom:2px;">' + _escHtml(msg.name || (isAdm ? 'Admin' : 'You')) + ' <span style="color:#334155;font-weight:400;">' + ts + '</span></div>'
+              + '<div style="font-size:11px;color:#cbd5e1;">' + _escHtml(msg.message || '') + '</div>'
+              + '</div>';
+          });
+          threadHtml += '</div></div>';
+        }
+
+        // Reply area (only for open tickets)
+        var replyHtml = '';
+        if (isOpen) {
+          replyHtml = '<div class="ticket-reply-area" style="margin-top:8px;">'
+            + '<textarea id="treply-' + t.id + '" rows="2" maxlength="1000" placeholder="Add more info…" style="width:100%;background:#0f172a;border:1px solid #334155;border-radius:4px;padding:5px 8px;font-size:11px;color:#e2e8f0;resize:none;box-sizing:border-box;outline:none;"></textarea>'
+            + '<div style="display:flex;gap:6px;align-items:center;margin-top:4px;">'
+            + '<button onclick="_ticketSendReply(' + t.id + ')" style="padding:4px 12px;background:#2563eb;border:none;border-radius:4px;color:#fff;font-size:10px;font-weight:600;cursor:pointer;">Send</button>'
+            + '<span id="treply-msg-' + t.id + '" style="font-size:10px;color:#22c55e;"></span>'
+            + '</div></div>';
+        }
+
+        return '<div id="tcard-' + t.id + '" style="background:#1e293b;border:1px solid ' + (isNew ? '#3b82f6' : '#334155') + ';border-radius:6px;margin-bottom:8px;overflow:hidden;">'
+          + '<div style="padding:8px 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">'
+          + (isNew ? '<span style="background:#3b82f6;color:#fff;font-size:9px;font-weight:700;border-radius:3px;padding:1px 5px;">NEW</span>' : '')
+          + '<span style="font-size:10px;font-weight:700;color:' + sc + ';border:1px solid ' + sc + ';border-radius:3px;padding:1px 6px;">' + sl + '</span>'
+          + '<span style="font-size:9px;color:' + pc + ';">' + (t.priority || 'medium') + '</span>'
+          + '<span style="font-size:10px;color:#94a3b8;font-weight:600;">' + _escHtml(t.category_name || 'Other') + '</span>'
+          + (t.quest_name ? '<span style="font-size:9px;color:#a78bfa;">Quest: ' + _escHtml(t.quest_name) + '</span>' : '')
+          + (t.player_name ? '<span style="font-size:9px;color:#fbbf24;">Player: ' + _escHtml(t.player_name) + '</span>' : '')
+          + '<span style="margin-left:auto;font-size:9px;color:#475569;">#' + t.id + ' · ' + dt + '</span>'
+          + '</div>'
+          + '<div style="padding:4px 10px 10px;font-size:11px;color:#cbd5e1;border-top:1px solid #0f172a;">'
+          + '<div style="color:#94a3b8;margin-bottom:2px;margin-top:4px;">' + _escHtml(t.message) + '</div>'
+          + threadHtml
+          + replyHtml
+          + '</div>'
+          + '</div>';
+      }).join('');
+    }
+
+    function _ticketSendReply(ticketId) {
+      var ta = document.getElementById('treply-' + ticketId);
+      var msgEl = document.getElementById('treply-msg-' + ticketId);
+      if (!ta) return;
+      var text = ta.value.trim();
+      if (!text) return;
+      if (!(window._ws && window._ws.readyState === 1)) return;
+      // Optimistic: immediately append the message to the thread so it shows at once
+      _appendThreadMessage(ticketId, 'You', text, false);
+      window._ws.send(JSON.stringify({ type: 'ticket_add_message', data: { ticketId: ticketId, message: text } }));
+      ta.value = '';
+      ta.disabled = true;
+      if (msgEl) { msgEl.style.color = '#94a3b8'; msgEl.textContent = 'Sending…'; }
+    }
+
+    function _appendThreadMessage(ticketId, name, message, isAdminMsg) {
+      var card = document.getElementById('tcard-' + ticketId);
+      if (!card) return;
+      var threadContainer = card.querySelector('.ticket-thread-msgs');
+      var bg     = isAdminMsg ? '#162032' : '#243447';
+      var border = isAdminMsg ? '#3b82f6' : '#475569';
+      var nameColor = isAdminMsg ? '#60a5fa' : '#94a3b8';
+      // Build the message bubble HTML
+      var bubble = document.createElement('div');
+      bubble.style.cssText = 'margin-bottom:5px;padding:6px 8px;background:' + bg + ';border-left:2px solid ' + border + ';border-radius:0 4px 4px 0;';
+      bubble.innerHTML = '<div style="font-size:9px;font-weight:700;color:' + nameColor + ';margin-bottom:2px;">'
+        + _escHtml(name) + '</div>'
+        + '<div style="font-size:11px;color:#cbd5e1;">' + _escHtml(message) + '</div>';
+      if (threadContainer) {
+        threadContainer.appendChild(bubble);
+      } else {
+        // No thread section yet — create it before the reply area
+        var replyArea = card.querySelector('.ticket-reply-area');
+        var wrapper = document.createElement('div');
+        wrapper.style.cssText = 'margin-top:8px;border-top:1px solid #0f172a;padding-top:8px;';
+        wrapper.innerHTML = '<div style="font-size:9px;font-weight:600;color:#475569;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px;">Conversation</div>';
+        var msgsDiv = document.createElement('div');
+        msgsDiv.className = 'ticket-thread-msgs';
+        msgsDiv.appendChild(bubble);
+        wrapper.appendChild(msgsDiv);
+        if (replyArea) card.querySelector('[style*="padding:4px"]').insertBefore(wrapper, replyArea);
+        else card.appendChild(wrapper);
+      }
+    }
+
+    // WS received my_tickets_data
+    function _onMyTicketsData(data) {
+      var tickets = data.tickets || [];
+      var resolved = tickets.length > 0 && (tickets[0].status === 'resolved' || tickets[0].status === 'closed');
+      if (_supportTab === 'open' && !resolved) _renderMyTickets(tickets, false);
+      if (_supportTab === 'done' && resolved)  _renderMyTickets(tickets, true);
+    }
+
+    // Called from WS support_ticket_update
+    function _onTicketUpdate(data) {
+      document.getElementById('support-unread-badge').style.display = 'inline-block';
+      var toastMsg = data.message || ('Support ticket #' + data.ticketId + ' updated by ' + (data.adminName || 'Admin'));
+      showSystemMessage(toastMsg, 'info');
+      // If admin sent a reply message, immediately append it to the thread in the open tab
+      if (data.adminReply && data.ticketId) {
+        _appendThreadMessage(data.ticketId, data.adminName || 'Admin', data.adminReply, true);
+      }
+      // If the support modal is open on the open tab, do a full refresh to sync any status changes
+      if (document.getElementById('support-modal').style.display !== 'none' && _supportTab === 'open') {
+        _loadMyTickets(false);
+      }
+    }
+
+    function _caReset() {
+      document.getElementById('ca-error').textContent = '';
+      document.getElementById('ca-category').value = '';
+      document.getElementById('ca-followup-quest').style.display = 'none';
+      document.getElementById('ca-followup-player').style.display = 'none';
+      document.getElementById('ca-message').value = '';
+      document.getElementById('ca-quest-select').innerHTML = '<option value="">-- Select a quest --</option>';
+      document.getElementById('ca-player-name').value = '';
+    }
+
+    function _caRenderCategories() {
+      var sel = document.getElementById('ca-category');
+      var prev = sel.value;
+      sel.innerHTML = '<option value="">-- Select a category --</option>';
+      _caCategories.forEach(function(c) {
+        var opt = document.createElement('option');
+        opt.value = c.id;
+        opt.dataset.followup = c.follow_up_type;
+        opt.dataset.name = c.name;
+        opt.textContent = c.name;
+        sel.appendChild(opt);
+      });
+      if (prev) sel.value = prev;
+    }
+
+    function _caOnCategoryChange() {
+      var sel = document.getElementById('ca-category');
+      var opt = sel.options[sel.selectedIndex];
+      var followup = opt ? opt.dataset.followup : '';
+      document.getElementById('ca-followup-quest').style.display = followup === 'quest'  ? 'block' : 'none';
+      document.getElementById('ca-followup-player').style.display = followup === 'player' ? 'block' : 'none';
+      if (followup === 'quest') _caPopulateQuests();
+    }
+
+    function _caPopulateQuests() {
+      var sel = document.getElementById('ca-quest-select');
+      sel.innerHTML = '<option value="">-- Select a quest --</option>';
+      (_caQuestList || []).forEach(function(q) {
+        var opt = document.createElement('option');
+        opt.value = q.id;
+        opt.textContent = (q.status === 'completed' ? '✓ ' : '') + q.name;
+        sel.appendChild(opt);
+      });
+    }
+
+    function _caOnCategories(cats) {
+      _caCategories = cats || [];
+      if (document.getElementById('support-modal').style.display !== 'none') _caRenderCategories();
+    }
+
+    function _caOnQuestsData(quests) {
+      _caQuestList = quests || [];
+      var sel = document.getElementById('ca-category');
+      var opt = sel.options[sel.selectedIndex];
+      if (opt && opt.dataset.followup === 'quest') _caPopulateQuests();
+    }
+
+    function submitContactAdmin() {
+      var sel = document.getElementById('ca-category');
+      var opt = sel.options[sel.selectedIndex];
+      if (!opt || !opt.value) { document.getElementById('ca-error').textContent = 'Please select a category.'; return; }
+      var followup     = opt.dataset.followup || 'description';
+      var categoryId   = opt.value;
+      var categoryName = opt.dataset.name || opt.textContent;
+      var message      = document.getElementById('ca-message').value.trim();
+      var questId = null, questName = null, playerName = null;
+      if (followup === 'quest') {
+        var qsel = document.getElementById('ca-quest-select');
+        questId  = qsel.value ? parseInt(qsel.value) : null;
+        var qopt = qsel.options[qsel.selectedIndex];
+        questName = qopt && qopt.value ? qopt.textContent.replace(/^✓\s*/, '') : null;
+      }
+      if (followup === 'player') {
+        playerName = document.getElementById('ca-player-name').value.trim() || null;
+        if (!playerName) { document.getElementById('ca-error').textContent = 'Please enter a player name.'; return; }
+      }
+      if (!message && !questId && !playerName) { document.getElementById('ca-error').textContent = 'Please describe the issue.'; return; }
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'contact_admin', data: {
+          category: categoryId, categoryName: categoryName, followUpType: followup,
+          questId: questId, questName: questName, playerName: playerName, message: message
+        }}));
+        document.getElementById('ca-error').textContent = '';
+      }
+    }
+
+    // ── Quest Journal ─────────────────────────────────────────────────────────
+
+    var _journalTab = 'active';
+    var _journalQuests = [];
+
+    function openJournal() {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'get_quest_journal' }));
+      document.getElementById('quest-journal-modal').style.display = 'flex';
+    }
+
+    function closeJournal() {
+      document.getElementById('quest-journal-modal').style.display = 'none';
+    }
+
+    function journalTab(tab) {
+      _journalTab = tab;
+      document.getElementById('journal-tab-active').style.cssText =
+        'flex:1;padding:6px;font-size:11px;font-weight:bold;background:' + (tab === 'active' ? 'rgb(30 41 59)' : 'none') + ';border:none;border-bottom:2px solid ' + (tab === 'active' ? 'rgb(99 102 241)' : 'transparent') + ';color:' + (tab === 'active' ? 'rgb(226 232 240)' : 'rgb(100 116 139)') + ';cursor:pointer;';
+      document.getElementById('journal-tab-completed').style.cssText =
+        'flex:1;padding:6px;font-size:11px;font-weight:bold;background:' + (tab === 'completed' ? 'rgb(30 41 59)' : 'none') + ';border:none;border-bottom:2px solid ' + (tab === 'completed' ? 'rgb(99 102 241)' : 'transparent') + ';color:' + (tab === 'completed' ? 'rgb(226 232 240)' : 'rgb(100 116 139)') + ';cursor:pointer;';
+      renderJournalBody();
+    }
+
+    function renderJournal(quests) {
+      _journalQuests = quests;
+      renderJournalBody();
+    }
+
+    function renderJournalBody() {
+      var body = document.getElementById('journal-body');
+      if (!body) return;
+      var filtered = _journalQuests.filter(function(q) { return q.status === (_journalTab === 'active' ? 'in_progress' : 'completed'); });
+      if (!filtered.length) {
+        body.innerHTML = '<div style="color:rgb(71 85 105);font-size:12px;font-style:italic;text-align:center;padding:20px 0;">'
+          + (_journalTab === 'active' ? 'No active quests.' : 'No completed quests yet.') + '</div>';
+        return;
+      }
+      body.innerHTML = '';
+      filtered.forEach(function(q) {
+        var div = document.createElement('div');
+        div.style.cssText = 'background:rgb(20 30 55);border:1px solid rgb(51 65 85);border-radius:5px;padding:10px 12px;margin-bottom:8px;';
+
+        var header = document.createElement('div');
+        header.style.cssText = 'display:flex;align-items:center;gap:6px;margin-bottom:4px;';
+        var typeBadge = document.createElement('span');
+        typeBadge.style.cssText = 'font-size:9px;padding:1px 5px;border-radius:9px;background:rgb(30 41 59);color:rgb(100 116 139);border:1px solid rgb(51 65 85);text-transform:uppercase;flex-shrink:0;';
+        typeBadge.textContent = q.quest_type || 'quest';
+        var nameEl = document.createElement('span');
+        nameEl.style.cssText = 'color:rgb(147 197 253);font-size:12px;font-weight:bold;';
+        nameEl.textContent = q.name;
+        header.appendChild(nameEl);
+        header.appendChild(typeBadge);
+        if (q.readyToTurnIn) {
+          var rtBadge = document.createElement('span');
+          rtBadge.style.cssText = 'font-size:9px;padding:1px 6px;border-radius:9px;background:rgb(20 83 45);color:rgb(134 239 172);border:1px solid rgb(34 197 94);margin-left:auto;flex-shrink:0;';
+          rtBadge.textContent = 'Ready to turn in';
+          header.appendChild(rtBadge);
+        }
+        div.appendChild(header);
+
+        if (q.description) {
+          var desc = document.createElement('div');
+          desc.style.cssText = 'color:rgb(100 116 139);font-size:10px;font-style:italic;margin-bottom:6px;';
+          desc.textContent = q.description;
+          div.appendChild(desc);
+        }
+
+        if (q.objectives && q.objectives.length) {
+          var objList = document.createElement('div');
+          objList.style.cssText = 'margin-bottom:4px;';
+          q.objectives.forEach(function(obj) {
+            var lbl = buildObjLabel(obj);
+            var objEl = document.createElement('div');
+            objEl.style.cssText = 'font-size:10px;padding-left:6px;' + (lbl.done ? 'color:rgb(134 239 172);text-decoration:line-through;' : 'color:rgb(148 163 184);');
+            objEl.textContent = '• ' + lbl.text;
+            objList.appendChild(objEl);
+          });
+          div.appendChild(objList);
+        }
+
+        if (q.status === 'completed' && q.completedAt) {
+          var doneEl = document.createElement('div');
+          doneEl.style.cssText = 'font-size:9px;color:rgb(71 85 105);margin-top:4px;';
+          doneEl.textContent = 'Completed ' + new Date(q.completedAt).toLocaleDateString();
+          if (q.repeatable) {
+            doneEl.textContent += ' • Repeatable';
+          }
+          div.appendChild(doneEl);
+        }
+
+        body.appendChild(div);
+      });
+    }
+
+    // (Journal backdrop click is handled via onclick attribute on the modal element)
+
+    // ── Location NPCs ─────────────────────────────────────────────────────────
+
     function updateLocationNpcs(npcs) {
       var container = document.getElementById('location-npcs');
       container.innerHTML = '';
@@ -907,7 +1878,11 @@
         btn.className = 'text-green-400 hover:text-green-300 text-xs underline decoration-dotted transition-colors';
         btn.textContent = npc.name;
         btn.addEventListener('click', function() {
-          document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: 'talk ' + npc.name } }));
+          if (npc.npc_type === 'banker') {
+            if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'bank_open', data: { npcId: npc.id } }));
+          } else {
+            document.dispatchEvent(new CustomEvent('gameCommand', { detail: { command: 'talk ' + npc.name } }));
+          }
         });
         GameTooltip.attachTooltip(btn, (npc.description ? npc.description : 'Click to interact'));
         container.appendChild(btn);
@@ -1053,10 +2028,25 @@
     function saveMinimapState() {
       if (!_minimapCharId || !_minimapMapId) return;
       try {
-        localStorage.setItem(_minimapSaveKey('explored'), JSON.stringify(MinimapCanvas.getExplored()));
-        localStorage.setItem(_minimapSaveKey('exits'),    JSON.stringify(MinimapCanvas.getTileExits()));
-        localStorage.setItem(_minimapSaveKey('colors'),   JSON.stringify(MinimapCanvas.getTileColors()));
-        localStorage.setItem(_minimapSaveKey('icons'),    JSON.stringify(MinimapCanvas.getTileIcons()));
+        localStorage.setItem(_minimapSaveKey('explored'),  JSON.stringify(MinimapCanvas.getExplored()));
+        localStorage.setItem(_minimapSaveKey('exits'),     JSON.stringify(MinimapCanvas.getTileExits()));
+        localStorage.setItem(_minimapSaveKey('colors'),    JSON.stringify(MinimapCanvas.getTileColors()));
+        // tile_data replaces the old 'icons' key — stores icon + impassable + spriteUrl per tile
+        localStorage.setItem(_minimapSaveKey('tile_data'), JSON.stringify(MinimapCanvas.getTileData()));
+        // Save NPC/merchant markers (persistent — NPCs don't move or despawn)
+        var allMarkers = MinimapCanvas.getMarkers();
+        var npcMarkers = {};
+        var mKeys = Object.keys(allMarkers);
+        for (var mi = 0; mi < mKeys.length; mi++) {
+          var tm = allMarkers[mKeys[mi]];
+          var filtered = {};
+          if (tm.npc) filtered.npc = true;
+          if (tm.merchant) filtered.merchant = true;
+          if (Object.keys(filtered).length > 0) npcMarkers[mKeys[mi]] = filtered;
+        }
+        localStorage.setItem(_minimapSaveKey('npc_markers'), JSON.stringify(npcMarkers));
+        // Remove legacy 'icons' key so storage space isn't wasted
+        localStorage.removeItem(_minimapSaveKey('icons'));
       } catch (e) { /* storage full or unavailable — silently skip */ }
     }
 
@@ -1095,13 +2085,41 @@
             MinimapCanvas.setTileColor(parseInt(cp[0], 10), parseInt(cp[1], 10), colors[ckeys[k]]);
           }
         }
-        var iconsRaw = localStorage.getItem(_minimapSaveKey('icons'));
-        if (iconsRaw) {
-          var icons = JSON.parse(iconsRaw);
-          var ikeys = Object.keys(icons);
-          for (var m = 0; m < ikeys.length; m++) {
-            var ip = ikeys[m].split(',');
-            MinimapCanvas.setTileIcon(parseInt(ip[0], 10), parseInt(ip[1], 10), icons[ikeys[m]], true);
+        // Load unified tile data (icon + impassable + spriteUrl) — new format
+        var tileDataRaw = localStorage.getItem(_minimapSaveKey('tile_data'));
+        if (tileDataRaw) {
+          var tileData = JSON.parse(tileDataRaw);
+          var tdKeys = Object.keys(tileData);
+          for (var t = 0; t < tdKeys.length; t++) {
+            var tdp = tdKeys[t].split(',');
+            var td2 = tileData[tdKeys[t]];
+            var tx = parseInt(tdp[0], 10), ty = parseInt(tdp[1], 10);
+            if (td2.icon || td2.impassable) MinimapCanvas.setTileIcon(tx, ty, td2.icon || null, !!td2.impassable);
+            if (td2.spriteUrl) MinimapCanvas.setTileSprite(tx, ty, td2.spriteUrl);
+          }
+        } else {
+          // Fall back to legacy 'icons' key for sessions saved before this update
+          var iconsRaw = localStorage.getItem(_minimapSaveKey('icons'));
+          if (iconsRaw) {
+            var icons = JSON.parse(iconsRaw);
+            var ikeys = Object.keys(icons);
+            for (var m = 0; m < ikeys.length; m++) {
+              var ip = ikeys[m].split(',');
+              MinimapCanvas.setTileIcon(parseInt(ip[0], 10), parseInt(ip[1], 10), icons[ikeys[m]], true);
+            }
+          }
+        }
+        // Restore NPC/merchant markers
+        var npcMarkersRaw = localStorage.getItem(_minimapSaveKey('npc_markers'));
+        if (npcMarkersRaw) {
+          var npcMarkersSaved = JSON.parse(npcMarkersRaw);
+          var nmKeys = Object.keys(npcMarkersSaved);
+          for (var n = 0; n < nmKeys.length; n++) {
+            var nmp = nmKeys[n].split(',');
+            var nmTypes = Object.keys(npcMarkersSaved[nmKeys[n]]);
+            if (nmTypes.length > 0) {
+              MinimapCanvas.addTileMarkers(parseInt(nmp[0], 10), parseInt(nmp[1], 10), nmTypes);
+            }
           }
         }
       } catch (e) { /* corrupt data — ignore, will rebuild naturally */ }
@@ -1109,13 +2127,14 @@
 
     function switchMinimapMap(newMapId) {
       if (newMapId === _minimapMapId) return;
-      saveMinimapState(); // save old map's fog before switching
+      saveMinimapState(); // save old map state (including NPC markers) before switching
       _minimapMapId = newMapId;
       MinimapCanvas.clearExplored();
       MinimapCanvas.clearTileExits();
       MinimapCanvas.clearTileColors();
       MinimapCanvas.clearTileIcons();
-      loadMinimapState(); // load new map's fog (empty first visit)
+      MinimapCanvas.clearMarkers(); // clear old map's NPC diamonds before loading new map's
+      loadMinimapState(); // load new map state (restores NPC markers if visited before)
     }
 
     // Initialize minimap canvas and set initial player position indicator
@@ -1411,6 +2430,7 @@
     // items: array of { slot, name, quantity, description, stats } objects (slot is 0-based index)
     // description: string shown in tooltip; stats: object e.g. { strength: 2, defense: -1 }
     function updateInventoryGrid(items) {
+      _inventoryItems = items || []; // cache for bank panel
       for (var i = 0; i < INVENTORY_SLOT_COUNT; i++) {
         var slotEl = document.getElementById('inv-slot-' + i);
         if (!slotEl) continue;
@@ -1442,17 +2462,25 @@
         slotEl.style.borderStyle = 'solid';
         slotEl.style.borderColor = rarityColors[item.rarity] || rarityColors.common;
         slotEl.style.backgroundColor = 'rgb(15 23 42)';
-        if (item.icon) {
+        if (item.imageFilename) {
+          var imgEl = document.createElement('img');
+          imgEl.src = '/img/items/' + item.imageFilename;
+          imgEl.alt = item.name || '';
+          imgEl.style.cssText = 'width:100%;height:100%;object-fit:cover;position:absolute;top:0;left:0;border-radius:2px;';
+          slotEl.style.position = 'relative';
+          slotEl.appendChild(imgEl);
+        } else if (item.icon) {
           var iconEl = document.createElement('span');
           iconEl.style.cssText = 'font-size:20px; line-height:1; display:block; text-align:center;';
           iconEl.textContent = item.icon;
           slotEl.appendChild(iconEl);
         }
-        var nameEl = document.createElement('span');
-        nameEl.style.cssText = 'font-size:8px; text-align:center; word-break:break-all; line-height:1.1; padding:0 1px; color:rgb(148 163 184);';
-        var abbr = item.name ? item.name.slice(0, 8) : '?';
-        nameEl.textContent = abbr;
-        slotEl.appendChild(nameEl);
+        if (!item.imageFilename) {
+          var nameEl = document.createElement('span');
+          nameEl.style.cssText = 'font-size:8px; text-align:center; word-break:break-all; line-height:1.1; padding:0 1px; color:rgb(148 163 184);';
+          nameEl.textContent = item.name ? item.name.slice(0, 8) : '?';
+          slotEl.appendChild(nameEl);
+        }
         if (item.quantity && item.quantity > 1) {
           var qtyEl = document.createElement('span');
           qtyEl.style.cssText = 'position:absolute; bottom:1px; right:2px; font-size:8px; color:rgb(148 163 184);';
@@ -1464,18 +2492,24 @@
 
         // Build context menu actions based on item state
         (function(capturedItem) {
+          var CONSUMABLE_TYPES = ['consumable', 'potion', 'food', 'drink'];
           var actions = [];
+          var isConsumable = CONSUMABLE_TYPES.indexOf(capturedItem.type) !== -1;
+          if (isConsumable) {
+            actions.push({ action: 'use', label: 'Use' });
+          }
           if (capturedItem.equipSlot && !capturedItem.equipped) {
             actions.push({ action: 'equip',   label: 'Equip' });
           }
           if (capturedItem.equipped) {
             actions.push({ action: 'unequip', label: 'Unequip' });
           }
+          actions.push({ action: 'examine', label: 'Examine' });
           actions.push({ action: 'drop',    label: 'Drop' });
-          actions.push({ action: 'examine',  label: 'Examine' });
 
           var ctxOptions = {
             actions: actions,
+            use:     function(it) { ws && ws.readyState === 1 && ws.send(JSON.stringify({ type: 'inv_use', data: { inventoryId: it.inventoryId } })); },
             equip:   function(it) { ws && ws.readyState === 1 && ws.send(JSON.stringify({ type: 'inv_equip',   data: { inventoryId: it.inventoryId } })); },
             unequip: function(it) { ws && ws.readyState === 1 && ws.send(JSON.stringify({ type: 'inv_unequip', data: { inventoryId: it.inventoryId } })); },
             drop:    function(it) { ws && ws.readyState === 1 && ws.send(JSON.stringify({ type: 'inv_drop',    data: { inventoryId: it.inventoryId } })); },
@@ -1483,10 +2517,10 @@
               var lines = [it.name];
               if (it.description) lines.push(it.description);
               if (it.rarity)      lines.push('Rarity: ' + it.rarity);
-              if (it.stats)       lines.push('Stats: ' + JSON.stringify(it.stats));
               addChatLine(lines.join('\n'), 'system');
             }
           };
+
           InventoryContextMenu.attachContextMenu(slotEl, capturedItem, ctxOptions);
           InventoryContextMenu.attachLongPress(slotEl, capturedItem, ctxOptions);
         })(item);
@@ -1522,6 +2556,13 @@
       });
     })();
 
+    // Stat point allocation from character window + button
+    document.addEventListener('cw:allocate_stat', function (e) {
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'allocate_stat', stat: e.detail.stat }));
+      }
+    });
+
     // Sort button (inside character window) — sends inv_sort to server
     // inv-sort-btn is created by CharacterWindow.init() so it exists here
     document.getElementById('inv-sort-btn').addEventListener('click', function () {
@@ -1534,7 +2575,8 @@
 
     // Left sidebar character name click → open/toggle character window
     document.getElementById('left-char-name').addEventListener('click', function () {
-      CharacterWindow.toggle({ name: _currentCharName });
+      CharacterWindow.toggle({ name: _currentCharName, charId: _cwCharId });
+      if (CharacterWindow.isOpen()) updateInventoryGrid(_cachedInventoryItems);
     });
 
     // Mobile inventory button → opens character window
@@ -1542,6 +2584,7 @@
     if (_mobileInvBtn) {
       _mobileInvBtn.addEventListener('click', function () {
         CharacterWindow.toggle({ name: _currentCharName });
+        if (CharacterWindow.isOpen()) updateInventoryGrid(_cachedInventoryItems);
       });
     }
 
@@ -1592,6 +2635,8 @@
     // WebSocket game connection
     // ---------------------------------------------------------------
     var ws = null; // hoisted so Sort button and other outside code can access it
+    var _cachedInventoryItems = []; // last received inventory_update items
+    var _inventoryItems = []; // cache of last inventory_update items; shared with bank panel inside WS IIFE
     (function () {
       var token = TokenStorage.getToken();
       var characterId = parseInt(sessionStorage.getItem('selected_character_id') || localStorage.getItem('selected_character_id'), 10);
@@ -1608,6 +2653,7 @@
 
       function connect() {
         ws = new WebSocket(wsUrl);
+        window._ws = ws;
 
         ws.onopen = function () {
           updateWsStatus(true);
@@ -1634,11 +2680,74 @@
         };
       }
 
+      // Init achievement notification toast
+      AchievementNotification.init();
+
       function handleServerMessage(msg) {
         if (!msg || !msg.type) return;
+        // Route achievement_unlocked to dedicated handler first
+        if (AchievementNotification.handleMessage(msg)) {
+          // Also remove from tracker if it was being tracked
+          if (msg.type === 'achievement_unlocked' && msg.achievementId) {
+            removeAchievementFromTracker(msg.achievementId);
+          }
+          return;
+        }
         switch (msg.type) {
           case 'sprite_catalog':
             if (Array.isArray(msg.sprites)) MinimapCanvas.preloadSprites(msg.sprites);
+            break;
+          case 'game_settings':
+            if (msg.data && msg.data.fowRevealRadius) MinimapCanvas.setFowRadius(msg.data.fowRevealRadius);
+            break;
+          case 'journal_data':
+            if (_journalResolve) { _journalResolve(msg.achievements || []); _journalResolve = null; }
+            // Also populate tracker with tracked (unfinished) achievements
+            (msg.achievements || []).filter(function(a) { return a.tracked && !a.unlocked; }).forEach(function(a) {
+              addAchievementToTracker(a);
+            });
+            break;
+          case 'quests_data':
+            if (_questsResolve) { _questsResolve(msg.quests || []); _questsResolve = null; }
+            _caOnQuestsData(msg.quests);
+            break;
+          case 'contact_categories':
+            if (msg.data) _caOnCategories(msg.data.categories);
+            break;
+          case 'my_tickets_data':
+            if (msg.data) _onMyTicketsData(msg.data);
+            break;
+          case 'support_ticket_update':
+            if (msg.data) _onTicketUpdate(msg.data);
+            break;
+          case 'ticket_message_result': {
+            var tId = msg.data && msg.data.ticketId;
+            var msgEl = tId ? document.getElementById('treply-msg-' + tId) : null;
+            var ta = tId ? document.getElementById('treply-' + tId) : null;
+            if (msg.data && msg.data.success) {
+              if (msgEl) { msgEl.style.color = '#22c55e'; msgEl.textContent = 'Sent!'; setTimeout(function(){ if(msgEl) msgEl.textContent=''; }, 3000); }
+              if (ta) ta.disabled = false;
+              // my_tickets_data refresh is sent automatically by server
+            } else {
+              if (msgEl) { msgEl.style.color = '#ef4444'; msgEl.textContent = (msg.data && msg.data.message) || 'Failed.'; }
+              if (ta) ta.disabled = false;
+            }
+            break;
+          }
+          case 'achievement_progress':
+            CharacterWindow.onAchievementProgress(msg.achievementId, msg.current, msg.required);
+            updateAchievementTrackerProgress(msg.achievementId, msg.current, msg.required);
+            break;
+          case 'achievement_track_result':
+            if (msg.data && msg.data.success) {
+              CharacterWindow.onAchievementProgress(msg.data.achievementId, -1, -1);
+              if (msg.data.tracked) {
+                // Need the full achievement details — reload tracker from server
+                _loadTrackedAchievements();
+              } else {
+                removeAchievementFromTracker(msg.data.achievementId);
+              }
+            }
             break;
           case 'location_update':
             if (msg.data) {
@@ -1650,11 +2759,23 @@
                 if (chatEl) chatEl.innerHTML = '';
                 if (window.ChatTabs) window.ChatTabs.clearLocal();
               }
+              // Load tracked achievements once on first location_update (player is fully joined)
+              if (!_trackedAchievementsLoaded) { _trackedAchievementsLoaded = true; _loadTrackedAchievements(); }
               updateLocationDisplay(msg.data);
               if (msg.data.exits || msg.data.doors) updateLocationExits({ exits: msg.data.exits || [], doors: msg.data.doors || [] });
               if (msg.data.npcs) updateLocationNpcs(msg.data.npcs);
               updateLocationMobs(msg.data.mobs || []);
               updateLocationItems(msg.data.groundItems || []);
+              // Show loot crates in the play area and mark minimap
+              updateLocationCrates(msg.data.lootCrates || []);
+              if (Array.isArray(msg.data.lootCrates) && msg.data.lootCrates.length > 0 && msg.data.x != null) {
+                if (!window._lootCrateCoords) window._lootCrateCoords = {};
+                msg.data.lootCrates.forEach(function(crate) {
+                  window._lootCrateCoords[crate.id] = { x: msg.data.x, y: msg.data.y };
+                  MinimapCanvas.addTileMarkers(msg.data.x, msg.data.y, ['crate']);
+                  if (crate.imageUrl) MinimapCanvas.setCrateImage(msg.data.x, msg.data.y, crate.imageUrl);
+                });
+              }
               // Mark NPC types on minimap for this tile so player can spot them later
               if (Array.isArray(msg.data.npcs) && msg.data.npcs.length > 0 && msg.data.x != null && msg.data.y != null) {
                 var _npcMarkerTypes = msg.data.npcs.map(function(n) {
@@ -1666,15 +2787,22 @@
               // Restore all mob markers for the current map (sent on join / map change)
               if (Array.isArray(msg.data.mapMobMarkers)) {
                 MinimapCanvas.clearMarkerType('mob');
+                MinimapCanvas.clearAllMobImages();
                 for (var mi = 0; mi < msg.data.mapMobMarkers.length; mi++) {
-                  MinimapCanvas.addTileMarkers(msg.data.mapMobMarkers[mi].x, msg.data.mapMobMarkers[mi].y, ['mob']);
+                  var mmm = msg.data.mapMobMarkers[mi];
+                  MinimapCanvas.addTileMarkers(mmm.x, mmm.y, ['mob']);
+                  if (mmm.imageUrl) MinimapCanvas.setTileMobImage(mmm.x, mmm.y, mmm.imageUrl);
                 }
               } else if (Array.isArray(msg.data.mobs) && msg.data.x != null && msg.data.y != null) {
                 // Normal move: update just the current tile's mob marker
                 if (msg.data.mobs.length > 0) {
                   MinimapCanvas.addTileMarkers(msg.data.x, msg.data.y, msg.data.mobs.map(function() { return 'mob'; }));
+                  var moveMobImg = msg.data.mobs.find(function(m) { return m.image_url; });
+                  if (moveMobImg) MinimapCanvas.setTileMobImage(msg.data.x, msg.data.y, moveMobImg.image_url);
+                  else MinimapCanvas.clearTileMobImage(msg.data.x, msg.data.y);
                 } else {
                   MinimapCanvas.removeTileMarker(msg.data.x, msg.data.y, 'mob');
+                  MinimapCanvas.clearTileMobImage(msg.data.x, msg.data.y);
                 }
               }
               if (msg.data.x != null && msg.data.y != null) {
@@ -1709,6 +2837,9 @@
               });
             }
             break;
+          case 'time_update':
+            if (msg.data) updateGameTime(msg.data);
+            break;
           case 'character_init':
             if (msg.data) {
               updateHeaderStats(msg.data);
@@ -1716,11 +2847,20 @@
               if (msg.data.level) MobInspect.setPlayerLevel(msg.data.level);
             }
             break;
+          case 'stat_update':
+            if (msg.data) {
+              updateHeaderStats(msg.data);
+              updateQuickStats(msg.data);
+            }
+            break;
           case 'inventory_update':
             if (Array.isArray(msg.items)) {
+              _cachedInventoryItems = msg.items;
               updateInventoryGrid(msg.items);
               var _sortBtn = document.getElementById('inv-sort-btn');
               if (_sortBtn && _sortBtn.disabled) { _sortBtn.disabled = false; _sortBtn.textContent = 'Sort'; }
+              // Keep bank item panel in sync — server sends inventory_update after every deposit/withdraw
+              if (_bankData !== null) _bankRefreshItemPanels();
             }
             break;
           case 'admin_info':
@@ -1738,17 +2878,26 @@
             if (msg.from && msg.from.x != null) {
               if (msg.from.mobs && msg.from.mobs.length > 0) {
                 MinimapCanvas.addTileMarkers(msg.from.x, msg.from.y, msg.from.mobs.map(function() { return 'mob'; }));
+                var fromImg = msg.from.mobs.find(function(m) { return m.image_url; });
+                if (fromImg) MinimapCanvas.setTileMobImage(msg.from.x, msg.from.y, fromImg.image_url);
+                else MinimapCanvas.clearTileMobImage(msg.from.x, msg.from.y);
               } else {
                 MinimapCanvas.removeTileMarker(msg.from.x, msg.from.y, 'mob');
+                MinimapCanvas.clearTileMobImage(msg.from.x, msg.from.y);
               }
             }
             if (msg.to && msg.to.x != null) {
               if (msg.to.mobs && msg.to.mobs.length > 0) {
                 MinimapCanvas.addTileMarkers(msg.to.x, msg.to.y, msg.to.mobs.map(function() { return 'mob'; }));
+                var toImg = msg.to.mobs.find(function(m) { return m.image_url; });
+                if (toImg) MinimapCanvas.setTileMobImage(msg.to.x, msg.to.y, toImg.image_url);
+                else MinimapCanvas.clearTileMobImage(msg.to.x, msg.to.y);
               } else {
                 MinimapCanvas.removeTileMarker(msg.to.x, msg.to.y, 'mob');
+                MinimapCanvas.clearTileMobImage(msg.to.x, msg.to.y);
               }
             }
+            MinimapCanvas.draw();
             // Update the text mob list if the player is in one of the affected rooms
             if (msg.from && msg.from.locationId == currentLocationId) {
               updateLocationMobs(msg.from.mobs);
@@ -1783,16 +2932,93 @@
                 },
                 onQuestAccept: function(questId) {
                   if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'quest_accept', data: { questId: questId } }));
+                },
+                onQuestTrack: function(questId, tracked) {
+                  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'quest_track', data: { questId: questId, tracked: tracked } }));
+                },
+                onQuestTurnIn: function(questId) {
+                  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'quest_turn_in', data: { questId: questId } }));
+                  NpcDialogue.close();
+                },
+                onQuestDeliver: function(questId, npcId) {
+                  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'quest_delivery', data: { questId: questId, npcId: npcId } }));
+                },
+                onClose: function(npc) {
+                  if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'npc_talk_close', npcId: npc.id }));
                 }
               });
             }
             break;
+          case 'npc_moved':
+            // msg.locationId, msg.npcs[] — update NPC list if player is in the affected room
+            if (msg.locationId == currentLocationId) {
+              updateLocationNpcs(msg.npcs || []);
+            }
+            break;
+          case 'quest_delivery_result':
+            if (msg.data) {
+              NpcDialogue.deliveryResult(msg.data);
+              // Update tracker objectives if delivery succeeded
+              if (msg.data.success && msg.data.questId && msg.data.objectives) {
+                updateTrackerObjectives(msg.data.questId, msg.data.objectives);
+              }
+            }
+            break;
           case 'quest_accept_result':
             if (msg.data && msg.data.success) {
-              NpcDialogue.questAccepted(msg.data.questName);
+              NpcDialogue.questAccepted(msg.data.questName, msg.data.questId, msg.data.startItems);
+              // Auto-track on accept
+              if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'quest_track', data: { questId: msg.data.questId, tracked: true } }));
             } else {
               NpcDialogue.questFailed(msg.data && msg.data.message);
             }
+            break;
+          case 'quest_abandon_result':
+            if (msg.data && msg.data.success) {
+              removeQuestFromTracker(msg.data.questId);
+            }
+            break;
+          case 'system_message':
+            if (msg.data && msg.data.message) {
+              showSystemMessage(msg.data.message, msg.data.style || 'info');
+            }
+            break;
+          case 'contact_admin_result':
+            if (msg.data) {
+              if (msg.data.success) {
+                _caReset();
+                showSystemMessage(msg.data.message, 'info');
+                // Switch to Open Tickets tab to show the new ticket
+                setTimeout(function() { _switchSupportTab('open'); }, 300);
+              } else {
+                document.getElementById('ca-error').textContent = msg.data.message || 'Failed to submit.';
+                showSystemMessage(msg.data.message, 'warning');
+              }
+            }
+            break;
+          case 'quest_track_result':
+            if (msg.data && msg.data.success) {
+              if (msg.data.tracked) {
+                addQuestToTracker({ id: msg.data.questId, name: msg.data.questName, objectives: msg.data.objectives || [] });
+              } else {
+                removeQuestFromTracker(msg.data.questId);
+              }
+            }
+            break;
+          case 'tracked_quests':
+            if (Array.isArray(msg.quests)) renderTrackedQuests(msg.quests);
+            break;
+          case 'quest_kill_progress':
+            if (msg.data) updateTrackerObjectives(msg.data.questId, msg.data.objectives || []);
+            break;
+          case 'quest_ready':
+            if (msg.data) showQuestReady(msg.data);
+            break;
+          case 'quest_completed':
+            if (msg.data) showQuestCompleted(msg.data);
+            break;
+          case 'quest_journal':
+            if (Array.isArray(msg.quests)) renderJournal(msg.quests);
             break;
           case 'force_location_refresh':
             if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'command', data: { command: '/look' } }));
@@ -1802,8 +3028,287 @@
             if (ws) ws.close(1001, 'Disconnected by admin');
             window.location.href = '/characters.html';
             break;
+
+          case 'combat_started': {
+            var cd = msg.data || {};
+            _combatEnemyName = cd.enemyName || 'Enemy';
+            CombatOverlay.init();
+            CombatActionButtons.init();
+            // Position buttons directly below the combat overlay
+            var _btnEl = document.getElementById('combat-action-buttons');
+            if (_btnEl) _btnEl.style.cssText = 'display:none;position:fixed;top:180px;left:50%;transform:translateX(-50%);z-index:102;';
+            // Create inline combat log panel
+            _combatLogInit();
+            CombatOverlay.show({
+              enemyName: cd.enemyName,
+              enemyHp: cd.enemyHp,
+              enemyMaxHp: cd.enemyMaxHp,
+              playerHp: cd.playerHp,
+              playerMaxHp: cd.playerMaxHp,
+              isPlayerTurn: cd.isPlayerTurn !== false
+            });
+            CombatActionButtons.show({ isPlayerTurn: cd.isPlayerTurn !== false });
+            var autoMsg = cd.autoAttacked
+              ? cd.enemyName + ' attacks you! Fight back or flee!'
+              : 'Combat! You engage ' + cd.enemyName + '.';
+            _combatLogAdd(autoMsg);
+            // Room system message only (other players hear about it via server broadcast)
+            break;
+          }
+
+          case 'combat_update': {
+            var cu = msg.data || {};
+            CombatOverlay.update({
+              enemyName: _combatEnemyName,
+              enemyHp: cu.enemyHp,
+              enemyMaxHp: cu.enemyMaxHp,
+              playerHp: cu.playerHp,
+              playerMaxHp: cu.playerMaxHp,
+              isPlayerTurn: cu.isPlayerTurn !== false
+            });
+            CombatActionButtons.update({ isPlayerTurn: cu.isPlayerTurn !== false });
+            // Update sidebar HP in real time during combat
+            updateHeaderStats({ health: cu.playerHp, maxHealth: cu.playerMaxHp });
+            if (Array.isArray(cu.log)) {
+              cu.log.forEach(function(line) { _combatLogAdd(line); });
+            }
+            break;
+          }
+
+          case 'combat_ended': {
+            var ce = msg.data || {};
+            if (Array.isArray(ce.log)) {
+              ce.log.forEach(function(line) { _combatLogAdd(line); });
+            }
+            var endMsg = '';
+            if (ce.result === 'victory') endMsg = 'Victory! +' + (ce.xpGained || 0) + ' XP';
+            else if (ce.result === 'defeat') endMsg = 'You were defeated...';
+            else if (ce.result === 'fled') endMsg = 'You escaped!';
+            else if (ce.result === 'mob_fled') endMsg = 'Your opponent fled!';
+            if (endMsg) _combatLogAdd(endMsg);
+            // Drain enemy HP bar to 0 on victory before hiding
+            if (ce.result === 'victory' && ce.enemyMaxHp != null) {
+              CombatOverlay.update({ enemyHp: 0, enemyMaxHp: ce.enemyMaxHp, playerHp: ce.playerHp, playerMaxHp: ce.playerMaxHp });
+            }
+            // Update sidebar HP, MP, and EXP immediately
+            updateHeaderStats({
+              health: ce.playerHp, maxHealth: ce.playerMaxHp,
+              mana: ce.newMana, maxMana: ce.newMaxMana,
+              exp: ce.newExp, expToNext: ce.expToNext
+            });
+            // Hide combat UI after 2s so player can read the final log
+            var _ceLoot = ce.loot || null;
+            var _ceLevelUps = ce.levelUps || [];
+            setTimeout(function() {
+              CombatOverlay.hide();
+              CombatActionButtons.hide();
+              _combatLogHide();
+              // Show loot window after combat UI hides
+              if (_ceLoot) showLootWindow(_ceLoot);
+              // Show level-up window if player leveled up
+              if (_ceLevelUps.length > 0) {
+                showLevelUpWindow(_ceLevelUps, ce.newLevel, ce.newHp, ce.newMaxHp, ce.newMana, ce.newMaxMana, ce.statPoints);
+              }
+            }, 2000);
+            // Refresh location (mob list update, etc.)
+            if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'command', data: { command: '/look' } }));
+            break;
+          }
+
+          case 'combat_error': {
+            _combatLogAdd(msg.message || 'Combat error.');
+            break;
+          }
+
+          case 'player_respawn': {
+            var pr = msg.data || {};
+            // Show respawn messages in the main output
+            if (Array.isArray(pr.messages)) {
+              pr.messages.forEach(function(line) {
+                if (line) addChatMessage('system', line);
+              });
+            }
+            // Update HP bar
+            if (pr.hp != null) updateHeaderStats({ health: pr.hp, maxHealth: pr.maxHp });
+            // Request a fresh location view at the new respawn coords
+            if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: 'command', data: { command: '/look' } }));
+            break;
+          }
+
+          case 'loot_window': {
+            var lw = msg.data || {};
+            if (lw.crateId) showLootWindow(lw);
+            break;
+          }
+
+          case 'bank_data': {
+            openBankWindow(msg.data || {});
+            break;
+          }
+
+          case 'bank_currency_update': {
+            if (msg.data && _bankData) {
+              if (msg.data.wallet)          _bankData.wallet          = msg.data.wallet;
+              if (msg.data.vault)           _bankData.vault           = msg.data.vault;
+              if (msg.data.carryCopperTotal != null) _bankData.carryCopperTotal = msg.data.carryCopperTotal;
+              if (msg.data.bankCopperTotal  != null) _bankData.bankCopperTotal  = msg.data.bankCopperTotal;
+              _bankRefreshCurrencyPanel();
+              _bankRefreshConvertBalance();
+            }
+            var bankCurrMsg = document.getElementById('bank-currency-msg');
+            if (bankCurrMsg) { bankCurrMsg.textContent = 'Done.'; setTimeout(function() { bankCurrMsg.textContent = ''; }, 2000); }
+            break;
+          }
+
+          case 'bank_convert_result': {
+            var bcr = msg.data || {};
+            if (_bankData) {
+              if (bcr.wallet)           _bankData.wallet           = bcr.wallet;
+              if (bcr.vault)            _bankData.vault            = bcr.vault;
+              if (bcr.carryCopperTotal != null) _bankData.carryCopperTotal = bcr.carryCopperTotal;
+              if (bcr.bankCopperTotal  != null) _bankData.bankCopperTotal  = bcr.bankCopperTotal;
+              _bankRefreshCurrencyPanel();
+              _bankRefreshConvertBalance();
+              bankConvPreview(); // re-run preview with updated balances
+            }
+            var convMsg = document.getElementById('bank-convert-msg');
+            if (convMsg) { convMsg.textContent = bcr.message || 'Conversion complete.'; convMsg.style.color = '#22d3ee'; setTimeout(function() { convMsg.textContent = ''; }, 4000); }
+            break;
+          }
+
+          case 'bank_upgrade_result': {
+            var bur = msg.data || {};
+            var upgMsg = document.getElementById('bank-upgrade-msg');
+            if (upgMsg) { upgMsg.textContent = bur.message || 'Upgrade purchased.'; upgMsg.style.color = '#22d3ee'; }
+            break;
+          }
+
+          case 'bank_error': {
+            // Show error in whichever bank panel is visible
+            var errPanels = ['bank-currency-msg', 'bank-convert-msg', 'bank-upgrade-msg', 'bank-items-msg'];
+            var shown = false;
+            errPanels.forEach(function(id) {
+              var el = document.getElementById(id);
+              if (el && el.closest && el.closest('[style*="display:none"]') === null && !shown) {
+                el.textContent = msg.message || 'Bank error.';
+                el.style.color = '#f87171';
+                shown = true;
+              }
+            });
+            if (!shown) addChatMessage('system', 'Bank: ' + (msg.message || 'Error.'));
+            break;
+          }
+
+          case 'loot_crate_removed': {
+            var lcr = msg.data || {};
+            // Hide the loot window if the player has it open for this crate
+            if (lcr.crateId && lcr.crateId === _lootCrateId) hideLootWindow();
+            // Remove the crate from the play area
+            if (lcr.crateId) {
+              var crateBtn = document.querySelector('#location-crates [data-crate-id="' + lcr.crateId + '"]');
+              if (crateBtn) {
+                var cratesContainer = document.getElementById('location-crates');
+                // Remove the button and any adjacent comma text node
+                var next = crateBtn.nextSibling;
+                if (next && next.nodeType === 3 && next.textContent.trim() === ',') cratesContainer.removeChild(next);
+                cratesContainer.removeChild(crateBtn);
+                // If container is now empty (only the label remains or nothing), clear it
+                var remaining = cratesContainer.querySelectorAll('button');
+                if (remaining.length === 0) cratesContainer.innerHTML = '';
+              }
+            }
+            // Remove the crate minimap marker
+            if (lcr.crateId && window._lootCrateCoords && window._lootCrateCoords[lcr.crateId]) {
+              var coords = window._lootCrateCoords[lcr.crateId];
+              MinimapCanvas.removeTileMarker(coords.x, coords.y, 'crate');
+              MinimapCanvas.removeCrateImage(coords.x, coords.y);
+              delete window._lootCrateCoords[lcr.crateId];
+            }
+            break;
+          }
+
+          case 'loot_crate_placed': {
+            var lcp = msg.data || {};
+            if (lcp.crateId && lcp.x != null && lcp.y != null) {
+              if (!window._lootCrateCoords) window._lootCrateCoords = {};
+              window._lootCrateCoords[lcp.crateId] = { x: lcp.x, y: lcp.y };
+              MinimapCanvas.addTileMarkers(lcp.x, lcp.y, ['crate']);
+              if (lcp.imageUrl) MinimapCanvas.setCrateImage(lcp.x, lcp.y, lcp.imageUrl);
+            }
+            break;
+          }
         }
       }
+
+      // ── Combat log panel (inline, near overlay) ───────────────────────────
+      // Shows combat messages inside the combat UI rather than in main chat.
+      var COMBAT_LOG_ID = 'combat-log-panel';
+      var COMBAT_LOG_MAX = 7;
+      var _combatEnemyName = '';
+
+      function _combatLogInit() {
+        var el = document.getElementById(COMBAT_LOG_ID);
+        if (!el) {
+          el = document.createElement('div');
+          el.id = COMBAT_LOG_ID;
+          el.style.cssText = [
+            'display:none',
+            'position:fixed',
+            'top:230px',
+            'left:50%',
+            'transform:translateX(-50%)',
+            'z-index:101',
+            'min-width:220px',
+            'max-width:290px',
+            'background:rgba(10,10,20,0.93)',
+            'border:1px solid rgb(127,29,29)',
+            'border-radius:4px',
+            'padding:5px 8px',
+            'font-size:10px',
+            'color:rgb(252,165,165)',
+            'line-height:1.5',
+            'pointer-events:none'
+          ].join(';');
+          document.body.appendChild(el);
+        }
+        el.innerHTML = '';
+        el.style.display = 'block';
+      }
+
+      function _combatLogAdd(text) {
+        if (!text) return;
+        var el = document.getElementById(COMBAT_LOG_ID);
+        if (!el) return;
+        var p = document.createElement('div');
+        p.textContent = text;
+        el.appendChild(p);
+        // Keep only last N lines
+        while (el.children.length > COMBAT_LOG_MAX) el.removeChild(el.firstChild);
+      }
+
+      function _combatLogHide() {
+        var el = document.getElementById(COMBAT_LOG_ID);
+        if (el) { el.style.display = 'none'; el.innerHTML = ''; }
+      }
+
+      // ── Combat action button clicks ────────────────────────────────────────
+      document.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-action]');
+        if (!btn) return;
+        var action = btn.getAttribute('data-action');
+        if (!action || !ws || ws.readyState !== 1) return;
+        if (action === 'attack') ws.send(JSON.stringify({ type: 'combat_attack' }));
+        else if (action === 'defend') ws.send(JSON.stringify({ type: 'combat_defend' }));
+        else if (action === 'flee') ws.send(JSON.stringify({ type: 'combat_flee' }));
+        // skill: future
+      });
+
+      // ── Mob attack button (from mob inspect panel) ─────────────────────────
+      document.addEventListener('mobAttack', function (e) {
+        var mobId = e.detail && e.detail.mobId;
+        if (!mobId || !ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'combat_initiate', data: { mobId: mobId } }));
+      });
 
       // Listen for gameCommand events from buttons/input and send to server.
       // Button-dispatched commands never have a '/' prefix, so add one automatically
@@ -1828,6 +3333,549 @@
       }
       if (sendBtn) sendBtn.addEventListener('click', sendCommand);
       if (inputEl) inputEl.addEventListener('keydown', function (e) { if (e.key === 'Enter') sendCommand(); });
+
+      // ── Loot Window ────────────────────────────────────────────────────────
+      var _lootCrateId = null;
+
+      function _copperToDisplay(copper) {
+        if (!copper || copper <= 0) return '0c';
+        var g = Math.floor(copper / 10000);
+        var rem = copper % 10000;
+        var s = Math.floor(rem / 100);
+        var c = rem % 100;
+        var parts = [];
+        if (g > 0) parts.push(g + 'g');
+        if (s > 0) parts.push(s + 's');
+        if (c > 0) parts.push(c + 'c');
+        return parts.length > 0 ? parts.join(' ') : '0c';
+      }
+
+      function showLootWindow(loot) {
+        _lootCrateId = loot.crateId;
+        var titleEl = document.getElementById('loot-window-title');
+        var itemsEl = document.getElementById('loot-window-items');
+        var currEl  = document.getElementById('loot-window-currency');
+        if (titleEl) titleEl.textContent = loot.mobName ? 'Loot: ' + loot.mobName : 'Loot';
+        if (itemsEl) {
+          var rows = '';
+          // XP row (display only — already awarded)
+          if (loot.xpGained && loot.xpGained > 0) {
+            rows += '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #1e293b;">' +
+              '<span style="font-size:13px;color:#a78bfa;">+' + loot.xpGained + ' XP</span>' +
+              '<span style="font-size:11px;color:#475569;font-style:italic;">awarded</span>' +
+              '</div>';
+          }
+          if (!Array.isArray(loot.items) || loot.items.length === 0) {
+            rows += '<div style="color:#64748b;font-size:13px;font-style:italic;">No items.</div>';
+          } else {
+            rows += loot.items.map(function(item) {
+              return '<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid #1e293b;">' +
+                '<span style="font-size:13px;color:#e2e8f0;">' + (item.name || 'Item #' + item.item_id) + (item.quantity > 1 ? ' x' + item.quantity : '') + '</span>' +
+                '<button onclick="takeItem(' + item.item_id + ')" style="background:#1e40af;color:#fff;border:none;border-radius:3px;padding:3px 10px;font-size:12px;cursor:pointer;flex-shrink:0;margin-left:8px;">Take</button>' +
+                '</div>';
+            }).join('');
+          }
+          itemsEl.innerHTML = rows;
+        }
+        if (currEl) {
+          if (loot.currencyCopper > 0) {
+            currEl.innerHTML = '<span style="color:#f59e0b;font-weight:600;">' + _copperToDisplay(loot.currencyCopper) + '</span> <span style="color:#64748b;">(taken when you leave)</span>';
+          } else {
+            currEl.innerHTML = '';
+          }
+        }
+        var win = document.getElementById('loot-window');
+        if (win) win.style.display = 'block';
+      }
+
+      function hideLootWindow() {
+        var win = document.getElementById('loot-window');
+        if (win) win.style.display = 'none';
+        _lootCrateId = null;
+      }
+
+      function lootAll() {
+        if (!_lootCrateId || !ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'loot_action', data: { crateId: _lootCrateId, action: 'loot_all' } }));
+        hideLootWindow();
+      }
+
+      function takeItem(itemId) {
+        if (!_lootCrateId || !ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'loot_action', data: { crateId: _lootCrateId, action: 'take_item', itemId: itemId } }));
+      }
+
+      function leaveLoot() {
+        if (!_lootCrateId || !ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'loot_action', data: { crateId: _lootCrateId, action: 'close' } }));
+        hideLootWindow();
+      }
+
+      // Expose loot functions to global scope for inline onclick handlers
+      window.lootAll   = lootAll;
+      window.takeItem  = takeItem;
+      window.leaveLoot = leaveLoot;
+
+      // ── Bank Window ──────────────────────────────────────────────────────────
+
+      var _bankData = null;       // last bank_data payload from server
+      var _bankConvSource = 'wallet'; // 'wallet' or 'bank'
+      var _bankConvPending = null;    // pending conversion { source, fromDenom, toDenom, amountCopper }
+      var _bankDragItem = null;       // { from: 'inv'|'vault', slotIndex?, bankItemId?, qty }
+      // _inventoryItems is declared at outer scope (shared with updateInventoryGrid)
+
+      function _bankCopperDisplay(copper, cps, spg) {
+        if (!cps) cps = 100; if (!spg) spg = 100;
+        var g = Math.floor(copper / (cps * spg));
+        var s = Math.floor((copper % (cps * spg)) / cps);
+        var c = copper % cps;
+        return g + 'g ' + s + 's ' + c + 'c';
+      }
+
+      // ── Bank helper: break copper total into gold/silver/copper ──────────────
+      function _bankBreakdown(copper, cps, spg) {
+        var cpg = cps * spg;
+        var g   = Math.floor(copper / cpg);
+        var s   = Math.floor((copper % cpg) / cps);
+        var c   = copper % cps;
+        return { g: g, s: s, c: c };
+      }
+      function _bankDenomToCopper(qty, denom, cps, spg) {
+        if (denom === 'gold')   return qty * cps * spg;
+        if (denom === 'silver') return qty * cps;
+        return qty; // copper
+      }
+      function _bankCopperInDenom(copper, denom, cps, spg) {
+        // how many whole units of denom fit in copper
+        if (denom === 'gold')   return Math.floor(copper / (cps * spg));
+        if (denom === 'silver') return Math.floor(copper / cps);
+        return copper;
+      }
+
+      function _escHtml(s) {
+        return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      }
+
+      // ── Bank window open/close ────────────────────────────────────────────────
+      var _bankActiveTab = 'currency'; // track active tab so refreshes don't reset it
+
+      function openBankWindow(data) {
+        var alreadyOpen = _bankData !== null;
+        _bankData = data;
+        var win = document.getElementById('bank-window');
+        if (win) win.style.display = 'block';
+        // Only switch to currency tab on first open; refreshes (e.g. after deposit) keep the current tab
+        if (!alreadyOpen) {
+          _bankActiveTab = 'currency';
+          bankSwitchTab('currency');
+        } else {
+          bankSwitchTab(_bankActiveTab);
+        }
+        _bankRefreshCurrencyPanel();
+        _bankRefreshConvertPanel();
+        _bankRefreshUpgradePanel();
+        _bankRefreshItemPanels();
+      }
+
+      function closeBankWindow() {
+        var win = document.getElementById('bank-window');
+        if (win) win.style.display = 'none';
+        _bankData = null;
+        _bankActiveTab = 'currency';
+        _bankHideCtxMenu();
+      }
+
+      function bankSwitchTab(tab) {
+        _bankActiveTab = tab;
+        var tabs = ['currency','items','convert','upgrade'];
+        tabs.forEach(function(t) {
+          var btn   = document.getElementById('bank-tab-' + t);
+          var panel = document.getElementById('bank-panel-' + t);
+          if (btn)   btn.style.cssText = 'flex:1;padding:7px 10px;font-size:12px;font-weight:600;border:none;cursor:pointer;' + (t === tab ? 'background:#22d3ee;color:#0f172a;' : 'background:#1e293b;color:#94a3b8;');
+          if (panel) panel.style.display = t === tab ? 'block' : 'none';
+        });
+        if (tab === 'items') _bankRefreshItemPanels();
+        if (tab === 'convert') _bankRefreshConvertBalance();
+      }
+
+      // ── Currency tab ──────────────────────────────────────────────────────────
+      function _bankRefreshCurrencyPanel() {
+        if (!_bankData) return;
+        var w = _bankData.wallet || { gold:0, silver:0, copper:0 };
+        var v = _bankData.vault  || { gold:0, silver:0, copper:0 };
+        document.getElementById('bank-carry-gold').textContent   = w.gold;
+        document.getElementById('bank-carry-silver').textContent = w.silver;
+        document.getElementById('bank-carry-copper').textContent = w.copper;
+        document.getElementById('bank-vault-gold').textContent   = v.gold;
+        document.getElementById('bank-vault-silver').textContent = v.silver;
+        document.getElementById('bank-vault-copper').textContent = v.copper;
+      }
+
+      function bankDepositDenom(denom) {
+        if (!_bankData || !ws || ws.readyState !== 1) return;
+        var qty = Math.floor(parseFloat(document.getElementById('bank-dep-' + denom).value) || 0);
+        if (qty <= 0) return;
+        ws.send(JSON.stringify({ type: 'bank_deposit_currency', data: { denom: denom, qty: qty } }));
+        document.getElementById('bank-dep-' + denom).value = '';
+      }
+
+      function bankWithdrawDenom(denom) {
+        if (!_bankData || !ws || ws.readyState !== 1) return;
+        var qty = Math.floor(parseFloat(document.getElementById('bank-dep-' + denom).value) || 0);
+        if (qty <= 0) return;
+        ws.send(JSON.stringify({ type: 'bank_withdraw_currency', data: { denom: denom, qty: qty } }));
+        document.getElementById('bank-dep-' + denom).value = '';
+      }
+
+      function bankDepositAll() {
+        if (!_bankData || !ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'bank_deposit_currency', data: { all: true } }));
+      }
+
+      function bankWithdrawAll() {
+        if (!_bankData || !ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'bank_withdraw_currency', data: { all: true } }));
+      }
+
+      // ── Item storage tab ──────────────────────────────────────────────────────
+      function _bankMakeItemCell(opts) {
+        // opts: { name, icon, imageFilename, rarity, quantity, style, draggable, dragData, onClick, onRightClick }
+        var rarityBorder = { common:'#475569', uncommon:'#22c55e', rare:'#3b82f6', epic:'#a855f7', legendary:'#f97316', artifact:'#facc15' };
+        var cell = document.createElement('div');
+        cell.style.cssText = 'aspect-ratio:1;border:1px solid ' + (rarityBorder[opts.rarity] || rarityBorder.common) + ';border-radius:3px;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;overflow:hidden;position:relative;background:#0f172a;';
+        if (opts.draggable) cell.draggable = true;
+        cell.title = opts.name + (opts.quantity > 1 ? ' x' + opts.quantity : '');
+        if (opts.imageFilename) {
+          var img = document.createElement('img');
+          img.src = '/img/items/' + opts.imageFilename;
+          img.style.cssText = 'width:100%;height:100%;object-fit:cover;position:absolute;top:0;left:0;border-radius:2px;';
+          cell.appendChild(img);
+        } else if (opts.icon) {
+          var ic = document.createElement('span');
+          ic.style.cssText = 'font-size:18px;line-height:1;';
+          ic.textContent = opts.icon;
+          cell.appendChild(ic);
+        }
+        if (opts.quantity > 1) {
+          var qb = document.createElement('span');
+          qb.style.cssText = 'position:absolute;bottom:1px;right:2px;font-size:8px;color:#94a3b8;background:rgba(15,23,42,0.7);padding:0 1px;border-radius:1px;';
+          qb.textContent = opts.quantity;
+          cell.appendChild(qb);
+        }
+        if (opts.onClick)      cell.addEventListener('click', opts.onClick);
+        if (opts.onRightClick) cell.addEventListener('contextmenu', function(e) { e.preventDefault(); opts.onRightClick(e); });
+        if (opts.draggable && opts.dragData) {
+          cell.addEventListener('dragstart', function(e) { _bankDragItem = opts.dragData; e.dataTransfer.effectAllowed = 'move'; });
+        }
+        return cell;
+      }
+
+      function _bankMakeEmptyCell() {
+        var cell = document.createElement('div');
+        cell.style.cssText = 'aspect-ratio:1;border:1px dashed #1e293b;border-radius:3px;';
+        return cell;
+      }
+
+      function _bankRefreshItemPanels() {
+        if (!_bankData) return;
+        document.getElementById('bank-slots-label').textContent = _bankData.usedSlots + ' / ' + _bankData.totalSlots + ' slots';
+
+        // ── Bank vault grid ──
+        var bankGrid = document.getElementById('bank-item-grid');
+        bankGrid.innerHTML = '';
+        var slotMap = {};
+        (_bankData.items || []).forEach(function(it) { slotMap[it.slotPosition] = it; });
+        for (var i = 0; i < _bankData.totalSlots; i++) {
+          var it = slotMap[i];
+          if (it) {
+            (function(item) {
+              bankGrid.appendChild(_bankMakeItemCell({
+                name: item.name, icon: item.icon, imageFilename: item.imageFilename,
+                rarity: item.rarity, quantity: item.quantity,
+                draggable: true, dragData: { from:'vault', bankItemId: item.bankItemId, qty: item.quantity },
+                onRightClick: function(e) { _bankShowCtx(e, [{ label: 'Retrieve Item', action: function() { bankWithdrawItem(item.bankItemId, item.quantity); } }]); }
+              }));
+            })(it);
+          } else {
+            bankGrid.appendChild(_bankMakeEmptyCell());
+          }
+        }
+
+        // ── Inventory grid (deposit source) ──
+        var invGrid = document.getElementById('bank-inv-grid');
+        invGrid.innerHTML = '';
+        var invItems = (_inventoryItems || []).filter(function(it) { return !it.equipped; });
+        // Build slot map from inventory
+        var invBySlot = {};
+        invItems.forEach(function(it) { invBySlot[it.slot] = it; });
+        var SLOTS = 20;
+        for (var s = 0; s < SLOTS; s++) {
+          var inv = invBySlot[s];
+          if (inv) {
+            (function(item, slotIdx) {
+              invGrid.appendChild(_bankMakeItemCell({
+                name: item.name, icon: item.icon, imageFilename: item.imageFilename,
+                rarity: item.rarity, quantity: item.quantity,
+                draggable: true, dragData: { from:'inv', slotIndex: slotIdx },
+                onRightClick: function(e) { _bankShowCtx(e, [{ label: 'Store Item', action: function() { bankDepositBySlotIndex(slotIdx); } }]); }
+              }));
+            })(inv, s);
+          } else {
+            invGrid.appendChild(_bankMakeEmptyCell());
+          }
+        }
+      }
+
+      function bankStoreAll() {
+        if (!_bankData || !ws || ws.readyState !== 1) return;
+        var invItems = (_inventoryItems || []).filter(function(it) { return !it.equipped; });
+        invItems.forEach(function(it) {
+          ws.send(JSON.stringify({ type: 'bank_deposit_item', data: { slotIndex: it.slot } }));
+        });
+      }
+
+      function bankTakeAll() {
+        if (!_bankData || !ws || ws.readyState !== 1) return;
+        (_bankData.items || []).forEach(function(it) {
+          ws.send(JSON.stringify({ type: 'bank_withdraw_item', data: { bankItemId: it.bankItemId, quantity: it.quantity } }));
+        });
+      }
+
+      function bankDepositBySlotIndex(slotIdx) {
+        if (!ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'bank_deposit_item', data: { slotIndex: slotIdx } }));
+      }
+
+      function bankWithdrawItem(bankItemId, quantity) {
+        if (!ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'bank_withdraw_item', data: { bankItemId: bankItemId, quantity: quantity } }));
+      }
+
+      // Drag-and-drop handlers for bank grids
+      function bankOnDropToVault(event) {
+        event.preventDefault();
+        if (!_bankDragItem || _bankDragItem.from !== 'inv') { _bankDragItem = null; return; }
+        bankDepositBySlotIndex(_bankDragItem.slotIndex);
+        _bankDragItem = null;
+      }
+      function bankOnDropToInv(event) {
+        event.preventDefault();
+        if (!_bankDragItem || _bankDragItem.from !== 'vault') { _bankDragItem = null; return; }
+        bankWithdrawItem(_bankDragItem.bankItemId, _bankDragItem.qty);
+        _bankDragItem = null;
+      }
+
+      // Bank context menu
+      function _bankShowCtx(e, items) {
+        var menu = document.getElementById('bank-ctx-menu');
+        menu.innerHTML = '';
+        items.forEach(function(item) {
+          var btn = document.createElement('button');
+          btn.style.cssText = 'display:block;width:100%;padding:7px 14px;text-align:left;background:none;border:none;color:#e2e8f0;cursor:pointer;font-size:13px;';
+          btn.textContent = item.label;
+          btn.onmouseenter = function() { btn.style.background = '#334155'; };
+          btn.onmouseleave = function() { btn.style.background = 'none'; };
+          btn.onclick = function() { _bankHideCtxMenu(); item.action(); };
+          menu.appendChild(btn);
+        });
+        menu.style.left = Math.min(e.clientX, window.innerWidth - 160) + 'px';
+        menu.style.top  = Math.min(e.clientY, window.innerHeight - 60) + 'px';
+        menu.style.display = 'block';
+      }
+      function _bankHideCtxMenu() {
+        var m = document.getElementById('bank-ctx-menu');
+        if (m) m.style.display = 'none';
+        _bankDragItem = null;
+      }
+      document.addEventListener('click', _bankHideCtxMenu);
+
+      // ── Convert tab ───────────────────────────────────────────────────────────
+      function _bankRefreshConvertPanel() { _bankRefreshConvertBalance(); bankConvPreview(); }
+
+      function _bankRefreshConvertBalance() {
+        if (!_bankData) return;
+        var pool = _bankConvSource === 'bank' ? (_bankData.vault || {}) : (_bankData.wallet || {});
+        document.getElementById('bank-conv-bal-gold').textContent   = (pool.gold   || 0) + ' Gold';
+        document.getElementById('bank-conv-bal-silver').textContent = (pool.silver || 0) + ' Silver';
+        document.getElementById('bank-conv-bal-copper').textContent = (pool.copper || 0) + ' Copper';
+      }
+
+      function bankConvSetSource(src) {
+        _bankConvSource = src;
+        var bW = document.getElementById('bank-conv-src-wallet');
+        var bB = document.getElementById('bank-conv-src-bank');
+        if (src === 'wallet') {
+          bW.style.cssText = 'padding:5px 14px;background:#22d3ee;color:#0f172a;border:none;border-radius:4px;cursor:pointer;font-size:12px;font-weight:600;';
+          bB.style.cssText = 'padding:5px 14px;background:#1e293b;color:#94a3b8;border:1px solid #334155;border-radius:4px;cursor:pointer;font-size:12px;';
+        } else {
+          bB.style.cssText = 'padding:5px 14px;background:#22d3ee;color:#0f172a;border:none;border-radius:4px;cursor:pointer;font-size:12px;font-weight:600;';
+          bW.style.cssText = 'padding:5px 14px;background:#1e293b;color:#94a3b8;border:1px solid #334155;border-radius:4px;cursor:pointer;font-size:12px;';
+        }
+        _bankRefreshConvertBalance();
+        bankConvPreview();
+      }
+
+      function bankConvPreview() {
+        var preview = document.getElementById('bank-conv-preview');
+        var msg = document.getElementById('bank-convert-msg');
+        if (!preview) return;
+        if (!_bankData) { preview.textContent = ''; return; }
+        var cps  = _bankData.settings.copperPerSilver;
+        var spg  = _bankData.settings.silverPerGold;
+        var cpg  = cps * spg;
+        var from = (document.getElementById('bank-conv-from') || {}).value || 'copper';
+        var to   = (document.getElementById('bank-conv-to')   || {}).value || 'silver';
+        var amt  = Math.floor(parseFloat((document.getElementById('bank-conv-amount') || {}).value) || 0);
+        var pool = _bankConvSource === 'bank' ? (_bankData.vault || {}) : (_bankData.wallet || {});
+        var haveFrom = pool[from] || 0;
+
+        if (from === to || amt <= 0) { preview.textContent = 'Select different From and To denominations.'; return; }
+
+        if (amt > haveFrom) {
+          preview.style.color = '#f87171';
+          preview.textContent = 'Not enough ' + from + '. You have ' + haveFrom + ' ' + from + '.';
+          return;
+        }
+        // Convert amt [from] to copper for math
+        var srcCopper = _bankDenomToCopper(amt, from, cps, spg);
+        preview.style.color = '#94a3b8';
+
+        // Compute output in [to] denom
+        var rateToCopper = _bankDenomToCopper(1, to, cps, spg);
+        var outUnits = Math.floor(srcCopper / rateToCopper);
+        var remainder = srcCopper % rateToCopper;
+
+        // Build human-readable remainder
+        var parts = [];
+        if (outUnits > 0) parts.push(outUnits + ' ' + _bankCapFirst(to));
+        if (remainder > 0) {
+          // Express remainder in the largest smaller denom
+          if (to === 'gold' && cps > 0) {
+            var remSilver = Math.floor(remainder / cps);
+            var remCopper = remainder % cps;
+            if (remSilver > 0) parts.push(remSilver + ' Silver');
+            if (remCopper > 0) parts.push(remCopper + ' Copper');
+          } else if (to === 'silver') {
+            parts.push(remainder + ' Copper');
+          }
+          // if to === 'copper' there's no smaller denom remainder
+        }
+        if (parts.length === 0) parts.push('0 ' + _bankCapFirst(to));
+
+        var rateHint = to === 'silver' ? cps + ' Copper = 1 Silver' : (to === 'gold' ? cpg + ' Copper = 1 Gold' : '1 ' + _bankCapFirst(from) + ' = ' + _bankDenomToCopper(1, from, cps, spg) + ' Copper');
+        preview.innerHTML = '<span style="color:#e2e8f0;font-weight:600;">' + amt + ' ' + _bankCapFirst(from) + '</span>'
+          + ' <span style="color:#7c3aed;">&#8594;</span> '
+          + '<span style="color:#22d3ee;font-weight:600;">' + parts.join(' + ') + '</span>'
+          + '<br><span style="font-size:10px;color:#475569;">Rate: ' + rateHint + '</span>';
+
+        // Store pending for confirm
+        _bankConvPending = { source: _bankConvSource, fromDenom: from, toDenom: to, amount: amt, amountCopper: srcCopper, outText: parts.join(' + ') };
+        if (msg) msg.textContent = '';
+        document.getElementById('bank-conv-confirm').style.display = 'none';
+      }
+
+      function _bankCapFirst(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+      function bankConvExchange() {
+        if (!_bankConvPending || !_bankData) return;
+        var p = _bankConvPending;
+        var confirm = document.getElementById('bank-conv-confirm');
+        var detail  = document.getElementById('bank-conv-confirm-detail');
+        detail.innerHTML = p.amount + ' ' + _bankCapFirst(p.fromDenom)
+          + ' <span style="color:#7c3aed;">&#8594;</span> '
+          + '<span style="color:#22d3ee;font-weight:600;">' + p.outText + '</span>'
+          + '<br><span style="font-size:11px;color:#64748b;">From: ' + (p.source === 'bank' ? 'Bank Vault' : 'Wallet') + '</span>';
+        confirm.style.display = 'block';
+      }
+
+      function bankConvConfirm() {
+        if (!_bankConvPending || !ws || ws.readyState !== 1) return;
+        var p = _bankConvPending;
+        ws.send(JSON.stringify({ type: 'bank_convert', data: { source: p.source, fromDenom: p.fromDenom, toDenom: p.toDenom, amount: p.amount } }));
+        document.getElementById('bank-conv-confirm').style.display = 'none';
+        _bankConvPending = null;
+      }
+
+      // ── Upgrade tab ───────────────────────────────────────────────────────────
+      function _bankRefreshUpgradePanel() {
+        if (!_bankData) return;
+        var list = document.getElementById('bank-upgrade-list');
+        var tiers = _bankData.settings.upgradeTiers || [];
+        if (!tiers.length) { list.innerHTML = '<p style="font-size:12px;color:#64748b;">No upgrades available.</p>'; return; }
+        list.innerHTML = '';
+        var cps = _bankData.settings.copperPerSilver, spg = _bankData.settings.silverPerGold;
+        tiers.forEach(function(tier, idx) {
+          var bd = _bankBreakdown(tier.cost_copper, cps, spg);
+          var costStr = (bd.g ? bd.g + 'g ' : '') + (bd.s ? bd.s + 's ' : '') + bd.c + 'c';
+          var div = document.createElement('div');
+          div.style.cssText = 'display:flex;align-items:center;justify-content:space-between;background:#1e293b;border:1px solid #334155;border-radius:6px;padding:8px 12px;';
+          div.innerHTML = '<div><div style="font-size:13px;font-weight:600;color:#e2e8f0;">' + _escHtml(tier.label) + '</div>'
+            + '<div style="font-size:11px;color:#64748b;">+' + tier.slots_added + ' storage slots</div></div>'
+            + '<div style="display:flex;align-items:center;gap:8px;">'
+            + '<span style="font-size:12px;color:#f59e0b;">' + costStr.trim() + '</span>'
+            + '<button onclick="bankPurchaseUpgrade(' + idx + ')" style="padding:4px 12px;background:#7c3aed;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:11px;font-weight:600;">Buy</button>'
+            + '</div>';
+          list.appendChild(div);
+        });
+      }
+
+      function bankPurchaseUpgrade(tierIndex) {
+        if (!ws || ws.readyState !== 1) return;
+        ws.send(JSON.stringify({ type: 'bank_upgrade', data: { tierIndex: tierIndex } }));
+      }
+
+      window.closeBankWindow     = closeBankWindow;
+      window.bankSwitchTab       = bankSwitchTab;
+      window.bankDepositDenom    = bankDepositDenom;
+      window.bankWithdrawDenom   = bankWithdrawDenom;
+      window.bankDepositAll      = bankDepositAll;
+      window.bankWithdrawAll     = bankWithdrawAll;
+      window.bankStoreAll        = bankStoreAll;
+      window.bankTakeAll         = bankTakeAll;
+      window.bankWithdrawItem    = bankWithdrawItem;
+      window.bankPurchaseUpgrade = bankPurchaseUpgrade;
+      window.bankConvSetSource   = bankConvSetSource;
+      window.bankConvPreview     = bankConvPreview;
+      window.bankConvExchange    = bankConvExchange;
+      window.bankConvConfirm     = bankConvConfirm;
+      window.bankOnDropToVault   = bankOnDropToVault;
+      window.bankOnDropToInv     = bankOnDropToInv;
+
+      // ── Level-Up Window ──────────────────────────────────────────────────────
+      function showLevelUpWindow(levelUps, newLevel, newHp, newMaxHp, newMana, newMaxMana, statPoints) {
+        var win = document.getElementById('levelup-window');
+        if (!win) return;
+        var title = document.getElementById('levelup-title');
+        var subtitle = document.getElementById('levelup-subtitle');
+        var body = document.getElementById('levelup-body');
+
+        // If multiple levels gained, summarise totals
+        var totalStat = 0, totalSkill = 0;
+        levelUps.forEach(function(lu) {
+          totalStat  += (lu.statPointsGained  || 0);
+          totalSkill += (lu.skillPointsGained || 0);
+        });
+
+        if (title) title.textContent = levelUps.length > 1 ? 'Level Up x' + levelUps.length + '!' : 'Level Up!';
+        if (subtitle) subtitle.textContent = 'You are now level ' + newLevel + '!';
+        if (body) {
+          var lines = [];
+          lines.push('<span style="color:#f59e0b;font-weight:600;">&#x2764; Health restored to ' + newMaxHp + '/' + newMaxHp + '</span>');
+          lines.push('<span style="color:#818cf8;font-weight:600;">&#x2605; Mana restored to ' + newMaxMana + '/' + newMaxMana + '</span>');
+          lines.push('<span style="color:#34d399;">+' + totalStat + ' Stat Point' + (totalStat !== 1 ? 's' : '') + ' (total unspent: ' + (statPoints || 0) + ')</span>');
+          lines.push('<span style="color:#60a5fa;">+' + totalSkill + ' Skill Point' + (totalSkill !== 1 ? 's' : '') + '</span>');
+          body.innerHTML = lines.join('<br>');
+        }
+
+        win.style.display = 'block';
+      }
+
+      function closeLevelUpWindow() {
+        var win = document.getElementById('levelup-window');
+        if (win) win.style.display = 'none';
+      }
+
+      window.closeLevelUpWindow = closeLevelUpWindow;
 
       connect();
     })();
@@ -1904,5 +3952,98 @@
     StatBarAnimations.init();
   }
 </script>
+
+<!-- Quest Journal Modal -->
+<div id="quest-journal-modal" onclick="if(event.target===this)closeJournal()" style="display:none;position:fixed;z-index:9100;inset:0;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;padding:16px;box-sizing:border-box;">
+  <div style="background:rgb(15 23 42);border:1px solid rgb(71 85 105);border-radius:8px;width:100%;max-width:520px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(0,0,0,0.7);">
+    <div style="padding:10px 14px 8px;border-bottom:1px solid rgb(51 65 85);display:flex;align-items:center;justify-content:space-between;flex-shrink:0;">
+      <span style="font-weight:bold;color:rgb(147 197 253);font-size:14px;">&#128212; Quest Journal</span>
+      <button onclick="closeJournal()" style="color:rgb(100 116 139);background:none;border:none;cursor:pointer;font-size:16px;line-height:1;padding:2px 4px;">&times;</button>
+    </div>
+    <div style="display:flex;border-bottom:1px solid rgb(51 65 85);flex-shrink:0;">
+      <button id="journal-tab-active" onclick="journalTab('active')"
+        style="flex:1;padding:6px;font-size:11px;font-weight:bold;background:rgb(30 41 59);border:none;border-bottom:2px solid rgb(99 102 241);color:rgb(226 232 240);cursor:pointer;">
+        Active
+      </button>
+      <button id="journal-tab-completed" onclick="journalTab('completed')"
+        style="flex:1;padding:6px;font-size:11px;font-weight:bold;background:none;border:none;border-bottom:2px solid transparent;color:rgb(100 116 139);cursor:pointer;">
+        Completed
+      </button>
+    </div>
+    <div id="journal-body" style="flex:1;overflow-y:auto;padding:10px 12px;"></div>
+  </div>
+</div>
+
+<!-- Quest Complete Banner -->
+<div id="quest-complete-banner" style="display:none;position:fixed;z-index:9200;top:20px;left:50%;transform:translateX(-50%);background:rgb(20 40 20);border:1px solid rgb(34 197 94);border-radius:8px;padding:12px 20px;min-width:260px;max-width:340px;box-shadow:0 6px 20px rgba(0,0,0,0.6);text-align:center;"></div>
+
+<!-- System Message Toast -->
+<div id="system-message-toast" style="display:none;"></div>
+
+<!-- Support Modal -->
+<div id="support-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:9500;align-items:center;justify-content:center;">
+  <div style="background:#0f172a;border:1px solid #334155;border-radius:10px;width:100%;max-width:480px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 12px 32px rgba(0,0,0,0.7);overflow:hidden;">
+
+    <!-- Header -->
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:13px 18px 0;flex-shrink:0;">
+      <div style="font-weight:700;color:#93c5fd;font-size:13px;">Support</div>
+      <button onclick="closeSupportModal()" style="color:#475569;background:none;border:none;font-size:18px;cursor:pointer;line-height:1;">&times;</button>
+    </div>
+
+    <!-- Tabs -->
+    <div style="display:flex;border-bottom:1px solid #1e293b;margin:8px 0 0;flex-shrink:0;">
+      <button id="stab-new"  onclick="_switchSupportTab('new')"  class="flex-1 py-2 text-xs font-semibold border-b-2 border-blue-500 text-blue-400 cursor-pointer transition-colors">New Issue</button>
+      <button id="stab-open" onclick="_switchSupportTab('open')" class="flex-1 py-2 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-300 cursor-pointer transition-colors">Open Tickets</button>
+      <button id="stab-done" onclick="_switchSupportTab('done')" class="flex-1 py-2 text-xs font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-300 cursor-pointer transition-colors">Resolved</button>
+    </div>
+
+    <!-- Scrollable body -->
+    <div style="flex:1;overflow-y:auto;min-height:0;">
+
+      <!-- Pane: New Issue -->
+      <div id="spane-new" style="padding:14px 18px;display:flex;flex-direction:column;gap:11px;">
+        <div>
+          <label style="display:block;font-size:10px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px;">What issue are you having?</label>
+          <select id="ca-category" onchange="_caOnCategoryChange()"
+            style="width:100%;background:#1e293b;border:1px solid #334155;border-radius:5px;padding:7px 10px;font-size:12px;color:#e2e8f0;outline:none;cursor:pointer;">
+            <option value="">-- Select a category --</option>
+          </select>
+        </div>
+        <div id="ca-followup-quest" style="display:none;">
+          <label style="display:block;font-size:10px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px;">Which quest?</label>
+          <select id="ca-quest-select"
+            style="width:100%;background:#1e293b;border:1px solid #334155;border-radius:5px;padding:7px 10px;font-size:12px;color:#e2e8f0;outline:none;cursor:pointer;">
+            <option value="">-- Select a quest --</option>
+          </select>
+        </div>
+        <div id="ca-followup-player" style="display:none;">
+          <label style="display:block;font-size:10px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px;">Which player?</label>
+          <input id="ca-player-name" type="text" maxlength="100" placeholder="Enter player name…"
+            style="width:100%;background:#1e293b;border:1px solid #334155;border-radius:5px;padding:7px 10px;font-size:12px;color:#e2e8f0;outline:none;box-sizing:border-box;">
+        </div>
+        <div>
+          <label style="display:block;font-size:10px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:.05em;margin-bottom:5px;">Describe the issue</label>
+          <textarea id="ca-message" rows="4" maxlength="1000" placeholder="Provide as much detail as possible…"
+            style="width:100%;background:#1e293b;border:1px solid #334155;border-radius:5px;padding:8px 10px;font-size:12px;color:#e2e8f0;resize:vertical;box-sizing:border-box;outline:none;min-height:80px;"></textarea>
+        </div>
+        <div id="ca-error" style="color:#f87171;font-size:11px;min-height:14px;margin-top:-4px;"></div>
+        <button onclick="submitContactAdmin()" style="padding:9px;background:#2563eb;border:none;border-radius:5px;color:#fff;font-size:12px;font-weight:600;cursor:pointer;width:100%;">Submit Ticket</button>
+        <p style="font-size:10px;color:#475569;text-align:center;margin-top:-4px;">An admin will review your ticket and respond. You'll be notified in-game when there's an update.</p>
+      </div>
+
+      <!-- Pane: Open Tickets -->
+      <div id="spane-open" style="display:none;padding:12px 14px;">
+        <p style="color:#475569;font-size:11px;text-align:center;padding:20px;font-style:italic;">Loading…</p>
+      </div>
+
+      <!-- Pane: Resolved -->
+      <div id="spane-done" style="display:none;padding:12px 14px;">
+        <p style="color:#475569;font-size:11px;text-align:center;padding:20px;font-style:italic;">Loading…</p>
+      </div>
+
+    </div><!-- end scrollable -->
+
+  </div>
+</div>
 </body>
 </html>

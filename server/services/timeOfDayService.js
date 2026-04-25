@@ -4,82 +4,114 @@
  * Time affects NPC schedules, monster spawns, visibility, and shop hours.
  */
 
-// Time of day periods (each covers a portion of the 24-hour cycle)
+// Time of day periods
 const TIME_PERIODS = {
-  MIDNIGHT:    'midnight',    // 0:00 - 3:59  (dark, dangerous)
-  DAWN:        'dawn',        // 4:00 - 5:59  (transitioning, mist)
-  MORNING:     'morning',     // 6:00 - 11:59 (bright, safe)
-  AFTERNOON:   'afternoon',   // 12:00 - 17:59 (peak activity)
-  EVENING:     'evening',     // 18:00 - 21:59 (winding down)
-  NIGHT:       'night'        // 22:00 - 23:59 (dark, dangerous)
+  MIDNIGHT:        'midnight',        //  0       (dead of night)
+  WEE_HOURS:       'wee hours',       //  1 -  3  (small hours)
+  LATE_NIGHT:      'late night',      //  4       (night fading)
+  DAWN:            'dawn',            //  5       (first light)
+  EARLY_MORNING:   'early morning',   //  6 -  8
+  MORNING:         'morning',         //  9 - 10
+  MID_MORNING:     'mid-morning',     // 11
+  MIDDAY:          'midday',          // 12
+  EARLY_AFTERNOON: 'early afternoon', // 13 - 14
+  AFTERNOON:       'afternoon',       // 15 - 16
+  LATE_AFTERNOON:  'late afternoon',  // 17
+  DUSK:            'dusk',            // 18 - 19
+  EVENING:         'evening',         // 20 - 21
+  NIGHT:           'night',           // 22 - 23
 };
 
 // Hour ranges for each period
 const PERIOD_RANGES = {
-  [TIME_PERIODS.MIDNIGHT]:  { start: 0,  end: 3  },
-  [TIME_PERIODS.DAWN]:      { start: 4,  end: 5  },
-  [TIME_PERIODS.MORNING]:   { start: 6,  end: 11 },
-  [TIME_PERIODS.AFTERNOON]: { start: 12, end: 17 },
-  [TIME_PERIODS.EVENING]:   { start: 18, end: 21 },
-  [TIME_PERIODS.NIGHT]:     { start: 22, end: 23 }
+  [TIME_PERIODS.MIDNIGHT]:        { start:  0, end:  0 },
+  [TIME_PERIODS.WEE_HOURS]:       { start:  1, end:  3 },
+  [TIME_PERIODS.LATE_NIGHT]:      { start:  4, end:  4 },
+  [TIME_PERIODS.DAWN]:            { start:  5, end:  5 },
+  [TIME_PERIODS.EARLY_MORNING]:   { start:  6, end:  8 },
+  [TIME_PERIODS.MORNING]:         { start:  9, end: 10 },
+  [TIME_PERIODS.MID_MORNING]:     { start: 11, end: 11 },
+  [TIME_PERIODS.MIDDAY]:          { start: 12, end: 12 },
+  [TIME_PERIODS.EARLY_AFTERNOON]: { start: 13, end: 14 },
+  [TIME_PERIODS.AFTERNOON]:       { start: 15, end: 16 },
+  [TIME_PERIODS.LATE_AFTERNOON]:  { start: 17, end: 17 },
+  [TIME_PERIODS.DUSK]:            { start: 18, end: 19 },
+  [TIME_PERIODS.EVENING]:         { start: 20, end: 21 },
+  [TIME_PERIODS.NIGHT]:           { start: 22, end: 23 },
 };
 
 // Gameplay modifiers for each time period
 const PERIOD_EFFECTS = {
   [TIME_PERIODS.MIDNIGHT]: {
-    visibilityModifier: 0.2,
-    monsterSpawnRate: 1.8,
-    npcActivity: 0.1,    // Most NPCs asleep
-    shopOpen: false,
-    xpModifier: 1.0,
-    stealthBonus: 1.5,
-    description: 'The dead of night shrouds everything in darkness.'
+    visibilityModifier: 0.15, monsterSpawnRate: 2.0, npcActivity: 0.0,
+    shopOpen: false, xpModifier: 1.1, stealthBonus: 1.6,
+    description: 'The stroke of midnight — silence and shadow reign.'
+  },
+  [TIME_PERIODS.WEE_HOURS]: {
+    visibilityModifier: 0.15, monsterSpawnRate: 1.9, npcActivity: 0.0,
+    shopOpen: false, xpModifier: 1.1, stealthBonus: 1.6,
+    description: 'The wee small hours — the world lies still and dark.'
+  },
+  [TIME_PERIODS.LATE_NIGHT]: {
+    visibilityModifier: 0.2, monsterSpawnRate: 1.7, npcActivity: 0.05,
+    shopOpen: false, xpModifier: 1.1, stealthBonus: 1.5,
+    description: 'The darkest hour before the dawn.'
   },
   [TIME_PERIODS.DAWN]: {
-    visibilityModifier: 0.6,
-    monsterSpawnRate: 1.3,
-    npcActivity: 0.3,
-    shopOpen: false,
-    xpModifier: 1.0,
-    stealthBonus: 1.2,
-    description: 'The first light of dawn breaks through the darkness.'
+    visibilityModifier: 0.5, monsterSpawnRate: 1.3, npcActivity: 0.2,
+    shopOpen: false, xpModifier: 1.0, stealthBonus: 1.3,
+    description: 'The first light of dawn creeps over the horizon.'
+  },
+  [TIME_PERIODS.EARLY_MORNING]: {
+    visibilityModifier: 0.85, monsterSpawnRate: 0.9, npcActivity: 0.6,
+    shopOpen: false, xpModifier: 1.0, stealthBonus: 0.9,
+    description: 'Early morning — the land stirs as the sun rises.'
   },
   [TIME_PERIODS.MORNING]: {
-    visibilityModifier: 1.0,
-    monsterSpawnRate: 0.8,
-    npcActivity: 1.0,
-    shopOpen: true,
-    xpModifier: 1.0,
-    stealthBonus: 0.8,
-    description: 'A bright morning fills the land with light.'
+    visibilityModifier: 1.0, monsterSpawnRate: 0.8, npcActivity: 1.0,
+    shopOpen: true, xpModifier: 1.0, stealthBonus: 0.8,
+    description: 'A bright morning fills the land with golden light.'
+  },
+  [TIME_PERIODS.MID_MORNING]: {
+    visibilityModifier: 1.0, monsterSpawnRate: 0.75, npcActivity: 1.0,
+    shopOpen: true, xpModifier: 1.0, stealthBonus: 0.75,
+    description: 'Mid-morning — the day is in full swing.'
+  },
+  [TIME_PERIODS.MIDDAY]: {
+    visibilityModifier: 1.0, monsterSpawnRate: 0.7, npcActivity: 1.0,
+    shopOpen: true, xpModifier: 1.0, stealthBonus: 0.7,
+    description: 'High noon — the sun stands at its peak.'
+  },
+  [TIME_PERIODS.EARLY_AFTERNOON]: {
+    visibilityModifier: 1.0, monsterSpawnRate: 0.7, npcActivity: 1.0,
+    shopOpen: true, xpModifier: 1.0, stealthBonus: 0.7,
+    description: 'Early afternoon — the day stretches on warmly.'
   },
   [TIME_PERIODS.AFTERNOON]: {
-    visibilityModifier: 1.0,
-    monsterSpawnRate: 0.7,
-    npcActivity: 1.0,
-    shopOpen: true,
-    xpModifier: 1.0,
-    stealthBonus: 0.7,
-    description: 'The sun hangs high in the afternoon sky.'
+    visibilityModifier: 1.0, monsterSpawnRate: 0.75, npcActivity: 0.9,
+    shopOpen: true, xpModifier: 1.0, stealthBonus: 0.75,
+    description: 'Afternoon — the sun begins its slow descent.'
+  },
+  [TIME_PERIODS.LATE_AFTERNOON]: {
+    visibilityModifier: 0.9, monsterSpawnRate: 0.9, npcActivity: 0.8,
+    shopOpen: true, xpModifier: 1.0, stealthBonus: 0.9,
+    description: 'Late afternoon — long shadows stretch across the land.'
+  },
+  [TIME_PERIODS.DUSK]: {
+    visibilityModifier: 0.6, monsterSpawnRate: 1.3, npcActivity: 0.5,
+    shopOpen: false, xpModifier: 1.0, stealthBonus: 1.2,
+    description: 'Dusk — the sky burns orange as the sun slips away.'
   },
   [TIME_PERIODS.EVENING]: {
-    visibilityModifier: 0.75,
-    monsterSpawnRate: 1.2,
-    npcActivity: 0.6,
-    shopOpen: false,
-    xpModifier: 1.0,
-    stealthBonus: 1.1,
-    description: 'The sun dips toward the horizon as evening falls.'
+    visibilityModifier: 0.4, monsterSpawnRate: 1.5, npcActivity: 0.3,
+    shopOpen: false, xpModifier: 1.05, stealthBonus: 1.3,
+    description: 'Evening — darkness settles over the world.'
   },
   [TIME_PERIODS.NIGHT]: {
-    visibilityModifier: 0.35,
-    monsterSpawnRate: 1.5,
-    npcActivity: 0.15,
-    shopOpen: false,
-    xpModifier: 1.1, // Night bonus XP
-    stealthBonus: 1.4,
-    description: 'Darkness envelops the land.'
-  }
+    visibilityModifier: 0.25, monsterSpawnRate: 1.7, npcActivity: 0.1,
+    shopOpen: false, xpModifier: 1.1, stealthBonus: 1.5,
+    description: 'Night — danger lurks in every shadow.'
+  },
 };
 
 // Default configuration
@@ -91,6 +123,7 @@ const DEFAULT_CONFIG = {
 
 // Time-of-day events
 const TIME_EVENTS = {
+  TICK:           'tick',
   HOUR_CHANGED:   'hour_changed',
   PERIOD_CHANGED: 'period_changed',
   DAWN:           'dawn',
@@ -278,6 +311,38 @@ function _checkSpecialEvents(oldHour, newHour) {
 // ==========================================
 
 /**
+ * Start the game clock ticker.
+ * Advances by 1 game minute each tick.
+ * Tick interval = realSecondsPerGameHour * 1000 / 60 ms
+ */
+function start() {
+  if (timeIntervalId) return; // already running
+  gameTime.running = true;
+  gameTime.lastRealTimestamp = Date.now();
+
+  const scheduleNext = () => {
+    const msPerGameMinute = (gameTime.config.realSecondsPerGameHour * 1000) / 60;
+    timeIntervalId = setTimeout(() => {
+      advanceTime(0, 1);
+      emitEvent(TIME_EVENTS.TICK, getCurrentTime());
+      scheduleNext();
+    }, msPerGameMinute);
+  };
+  scheduleNext();
+}
+
+/**
+ * Stop the game clock ticker.
+ */
+function stop() {
+  if (timeIntervalId) {
+    clearTimeout(timeIntervalId);
+    timeIntervalId = null;
+  }
+  gameTime.running = false;
+}
+
+/**
  * Update time progression config
  * @param {Object} config - {realSecondsPerGameHour, startHour, startMinute}
  * @returns {{success: boolean, config: Object}}
@@ -338,7 +403,11 @@ function getCurrentEffects() {
  */
 function isDaytime() {
   const period = getCurrentPeriod();
-  return period === TIME_PERIODS.MORNING || period === TIME_PERIODS.AFTERNOON;
+  return [
+    TIME_PERIODS.EARLY_MORNING, TIME_PERIODS.MORNING, TIME_PERIODS.MID_MORNING,
+    TIME_PERIODS.MIDDAY, TIME_PERIODS.EARLY_AFTERNOON, TIME_PERIODS.AFTERNOON,
+    TIME_PERIODS.LATE_AFTERNOON
+  ].includes(period);
 }
 
 /**
@@ -448,7 +517,7 @@ function off(event, callback) {
 
 function reset() {
   if (timeIntervalId) {
-    clearInterval(timeIntervalId);
+    clearTimeout(timeIntervalId);
     timeIntervalId = null;
   }
   gameTime = {
@@ -493,6 +562,9 @@ module.exports = {
   // Formatting
   formatCurrentTime,
   formatTimeStatus,
+  // Lifecycle
+  start,
+  stop,
   // Events
   on,
   off,

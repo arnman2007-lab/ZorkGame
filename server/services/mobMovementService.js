@@ -12,6 +12,7 @@
 
 const db          = require('../database');
 const EventEmitter = require('events');
+const mobCombat   = require('./mobCombatService');
 
 const emitter = new EventEmitter();
 const EVENTS = { MOB_MOVED: 'MOB_MOVED' };
@@ -25,6 +26,9 @@ const DIRS = [
 
 // In-memory state per mob: { nextMoveAt, homeX, homeY, mapId, currentLocId }
 const _state = new Map();
+// pausedUntil: mobId → timestamp (or Infinity = held by player interaction)
+const _pausedUntil = new Map();
+const PLAYER_PAUSE_MS = 30_000;
 let _ticker = null;
 let _loaded = false;
 
@@ -42,11 +46,16 @@ async function start() {
 function stop() {
   if (_ticker) { clearInterval(_ticker); _ticker = null; }
   _state.clear();
+  _pausedUntil.clear();
   _loaded = false;
 }
 
-/** Reload a single mob's state (call after admin saves changes to a mob). */
+/** Reload a single mob's state (call after admin saves changes to a mob or after respawn). */
 async function reloadMob(mobId) {
+  const oldState = _state.get(mobId);
+  const oldLocId = oldState ? oldState.curLocId : null;
+  const oldMapId = oldState ? oldState.mapId : null;
+
   const row = await db.queryOne(
     `SELECT m.id, m.wander_w, m.wander_h, m.move_delay_ms,
             m.current_location_id,
@@ -60,11 +69,70 @@ async function reloadMob(mobId) {
   );
   if (!row) { _state.delete(mobId); return; }
   _initMobState(row);
+
+  // Emit MOB_MOVED so websocket.js notifies players and updates their minimaps
+  const newState = _state.get(mobId);
+  const newLocId = newState ? newState.curLocId : null;
+  const mapId    = (newState && newState.mapId) || oldMapId;
+  if (mapId && oldLocId !== newLocId) {
+    emitter.emit(EVENTS.MOB_MOVED, {
+      mobId,
+      fromLocationId: oldLocId,
+      toLocationId:   newLocId,
+      mapId
+    });
+  }
 }
 
-/** Notify the service that a mob was deleted. */
+/**
+ * Pause a mob for PLAYER_PAUSE_MS (30s). No-op if already held indefinitely.
+ * Call when a player enters the mob's location or the mob enters a player's location.
+ */
+function pauseMob(mobId) {
+  if (_pausedUntil.get(mobId) === Infinity) return;
+  _pausedUntil.set(mobId, Date.now() + PLAYER_PAUSE_MS);
+}
+
+/**
+ * Hold a mob indefinitely — call when a player opens an interaction with the mob
+ * (e.g. inspect panel, dialogue). Mob won't move until releaseMob() is called.
+ */
+function holdMob(mobId) {
+  _pausedUntil.set(mobId, Infinity);
+}
+
+/**
+ * Release a mob back to a 30-second grace period, then normal movement.
+ * Call when a player closes the interaction dialog.
+ */
+function releaseMob(mobId) {
+  _pausedUntil.set(mobId, Date.now() + PLAYER_PAUSE_MS);
+}
+
+/**
+ * Pause all wandering mobs currently at the given location.
+ * Call from websocket.js when a player moves into a location.
+ */
+function pauseMobsAtLocation(locationId) {
+  for (const [mobId, st] of _state) {
+    if (st.curLocId === locationId) pauseMob(mobId);
+  }
+}
+
+/** Notify the service that a mob was deleted or killed. Emits MOB_MOVED so minimaps update. */
 function removeMob(mobId) {
+  const st = _state.get(mobId);
   _state.delete(mobId);
+  _pausedUntil.delete(mobId);
+  // Broadcast disappearance to nearby players
+  if (st && st.mapId && st.curLocId) {
+    emitter.emit(EVENTS.MOB_MOVED, {
+      mobId,
+      fromLocationId: st.curLocId,
+      toLocationId:   null,
+      mapId:          st.mapId
+    });
+  }
 }
 
 function on(event, listener)  { emitter.on(event, listener); }
@@ -111,6 +179,9 @@ async function _tick() {
   const now = Date.now();
   for (const [mobId, st] of _state) {
     if (now < st.nextMoveAt) continue;
+    if (mobCombat.isMobInCombat(mobId)) continue; // freeze while in combat
+    const pausedUntil = _pausedUntil.get(mobId);
+    if (pausedUntil && now < pausedUntil) continue; // paused for player interaction
 
     // Pick a random direction, try up to 4 times to find a valid move
     const dirs = _shuffle([...DIRS]);
@@ -163,4 +234,4 @@ function _shuffle(arr) {
   return arr;
 }
 
-module.exports = { start, stop, reloadMob, removeMob, on, off, EVENTS };
+module.exports = { start, stop, reloadMob, removeMob, pauseMob, holdMob, releaseMob, pauseMobsAtLocation, on, off, EVENTS };

@@ -1,3 +1,26 @@
+## Session: 2026-04-06 — Map Editor Terrain Mode
+### Completed
+- Added "Terrain Mode" button to map editor toolbar (public/admin/index.html)
+- New terrain toolbar with: sprite picker (loaded from /api/admin/tile-sprites), Impassable checkbox, Clear Terrain toggle, Done button
+- enterTerrainMode / exitTerrainMode / applyTerrain / loadTerrainSprites / selectTerrainSprite / toggleTerrainClear functions
+- Terrain mode: click or drag cells to stamp selected sprite onto locations (PATCH sprite_id + is_impassable)
+- Clear Terrain mode: removes sprite and clears impassable flag from clicked cells
+- Optimistic DOM updates: sprite img shown immediately, orange outline for impassable tiles
+- Sprites auto-load on mode enter (cached, no reload on re-enter)
+- All other mode enter/exit functions updated to hide/show terrain button
+- SW cache bumped to v74/v60
+
+## Session: 2026-04-04 — Character Death System
+### Completed
+- Migration 071: `bind_location_id` on characters + `server_settings` table (seeded with defaults: testing mode, 5% XP loss, 25% HP restore, respawn loc ID 1)
+- `serverSettingsService.js`: get/set settings with DB persistence and in-memory cache
+- `handlePlayerDeath()` helper in websocket.js: XP penalty, HP restore, respawn coords from DB, consolidated all 4 player_defeated paths
+- Admin "Server Settings" section: death mode toggle (testing/live), XP penalty %, HP restore %, respawn location ID
+- Admin routes: GET/POST `/api/admin/settings` (super-admin only for POST)
+- Client `player_respawn` WS handler: shows messages, updates HP bar, refreshes location view
+- SW cache bumped v49→v50, static v35→v36
+- Bundles rebuilt
+
 ## Session: 2026-03-17 — Claude (post-restart recovery)
 ### Current Status
 All map work from the previous session survived the restart as uncommitted changes.
@@ -15291,3 +15314,383 @@ Select a map, click 📍, see the full map grid, click a tile → coords fill in
 ### Files Changed
 - public/admin/index.html (global modal HTML + map picker JS + 📍 buttons in NPC/Mob modals)
 - public/sw.js (cache v27 → v28)
+
+## Session: 2026-04-01 — Mob Movement System
+### Completed
+- Migration 067: added home_location_id, current_location_id, wander_w, wander_h, move_delay_ms to mobs table
+- mobMovementService.js: 500ms ticker, wander rectangle bounds, N/S/E/W only, ±20% delay variance, jitter on start
+- Admin mob modal: wander width / height / move delay fields wired into create, edit, and save
+- websocket.js: starts ticker on boot, broadcasts updated mobs list to affected rooms on MOB_MOVED
+- game.html: mob_moved handler refreshes the mob display when mobs enter/leave player location
+- DELETE /mobs/:id now calls removeMob to clean up in-memory state
+- NPC and Mob loot tabs support Copper/Silver/Gold currency (previous session)
+- Visual map picker (📍 button) on mob and NPC location fields (previous session)
+### Pending
+- Combat system: Attack/Leave buttons when player is in same location as mob
+- Ranged weapon distance targeting
+- Currency admin editor (tier names + conversion rates)
+
+## Session: 2026-04-02 — Mob movement polish + Con system
+### Completed
+- Fixed mob minimap diamond not moving: added removeTileMarker/clearMarkerType to minimapCanvas, restructured mob_moved to broadcast from/to with coords
+- Fixed duplicate diamonds / stale markers: mob_moved now sends {from:{locationId,x,y,mobs[]}, to:{...}} so both tiles update atomically
+- Fixed diamonds not updating for players not in the affected rooms: added broadcastNearby() (Chebyshev radius 10) and track client.x/y/mapId — only players near the move get the message
+- Added mapMobMarkers to location_update on join/door entry so all mob diamonds restore correctly after refresh
+- Mob inspect panel (mobInspect.js): clickable mob names open floating panel with image placeholder, con-colored level badge, HP, behavior, description
+- Con system: 8-tier EQ-style color scale (gray/green/blue/white/yellow/orange/red/purple) based on mob level vs player level
+### Pending
+- Combat: Attack/Leave buttons when in same room as mob
+- Actual mob artwork (placeholder exists)
+- Currency admin editor
+
+[2026-04-02] Combat system implemented (mob combat)
+- Created server/services/mobDamageService.js — simple damage math: player attack (str/agi/weapon stats_json), mob attack (level-scaled), crits, misses, mob resistances, armor defense
+- Created server/services/mobCombatService.js — in-memory combat state, tracks activeCombats+mobInCombat, supports processAttack/processDefend/processFlee/processMobTurn, awardMobXp, savePlayerHealth, getAggressiveMobsAtLocation
+- server/websocket.js — added combat_initiate/combat_attack/combat_defend/combat_flee case handlers; aggressive mob auto-attack on room entry; movement blocked during combat
+- public/js/mobInspect.js — added Attack button (fires mobAttack DOM event with mobId)
+- public/game.html — handles combat_started/combat_update/combat_ended/combat_error messages; wires CombatOverlay+CombatActionButtons; mobAttack event listener; combat action button click delegation
+- Behavior rules: aggressive = auto-attack on room entry; defensive = only fights if player initiates; passive = fights back but 40% flee per mob turn, 85% player flee success
+- Combat end: victory awards XP (loot_json.xp or level formula), saves HP to DB; defeat leaves player at 1 HP; mob/player flee cleans up state
+- Rebuilt JS bundle (game.bundle.min.js), bumped SW cache to v40/v26
+
+## Session: 2026-04-04 — Loot Crate System
+### Completed
+- Migration 074: `loot_crates` table (location_id, items_json, currency_copper, mob_name, expires_at, indexed); seeded `loot_crate_despawn_minutes = 5` in server_settings
+- `server/services/lootCrateService.js`: generateLoot (rolls items by chance + currency to copper), createCrate, getCrate, takeItem, lootAll, closeCrate, takeOneItem, deleteExpiredCrates
+- `server/websocket.js`: added lootCrateService require; added scheduleLootCrateDespawn() function; startup cleanup of expired crates + 60s periodic sweep; victory handler generates loot, creates crate, schedules despawn, broadcasts loot_crate_placed to room; added get_crate and loot_action (loot_all, take_item, close) WS handlers; getCharacterLocation now includes lootCrates array in location_update response
+- `public/js/minimapCanvas.js`: added 'crate' marker type (amber dot, bottom-right corner)
+- `public/game.html`: Loot Window overlay (mob name title, per-item Take buttons, currency display, Loot All / Leave buttons); showLootWindow/hideLootWindow/lootAll/takeItem/leaveLoot functions; combat_ended shows loot window 2s after combat hides; loot_window, loot_crate_removed, loot_crate_placed WS handlers; location_update renders loot crate room text (clickable, opens crate via get_crate)
+- `public/admin/index.html`: loot_crate_despawn_minutes field in Server Settings (between time and regen blocks)
+- Bumped SW cache to v56/v42
+- Rebuilt JS bundles via node build.js
+
+## Session: 2026-04-05 — Mob Movement Pause System
+### Completed
+- `mobMovementService.js`: Added 30-second player pause system
+  - `_pausedUntil` Map tracks pause state per mob (timestamp or Infinity)
+  - `pauseMob(mobId)`: sets 30s pause; no-op if held indefinitely
+  - `holdMob(mobId)`: holds mob indefinitely (for player interaction dialogs)
+  - `releaseMob(mobId)`: starts 30s countdown (call when dialog closes)
+  - `pauseMobsAtLocation(locationId)`: pauses all mobs at a given location
+  - `_tick()`: skips mobs where `pausedUntil` is in the future
+  - `removeMob()` and `stop()` properly clear `_pausedUntil` entries
+- `websocket.js`: Wired the pause system
+  - `handleMove`: calls `mobMovement.pauseMobsAtLocation(newLocationId)` when player enters a location
+  - `MOB_MOVED` handler: calls `mobMovement.pauseMob(mobId)` when mob moves into a location with players present
+- Behavior: mob pauses 30s when player is in same square (from either direction); `holdMob`/`releaseMob` API available for future interaction dialogs
+
+## Session: 2026-04-05 — NPC Movement System
+### Completed
+- Migration 079: `current_location_id`, `wander_w`, `wander_h`, `move_delay_ms` added to `npcs` table
+- `npcMovementService.js` (new): mirrors mobMovementService for NPCs
+  - `location_id` = home; `current_location_id` = current wandering position (NULL = at home)
+  - `pauseNpc`, `holdNpc`, `releaseNpc`, `pauseNpcsAtLocation` pause API
+  - Emits `NPC_MOVED` events
+- `adminNpcService.js`: added wander fields to `createNpc` INSERT and `updateNpc` ALLOWED list
+- `websocket.js`:
+  - Added `npcMovement` and `adminNpcService` requires
+  - NPC location queries use `COALESCE(current_location_id, location_id)` so wandering NPCs appear at current position
+  - `NPC_MOVED` handler: pauses NPC if players at destination, pushes `npc_moved` to affected players
+  - `NPC_UPDATED` / `NPC_DELETED` events reload/remove NPC from movement service
+  - `handleMove`: calls `npcMovement.pauseNpcsAtLocation(newLocationId)`
+  - `/talk` command: calls `npcMovement.holdNpc(npc.id)` when player opens dialogue
+  - `npc_talk_close` WS handler: calls `npcMovement.releaseNpc(npcId)` when player closes dialogue
+  - Starts `npcMovement.start()` alongside `mobMovement.start()`
+- `npcDialogue.js`: added `onClose` callback support to `open()` / `close()`
+- `game.html`: `npc_talk` passes `onClose` → sends `npc_talk_close`; new `npc_moved` handler updates NPC list
+- `admin/index.html`: Wander Width, Wander Height, Move Delay fields in NPC editor (Info tab)
+- SW cache bumped v66→v67, static v52→v53, bundles rebuilt
+
+## Session: 2026-04-05 — Quest Admin Redesign
+### Completed
+- Migration 080: Added `min_level`, `is_unique`, `completed_by_user_id`, `completed_by_username`, `completed_at` to quests table
+- `adminQuestService.js`: Rewrote from in-memory Map to DB-backed (all functions now async)
+  - rewards_json.sp mirrors to sp_reward column automatically
+  - Parses rewards_json/requirements_json JSON columns on read
+  - JOIN on npcs to return npc_name in getQuest()
+- `server/routes/admin.js`: Updated all 5 quest routes to async/await
+- `public/admin/index.html`: Quest modal redesigned with 3-tab layout
+  - Info tab: name, description, type, min level, quest flags (repeatable/hidden/unique)
+  - Requirements tab: structured objectives builder
+    - Each objective: type dropdown (kill/gather/deliver/talk/explore), target text, count, description
+    - Add/remove objectives dynamically; count disabled for talk/explore types
+  - Rewards tab: XP, Gold, SP number fields + item rewards table (add/remove rows with name + qty)
+  - _buildRequirementsJson() and _buildRewardsJson() assemble the JSON on save
+  - _loadObjectives() and _loadRewards() populate from DB on edit
+  - Added global esc() helper for HTML escaping in dynamic renders
+
+## Session: 2026-04-05 — Quest Objective Autocomplete
+### Completed
+- `server/routes/admin.js`: Added GET `/api/admin/autocomplete?type=kill&q=mou`
+  - kill     → searches mobs (COALESCE display_name/name) + npcs, deduped
+  - gather/deliver → searches items
+  - talk     → searches npcs
+  - explore  → searches locations (title)
+  - generic/fallback → searches mobs + npcs + items, deduped, limit 20
+- `public/admin/index.html`:
+  - Added shared `acSearch(inputEl, objType)` typeahead dropdown (IIFE module)
+    - 200ms debounce, single shared dropdown div, repositions to active input
+    - Mousedown on result fills input + fires 'input' event to sync objective array
+    - Closes on click-outside or Escape
+  - Target input in quest objectives wires `oninput` and `onfocus` to `acSearch`
+  - When objective type changes, row re-renders with updated type baked into onfocus
+
+## Session: 2026-04-05 — NPC-Quest Linking
+### Completed
+- `server/routes/admin.js`:
+  - Added GET `/api/admin/quests/search?q=X` → returns `[{ id, name, quest_type }]` for quest linking typeahead
+  - Added GET `/api/admin/npcs/:id/quests` → returns quests where `npc_id = npcId`
+- `public/admin/index.html`:
+  - NPC modal: added "Quests" tab (5th tab)
+    - Typeahead search (`/api/admin/quests/search`) to find and link a quest (PATCH quest.npc_id)
+    - Lists currently linked quests with Unlink button (PATCH quest.npc_id = null)
+    - Refreshes list when tab is clicked
+  - Quest modal Info tab: added "Quest Giver" NPC autocomplete field
+    - Searches NPCs via existing autocomplete endpoint (type=talk)
+    - Resolves name → id after selection
+    - Saves npc_id on submitQuest()
+    - Loads npc_name from DB on edit (returned by adminQuestService._getRow JOIN)
+    - Clear button to unset the NPC
+
+## Session: 2026-04-06 — Quest Accept & Tracking System
+### Completed
+- Fixed autocomplete click bug: `questNpcSearchInput` suggestions now use data attributes instead of JSON.stringify in onclick
+- Migration 081: Added `tracked TINYINT(1)` column to `character_quests`; fixed rows with invalid 'active' status → 'in_progress'
+- websocket.js `quest_accept`: fixed status from 'active' → 'in_progress' (invalid enum value); now sends back questId + requirements_json in result
+- websocket.js: Added `quest_track` handler (toggles tracked column, sends objectives back for tracker panel)
+- websocket.js join: sends `tracked_quests` message on login with all currently tracked in-progress quests
+- npcDialogue.js: `renderQuestAccepted` shows "✓ Quest Accepted!" with Track checkbox (auto-checked); fires onQuestTrack callback on toggle
+- game.html: quest_accept_result auto-sends quest_track message; quest_track_result/tracked_quests update the tracker panel
+- game.html: added renderTrackedQuests, addQuestToTracker, removeQuestFromTracker helpers for the right-panel quest tracker
+
+## Session: 2026-04-06 — Kill Quest Progress Tracking
+### Completed
+- Added `updateQuestKillProgress(charId, mobName, ws)` helper in websocket.js
+  - Called on every mob victory; checks active quests for matching kill objectives
+  - Updates `progress_json.kills[target]` in character_quests
+  - Sends `quest_kill_progress` with updated objectives (with progress field) for tracked quests
+- Fixed `quest_track` to fetch and merge progress_json into objectives before sending
+- Fixed `tracked_quests` on login to include kill progress counts
+- game.html: kill objectives now show "0/5 Field Mouse" format; green strikethrough when done
+- game.html: `quest_kill_progress` message updates tracker in real-time as mobs are killed
+- `buildObjLabel()` + `updateTrackerObjectives()` helpers added for clean re-rendering
+
+## Session: 2026-04-06 — Quest Completion, Turn-In, and Journal
+### Completed
+- Migration 082: Added `return_to_npc TINYINT(1) DEFAULT 0` to quests table
+- adminQuestService: Added return_to_npc to INSERT/UPDATE/ALLOWED
+- Admin UI: "Return to NPC to Complete" checkbox in Quest Flags section
+- server: awardQuestRewards() helper — awards XP, currency, SP, sends stat_update
+- server: updateQuestKillProgress() — detects when all kill objectives done:
+  - return_to_npc=0: marks completed, awards rewards, sends quest_completed
+  - return_to_npc=1: sets progress_json.ready_to_turn_in=true, sends quest_ready with NPC name
+- server: NPC talk handler now also queries for ready-to-turn-in quests from this NPC (turnInQuests[])
+- server: quest_turn_in case — awards rewards, marks completed, sends quest_completed
+- server: get_quest_journal case — returns all in_progress/completed quests with objectives+progress
+- npcDialogue.js: shows green "✓ Turn In: [Quest Name]" button above available quests when quest is ready
+- npcDialogue.js: onQuestTurnIn callback fires quest_turn_in WS message
+- game.html: quest_ready → updates tracker with "★ Return to [NPC]" gold hint + yellow banner
+- game.html: quest_completed → removes from tracker, shows green completion banner with rewards
+- game.html: Journal button in tracker header → opens modal, sends get_quest_journal
+- game.html: Journal modal with Active/Completed tabs, objectives with progress, "Ready to turn in" badge
+
+
+## Session: 2026-04-15 — FOW Square Reveal Fix
+### Completed
+- Changed FOW reveal from Euclidean circle (radius 5) to Chebyshev square (radius 2 = 5×5 area)
+- Changed `FOW_REVEAL_RADIUS` default from 5 → 2 in minimapCanvas.js
+- Removed circular distance check — now reveals a clean square grid around the player
+- Server `handleMove`: now passes `includeViewport: true` so nearby tiles get their colors/exits on every move (not just on join)
+- Server `_buildGameSettings`: changed default `fow_reveal_radius` from '5' → '2'
+- Bumped SW static cache version v70 → v71 to bust stale bundle cache
+- Rebuilt game.bundle.min.js
+
+## Session: 2026-04-15 — Achievement System
+### Completed
+- adminAchievementService.js: DB CRUD for achievement definitions (list, get, create, update, delete)
+- achievementGameService.js: DB-backed game service; in-memory cache per char/achievement; awards XP/copper/SP on unlock; sends achievement_unlocked WS message
+- admin.js routes: GET/POST/PATCH/DELETE /api/admin/achievements, invalidates game cache on changes
+- admin/index.html: "Achievements" sidebar link (after Quests), full section with list table + modal (Name, Description, Type, Target, Count, Rewards, Hidden)
+- game event hooks in websocket.js: onKill (mob combat victory), onDeath (player death), onTravel (every move), onGather (inv_pickup)
+- game.html: AchievementNotification.init() + handleMessage routing for achievement_unlocked WS message
+- achievementNotification.js added to game bundle (build.js)
+- SW cache bumped v71→v72, bundle rebuilt
+- Types supported: kill (mob name), gather (item name), travel (tiles), death (N deaths), craft (item name — hook pending crafting system)
+
+## Session: 2026-04-17 — Journal/Achievement Bug Fixes
+### Completed
+- Fixed achievement admin modal: response was nested under data.data.achievements, not data.achievements — fixed all three JS functions (loadAchievements, openAchievementModal, saveAchievement)
+- Fixed "First Blood" duplicate: first save silently succeeded (response check was wrong) but subsequent clicks hit duplicate_name 400
+- Fixed autocomplete dropdown: was reading data.suggestions (wrong), now reads data.data.results; replaced datalist with styled dropdown div using onmousedown for pick-before-blur
+- FOW square reveal: changed from Euclidean circle to Chebyshev square, radius default 2 (5x5), server default updated, nearbyExits now sent on every move
+- Achievement system: full implementation — adminAchievementService, achievementGameService, admin routes, admin UI with min_level and autocomplete, game hooks (kill/death/travel/gather), WS messages (achievement_progress, achievement_unlocked, achievement_track, request_journal, journal_data, request_quests, quests_data)
+- Character window: full-width tab bar (Inventory|Journal|Quests), Journal shows achievements with progress bars and track buttons, Quests tab shows active quests
+- Tracker sidebar: renamed "Tracked Quests" → "Tracker", achievement items in amber above quests, live progress updates via WS
+- Fixed tracker bug: item.querySelector('div') grabbed header div, overwriting name with counter — fixed with data-ach-desc attribute
+- Fixed quest objective label: now prefixes type ("Kill 2/5 Field Mouse" not "2/5 Field Mouse")
+- Fixed 401 on REST journal/quest endpoints: replaced all REST calls from game page with WS messages (request_journal, request_quests) — token storage varies by login mode (rememberMe) making REST unreliable from game page
+- Fixed 403 on achievement track REST: replaced with WS achievement_track message entirely
+- DB migration 083: min_level on achievements, tracked on character_achievements
+
+## Session: 2026-04-17 — Admin Character Detail Overhaul
+### Completed
+- DB migration 084: character_changelog table (character_id, admin_id, admin_username, action, details_json, reason, created_at)
+- adminCharacterService.js: added logChange, getChangelog, getCompletedQuests, getCompletedAchievements, reopenQuest, reopenAchievement
+- admin.js: all character action routes now accept `reason` in request body and call logChange; added GET changelog, GET completed-quests, GET completed-achievements, POST quests/:id/reopen, POST achievements/:id/reopen routes
+- Admin character detail rewritten with 5 tabs: Overview, Inventory, Quests, Achievements, Changelog
+  - Overview: stats grid + all action buttons (no inventory clutter)
+  - Inventory: paperdoll (all 12 equipment slots with remove buttons) + bag items table
+  - Quests: completed quest list with Reopen button (uses prompt() for reason)
+  - Achievements: completed achievement list with Reopen button
+  - Changelog: per-character audit trail (date, admin, action+details, reason)
+- All action modals now have mandatory Reason textarea (_REASON_HTML template); reason required before submit (except whisper)
+- Unlock moved into the action modal system (no longer a bare confirm())
+- removeCharInvItem now uses prompt() for reason before removing
+
+## Session: 2026-04-18 — Loot Crate Play Area Display
+### Completed
+- Fixed loot crate not showing in play area when player walks into its tile
+- Root cause: crate was only posted to chat (which users miss); now shown in the play area `#location-crates` div like ground items
+- Added `#location-crates` div after `#location-items` in game.html
+- Added `updateLocationCrates(crates)` function: renders clickable "📦 Loot crate (MobName)" buttons
+- Clicking a crate button sends `get_crate` to open the loot window (same as before)
+- Wired into `location_update` handler: `updateLocationCrates(msg.data.lootCrates || [])` called alongside `updateLocationItems`
+- `loot_crate_removed` handler: removes the specific button from `#location-crates` via `data-crate-id` attribute
+- Removed redundant chat `addChatMessage` call (minimap + crates section is sufficient)
+- Bundle rebuilt (game.bundle.min.js), SW cache bumped v84→v85
+
+## Session: 2026-04-19 — Banking System
+### Completed
+- DB migration 086_bank_system.sql: bank_settings table (copper_per_silver, silver_per_gold, default_slots, upgrade_tiers_json), bank_items table, bank_currency_copper + bank_slots_bonus columns on characters
+- server/services/bankService.js: full DB-backed service replacing old in-memory placeholder; depositCurrency, withdrawCurrency, convertCurrency, depositItem, withdrawItem, purchaseUpgrade, getSettings, saveSettings
+- server/websocket.js: bank_open, bank_deposit_currency, bank_withdraw_currency, bank_convert, bank_deposit_item, bank_withdraw_item, bank_upgrade handlers
+- server/routes/admin.js: GET/POST /api/admin/bank-settings routes
+- server/services/adminNpcService.js: added 'banker' to NPC_TYPES
+- public/admin/index.html: Banking sidebar link + Banking section with conversion rates, default slots, upgrade tiers table (add/remove/edit)
+- public/game.html: bank window HTML (4 tabs: Currency, Item Storage, Convert, Upgrade); bank* JS functions; bank_data/bank_currency_update/bank_convert_result/bank_upgrade_result/bank_error message handlers; banker NPC click sends bank_open instead of /talk
+- Architecture: shared bank account per character (accessible from any banker NPC); currency stored as copper integer; denomination conversion is display-only (same total copper value)
+- SW cache bumped v85→v86
+
+## Session 2026-04-19 (continued)
+
+### Minimap layering fix
+- public/js/minimapCanvas.js: player white dot now drawn FIRST inside the tile loop for the center tile, then _drawMarkers runs on center tile too (removed !isCenter guard). NPC/mob markers render on top of player avatar. Removed post-loop player dot block.
+- SW cache bumped v88→v89, bundle rebuilt
+
+### Map Picker — viewport-based rewrite
+- public/admin/index.html: replaced full-map loading picker (1M tile fetch for 1000×1000 world) with viewport-based picker
+- Fetches only an N×N window centered on entered coordinates (default 21×21)
+- Zoom +/- buttons change viewport (7×7 to 41×41), tile size adjusts to always fill ~504px
+- "Go" button re-fetches the viewport at new coordinates (no scrolling)
+- Small maps (≤ 41 tiles in any direction) auto-fit to show full map
+- Amber ring marks the nav center; amber outline on selected tile
+- Walls shown as borders (white=wall, amber=door, transparent=open exit)
+- Removed scroll container; picker is now fixed-size viewport
+
+### Banking UI overhaul
+- public/game.html: Full bank window redesign
+  - Currency tab: stacked Gold/Silver/Copper display (separate spans) for both Wallet and Vault panels; three per-denomination deposit/withdraw rows (Gold/Silver/Copper each with their own amount input + Deposit/Withdraw buttons); Deposit All / Withdraw All kept
+  - Item Storage tab: side-by-side layout (inventory LEFT, bank vault RIGHT), 4-column grids, proper item cells with images from imageFilename, drag-and-drop between grids (HTML5 dragstart/drop), right-click context menus (Store/Retrieve), Store All / Take All buttons, empty slot placeholders
+  - Convert tab: Wallet/Bank source toggle, available balance display (Gold/Silver/Copper), From amount + From dropdown + arrow + To dropdown, live preview calculator (auto-updates on input/change), Exchange button shows inline confirmation panel with conversion details, Confirm sends to server
+  - Added _inventoryItems cache populated on every updateInventoryGrid call (replaces fragile DOM scraping)
+  - Added bank right-click context menu div (#bank-ctx-menu)
+  - Window width 640px (was 540px)
+- server/services/bankService.js: getBankAccount adds image_filename to bank items; convertCurrency rewritten to accept {source, fromDenom, toDenom, amount} — supports wallet or bank as conversion source
+- server/websocket.js: bank_convert handler updated to pass new params; bank_convert_result now returns both carryCopperTotal and bankCopperTotal
+- SW bumped v89→v90, bundle rebuilt
+
+## Session: 2026-04-19 — Denomination Currency Propagation Fix
+### Completed
+- Added `addCopperToWallet(charId, copperAmount)` to bankService — breaks copper total into gold/silver/copper denominations before writing
+- Added `deductCopperFromWallet(charId, copperAmount)` to bankService — reads total, subtracts, writes back breakdown
+- Fixed **lootCrateService** `lootAll` and `closeCrate` — loot currency now distributes into denominations (was adding raw total to copper column only)
+- Fixed **websocket.js** quest reward handler — XP/currency awards now use `addCopperToWallet`; stat_update HUD reads all 3 columns for correct total
+- Fixed **websocket.js** loot_action stat_updates (loot_all + close) — HUD now reads all 3 denomination columns for correct total
+- Fixed **currencyTransactionService** — full rewrite: reads total from all 3 columns, writes back breakdown on add/remove/transfer (shops + player trades now work correctly)
+- Fixed **achievementGameService** — achievement currency rewards now use denomination breakdown
+- Fixed **adminCharacterService** `giveCurrency` — admin currency edits now use bankService helpers
+- Fixed **auctionService** — balance check reads all 3 columns; listing fee deduction and seller proceeds now operate on all denomination columns
+- Fixed **routes/currency.js** — balance check for exchange endpoint reads all 3 columns
+- Fixed **moneyCommand.js** — `money` command reads all 3 columns for correct total display
+
+## Session: 2026-04-21 — Bank Item Storage Fix
+### Completed
+- Fixed bank item storage panel showing blank inventory
+  - Root cause 1: `character_inventory` vs `inventory` table mismatch — bankService.depositItem, withdrawItem, and the bank_deposit_item websocket handler all queried `character_inventory` (wrong table); fixed to use `inventory` (the real game inventory table)
+  - Root cause 2: `var _inventoryItems = []` was declared inside the WebSocket IIFE (line ~3053) but `updateInventoryGrid()` is outside the IIFE — so the cache write and read used different variables; fixed by hoisting `_inventoryItems` declaration to outer scope (line ~2329) and removing the duplicate inside the IIFE
+
+## Session: 2026-04-21 (continued) — Bank Item Storage Bug Fixes
+### Completed
+- Fixed tab resetting to Currency after every deposit/withdraw (tracked _bankActiveTab, openBankWindow only switches tab on first open)
+- Fixed stack size not enforced on deposit (bankService.depositItem now reads max_stack_size via JOIN, respects limit)
+- Fixed stack size not enforced on withdraw (bankService.withdrawItem now reads max_stack_size, fills partial stacks first, creates new slots for overflow — items with max_stack_size=1 always go into separate slots)
+- Fixed images showing sprite instead of uploaded image in bank inventory panel (adminCharacterService.pushInventoryToChar was missing i.image_filename in SELECT, and had field name mismatches vs mapInvRow format — fixed both)
+- Fixed ghost items / confusing deposit loop (bank panel inventory side was stale after deposit because server sends bank_data before inventory_update; now inventory_update handler re-renders bank panel if bank is open)
+- Removed left-click deposit/withdraw from bank panel item cells (was causing accidental operations and the ghost-item loop); items now only move via drag-and-drop or right-click menu
+- Fixed character_inventory vs inventory table mismatch in bankService and websocket bank_deposit_item handler
+- Fixed _inventoryItems scope bug (var declared inside WS IIFE, written from outside — hoisted to outer scope)
+
+[2026-04-20] Item modal JS — tabbed redesign with library image picker
+- Added itemTabSwitch(tab): switches between Basic/Image/Properties/Stats tabs
+- Added _itemLibLoad(): lazily fetches /api/admin/image-library when Image tab opened
+- Added _itemLibRenderGrid(): renders clickable icon grid with search filter
+- Added itemLibFilter(): oninput handler for search box
+- Added assignItemLibImage(libId): calls POST /api/admin/items/:id/assign-library-image
+- Updated openItemModal(): resets _itemLibLoaded, calls itemTabSwitch('basic') on open, shows new-item note + hides picker for new items
+- Updated _setItemImagePreview(url, name): removed item-img-file ref, updates item-img-name element
+- Updated handleItemImageRemove(): removed item-img-file ref
+- Removed handleItemImageUpload() entirely (upload replaced by library picker)
+- Updated submitItem(): on new item save, sets editingItemId and switches to Image tab (no close) so user can immediately assign image
+- SW cache bumped to v96/v95
+
+[2026-04-22] feat: collection quest objective tracking
+- Added updateQuestCollectionProgress(charId, lootedItems, ws) in websocket.js
+  - Resolves item names from item_ids, matches against active collection objectives
+  - Stores progress in progress_json.collection[itemName]
+  - Checks all kill + collection objectives done to mark quest complete
+- Added _attachProgress(objectives, progress) helper used everywhere objectives are sent to client
+- Wired collection progress into loot_action: loot_all and take_item
+- Fixed updateQuestKillProgress completion check to also require collection objectives done
+- Updated all objective-to-client mappings (tracked_quests, quest_journal, quest_track_result) to use _attachProgress so collection progress shows in tracker UI
+- Client tracker already had 'collection' type label, no frontend changes needed
+
+[2026-04-25] Contact Admin overhaul + item history system
+- Moved Contact Admin button to character window header (next to close button)
+- Redesigned Contact Admin modal: category dropdown → dynamic follow-up (quest picker / player name / description) → message
+- DB migration 088: contact_admin_categories table with 6 default categories (quest, inventory, player, bug, achievement, other)
+- DB migration 089: item_history audit log table
+- New service: contactCategoryService (getCategories, addCategory, updateCategory, deleteCategory)
+- New service: itemHistoryService (logAction, getHistory, cleanup with retention days)
+- WS: get_contact_categories handler sends categories to player; contact_admin updated to accept structured data (category, questName, playerName, message)
+- Item history logging: loot_all/take_item (looted), quest start items (quest_start_item), quest reward items (quest_reward) — reward items now actually granted from rewards_json.items
+- Admin alerts: player_report alerts now show category badge, quest badge, player badge, and message quote; "View" button to jump to character edit
+- Admin Server Settings: new "Support" sub-tab with item history retention days + Run Cleanup Now button
+- Admin Server Settings > Support: Contact Admin Categories CRUD (add/edit/enable-disable/delete)
+- Admin Character Edit: new "Item History" tab with paginated audit log
+- Startup: itemHistoryService.cleanup() runs at server start using configured retention days
+- SW cache bumped to v107/v106, bundle rebuilt
+
+[2026-04-25] Full support ticket system
+- "Support" button moved to game header (next to Logout), red badge for unread updates
+- 3-tab Support modal: New Issue / Open Tickets / Resolved — replaces old Contact Admin modal
+- New Issue tab: category → dynamic follow-up (quest/player/description) → submit
+- Open/Resolved tabs: player sees their tickets with status badge, priority, admin response quote
+- Real-time: when admin saves a ticket, player gets in-game toast + unread badge on Support button
+- DB migration 090: support_tickets table (status, priority, admin_comment, char_notified)
+- New service: supportTicketService (createTicket, getTicketsForCharacter, getAllTickets, updateTicket, etc.)
+- Admin dashboard: "Support Tickets" panel above Alerts with filter by status/priority
+- Ticket rows: click to expand → shows player message, current admin response, status/priority dropdowns, comment textarea, "Save & Notify Player" button + View Character link
+- PATCH /api/admin/support-tickets/:id — updates ticket and pushes WS notification to player if online
+- wsAdmin.sendToCharacter used for real-time push; no circular dependency
+- SW bumped to v109/v108, bundle rebuilt
+
+## 2026-04-25 — Support Ticket Real-Time Push + Player Thread Replies
+
+### What was done
+- **Migration 091** applied: adds `thread_json` (JSON array) and `admin_notified` columns to support_tickets
+- **server/adminEvents.js** (new): shared EventEmitter for cross-module ticket events
+- **server/websocket.js**: imported adminEvents; emits `ticket:created` (with full ticket row) after contact_admin creates ticket; added `ticket_add_message` WS case — validates ticket ownership, appends thread message via addThreadMessage(), emits `ticket:replied`, refreshes player's open ticket list
+- **server/routes/admin.js**: SSE endpoint `GET /admin/stream`; `_sseClients` Set; `_emitSSE()`; adminEvents listeners for ticket:created/replied/updated
+- **public/admin/index.html**: `_renderTicketRow` updated to render `thread_json` conversation, player-reply badge (`admin_notified=0`); SSE EventSource client that prepends new tickets, updates rows on reply/update with outline flash; removed 60s poll dependency (SSE handles real-time now, poll kept as fallback)
+- **public/game.html**: `_renderMyTickets` updated to show thread messages per ticket; reply textarea + Send button per open ticket (`ticket_add_message`); `_ticketSendReply()` helper; `ticket_message_result` WS case; `window._ws = ws` for access from template onclick handlers
+- SW bumped v109→v111, v108→v110; bundle rebuilt

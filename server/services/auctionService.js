@@ -40,6 +40,47 @@ const AUCTION_STATUS = {
   CANCELLED: 'cancelled'
 };
 
+// ── Denomination helpers (hardcoded to default 100/100 rates) ─────────────────
+const _CPG = 10000, _CPS = 100;
+
+function _totalWalletCopper(row) {
+  return ((row.currency_gold||0)*_CPG) + ((row.currency_silver||0)*_CPS) + (row.currency_copper||0);
+}
+
+function _denomBreakdown(totalCopper) {
+  return {
+    gold:   Math.floor(totalCopper / _CPG),
+    silver: Math.floor((totalCopper % _CPG) / _CPS),
+    copper: totalCopper % _CPS,
+  };
+}
+
+async function _addCopperToWallet(charId, amount, dbConn) {
+  if (!amount || amount <= 0) return;
+  const b = _denomBreakdown(Math.floor(amount));
+  const updates = [], vals = [];
+  if (b.gold)   { updates.push('currency_gold   = currency_gold   + ?'); vals.push(b.gold);   }
+  if (b.silver) { updates.push('currency_silver = currency_silver + ?'); vals.push(b.silver); }
+  if (b.copper) { updates.push('currency_copper = currency_copper + ?'); vals.push(b.copper); }
+  if (!updates.length) return;
+  vals.push(charId);
+  await dbConn.query(`UPDATE characters SET ${updates.join(', ')} WHERE id = ?`, vals);
+}
+
+async function _deductCopperFromWallet(charId, amount, dbConn) {
+  if (!amount || amount <= 0) return;
+  const row = await dbConn.queryOne('SELECT currency_gold, currency_silver, currency_copper FROM characters WHERE id = ?', [charId]);
+  if (!row) return;
+  const newTotal = Math.max(0, _totalWalletCopper(row) - Math.floor(amount));
+  const b = _denomBreakdown(newTotal);
+  await dbConn.query(
+    'UPDATE characters SET currency_gold = ?, currency_silver = ?, currency_copper = ? WHERE id = ?',
+    [b.gold, b.silver, b.copper, charId]
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+
 // Default configuration
 const DEFAULT_CONFIG = {
   minStartingBid: 1, // 1 copper minimum
@@ -371,10 +412,10 @@ async function createListing(params, options = {}) {
 
     // Check if seller can afford listing fee
     const sellerCurrency = await dbConn.queryOne(
-      'SELECT currency_copper FROM characters WHERE id = ?',
+      'SELECT currency_gold, currency_silver, currency_copper FROM characters WHERE id = ?',
       [sellerId]
     );
-    const sellerBalance = sellerCurrency ? (sellerCurrency.currency_copper || 0) : 0;
+    const sellerBalance = sellerCurrency ? _totalWalletCopper(sellerCurrency) : 0;
 
     if (sellerBalance < listingFee) {
       return {
@@ -395,11 +436,8 @@ async function createListing(params, options = {}) {
     await dbConn.query('START TRANSACTION');
 
     try {
-      // Deduct listing fee from seller
-      await dbConn.query(
-        'UPDATE characters SET currency_copper = currency_copper - ? WHERE id = ?',
-        [listingFee, sellerId]
-      );
+      // Deduct listing fee from seller (across denomination columns)
+      await _deductCopperFromWallet(sellerId, listingFee, dbConn);
 
       // Remove items from inventory
       if (quantity === inventoryItem.quantity) {
@@ -1372,10 +1410,7 @@ async function buyout(params, options = {}) {
 
       // Transfer net proceeds to seller (after sales fee deduction)
       if (proceeds.netAmount > 0) {
-        await dbConn.query(
-          'UPDATE characters SET currency_copper = currency_copper + ? WHERE id = ?',
-          [proceeds.netAmount, listing.seller_id]
-        );
+        await _addCopperToWallet(listing.seller_id, proceeds.netAmount, dbConn);
       }
 
       // Update the listing - set as sold with buyout and record sales fee

@@ -95,7 +95,7 @@ async function executeMoney(characterId, options = {}) {
     } else if (options.db) {
       // Use injected database connection
       const rows = await options.db.query(
-        'SELECT id, name, currency_copper FROM characters WHERE id = ?',
+        'SELECT id, name, currency_gold, currency_silver, currency_copper FROM characters WHERE id = ?',
         [characterId]
       );
       character = rows && rows.length > 0 ? rows[0] : null;
@@ -103,7 +103,7 @@ async function executeMoney(characterId, options = {}) {
       // Default: try to require database module
       const db = require('../database');
       const rows = await db.query(
-        'SELECT id, name, currency_copper FROM characters WHERE id = ?',
+        'SELECT id, name, currency_gold, currency_silver, currency_copper FROM characters WHERE id = ?',
         [characterId]
       );
       character = rows && rows.length > 0 ? rows[0] : null;
@@ -117,7 +117,7 @@ async function executeMoney(characterId, options = {}) {
       };
     }
 
-    const totalCopper = character.currency_copper || 0;
+    const totalCopper = ((character.currency_gold||0)*10000) + ((character.currency_silver||0)*100) + (character.currency_copper||0);
 
     // Get breakdown
     const bd = currencyService.breakdown(totalCopper);

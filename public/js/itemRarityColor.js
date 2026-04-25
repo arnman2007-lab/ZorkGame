@@ -4,7 +4,9 @@ var ItemRarityColor = (function () {
     UNCOMMON: 'uncommon',
     RARE: 'rare',
     EPIC: 'epic',
-    LEGENDARY: 'legendary'
+    LEGENDARY: 'legendary',
+    ARTIFACT: 'artifact',
+    QUEST: 'quest'
   };
 
   // CSS color values for each rarity tier
@@ -13,7 +15,9 @@ var ItemRarityColor = (function () {
     uncommon: '#4ade80',
     rare: '#60a5fa',
     epic: '#c084fc',
-    legendary: '#fb923c'
+    legendary: '#fb923c',
+    artifact: '#f43f5e',
+    quest: '#e8b84b'
   };
 
   // Human-readable rarity labels
@@ -22,11 +26,13 @@ var ItemRarityColor = (function () {
     uncommon: 'Uncommon',
     rare: 'Rare',
     epic: 'Epic',
-    legendary: 'Legendary'
+    legendary: 'Legendary',
+    artifact: 'Artifact',
+    quest: 'Quest Item'
   };
 
   // Rarity tier order (lowest to highest)
-  var RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
+  var RARITY_ORDER = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'artifact', 'quest'];
 
   function normalizeRarity(rarity) {
     if (!rarity || typeof rarity !== 'string') return 'common';

@@ -87,8 +87,8 @@ async function createMob(actorAdminId, data) {
   const result = await db.query(
     `INSERT INTO mobs (name, description, mob_type, level, max_health, behavior, stats_json, loot_json,
                        location_id, home_location_id, current_location_id,
-                       wander_w, wander_h, move_delay_ms)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                       wander_w, wander_h, move_delay_ms, respawn_delay_ms)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       name,
       data.description || '',
@@ -101,7 +101,8 @@ async function createMob(actorAdminId, data) {
       locId, locId, locId,
       parseInt(data.wander_w) || 0,
       parseInt(data.wander_h) || 0,
-      parseInt(data.move_delay_ms) || 2500
+      parseInt(data.move_delay_ms) || 2500,
+      parseInt(data.respawn_delay_ms) || 0
     ]
   );
 
@@ -133,7 +134,7 @@ async function updateMob(actorAdminId, mobId, changes) {
 
   const ALLOWED = ['name', 'description', 'mob_type', 'level', 'max_health', 'behavior', 'stats_json', 'loot_json',
                    'location_id', 'home_location_id', 'current_location_id', 'wander_w', 'wander_h', 'move_delay_ms',
-                   'image_filename'];
+                   'respawn_delay_ms', 'image_filename'];
   const setClauses = [];
   const values = [];
 
@@ -152,6 +153,28 @@ async function updateMob(actorAdminId, mobId, changes) {
 
   values.push(mobId);
   await db.query(`UPDATE mobs SET ${setClauses.join(', ')} WHERE id = ?`, values);
+
+  // Propagate loot/stats changes to any spawner instances cloned from this template
+  const instanceFields = [];
+  const instanceValues = [];
+  if ('loot_json' in changes) { instanceFields.push('loot_json = ?'); instanceValues.push(safeJson(changes.loot_json)); }
+  if ('stats_json' in changes) { instanceFields.push('stats_json = ?'); instanceValues.push(safeJson(changes.stats_json)); }
+  if ('max_health' in changes) { instanceFields.push('max_health = ?'); instanceValues.push(changes.max_health); }
+  if ('level' in changes) { instanceFields.push('level = ?'); instanceValues.push(changes.level); }
+  if ('behavior' in changes) { instanceFields.push('behavior = ?'); instanceValues.push(changes.behavior); }
+  if (instanceFields.length > 0) {
+    // Find all instance mobs spawned from this template
+    const spawners = await db.query(
+      'SELECT instance_mob_id FROM mob_spawners WHERE mob_id = ? AND instance_mob_id IS NOT NULL',
+      [mobId]
+    );
+    for (const s of spawners) {
+      await db.query(
+        `UPDATE mobs SET ${instanceFields.join(', ')} WHERE id = ?`,
+        [...instanceValues, s.instance_mob_id]
+      );
+    }
+  }
 
   const updated = await db.queryOne('SELECT * FROM mobs WHERE id = ?', [mobId]);
   emitter.emit(EVENTS.MOB_UPDATED, { id: mobId, actorAdminId: String(actorAdminId) });
@@ -186,16 +209,16 @@ async function listMobs({ search = '', mob_type = '', limit = 50, offset = 0 } =
              FROM mobs m
              LEFT JOIN locations l ON l.id = m.location_id
              LEFT JOIN maps mp ON mp.id = l.map_id
-             WHERE 1=1`;
+             WHERE m.spawner_id IS NULL`;
   const params = [];
-  if (search) { sql += ' AND (m.name LIKE ? OR m.description LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
+  if (search)   { sql += ' AND (m.name LIKE ? OR m.description LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
   if (mob_type) { sql += ' AND m.mob_type = ?'; params.push(mob_type); }
   sql += ` ORDER BY m.name ASC LIMIT ${lim} OFFSET ${off}`;
   return await db.query(sql, params);
 }
 
 async function countMobs(search = '', mob_type = '') {
-  let sql = 'SELECT COUNT(*) AS cnt FROM mobs WHERE 1=1';
+  let sql = 'SELECT COUNT(*) AS cnt FROM mobs WHERE spawner_id IS NULL';
   const params = [];
   if (search) { sql += ' AND (name LIKE ? OR description LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
   if (mob_type) { sql += ' AND mob_type = ?'; params.push(mob_type); }

@@ -100,7 +100,7 @@ router.post('/exchange', authenticate, async (req, res, next) => {
     const db = req.app.locals.db || require('../database');
 
     const characterRows = await db.query(
-      'SELECT id, user_id, name, currency_copper FROM characters WHERE id = ?',
+      'SELECT id, user_id, name, currency_gold, currency_silver, currency_copper FROM characters WHERE id = ?',
       [parsedCharId]
     );
     const character = characterRows && characterRows.length > 0 ? characterRows[0] : null;
@@ -113,7 +113,7 @@ router.post('/exchange', authenticate, async (req, res, next) => {
       return res.forbidden('Not authorized to access this character');
     }
 
-    const currentBalance = character.currency_copper || 0;
+    const currentBalance = ((character.currency_gold||0)*10000) + ((character.currency_silver||0)*100) + (character.currency_copper||0);
 
     // Check if player can afford the exchange
     const affordCheck = currencyService.canAfford(currentBalance, copperCost.copperAmount);

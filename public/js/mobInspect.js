@@ -159,12 +159,33 @@ var MobInspect = (function () {
     body.appendChild(statsRow);
     body.appendChild(desc);
 
-    // ── Close button ──
+    // ── Buttons row ──
+    var btnRow = document.createElement('div');
+    btnRow.style.cssText = 'display:flex;gap:8px;padding:0 12px 12px;';
+
+    var attackBtn = document.createElement('button');
+    attackBtn.style.cssText = [
+      'flex:1',
+      'padding:5px',
+      'background:rgb(127 29 29)',
+      'border:1px solid rgb(239 68 68)',
+      'border-radius:4px',
+      'color:rgb(252 165 165)',
+      'font-size:11px',
+      'font-weight:bold',
+      'cursor:pointer',
+      'text-transform:uppercase',
+      'letter-spacing:0.05em'
+    ].join(';');
+    attackBtn.textContent = 'Attack';
+    attackBtn.onclick = function() {
+      removePanel();
+      document.dispatchEvent(new CustomEvent('mobAttack', { detail: { mobId: mob.id } }));
+    };
+
     var closeBtn = document.createElement('button');
     closeBtn.style.cssText = [
-      'display:block',
-      'width:calc(100% - 24px)',
-      'margin:0 12px 12px',
+      'flex:1',
       'padding:5px',
       'background:rgb(51 65 85)',
       'border:none',
@@ -176,9 +197,12 @@ var MobInspect = (function () {
     closeBtn.textContent = 'Close';
     closeBtn.onclick = removePanel;
 
+    btnRow.appendChild(attackBtn);
+    btnRow.appendChild(closeBtn);
+
     panel.appendChild(imgBox);
     panel.appendChild(body);
-    panel.appendChild(closeBtn);
+    panel.appendChild(btnRow);
     document.body.appendChild(panel);
 
     // ── Position near anchor ──

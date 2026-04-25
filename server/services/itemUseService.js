@@ -25,12 +25,15 @@ const USABLE_ITEM_TYPES = [
 
 // Item types that are single-use (removed after use)
 const SINGLE_USE_TYPES = [
-  'scroll',
+  'consumable',
   'potion',
+  'scroll',
   'elixir',
   'tonic',
   'medicine',
-  'bandage'
+  'bandage',
+  'food',
+  'drink'
 ];
 
 // Item types that have charges (use count before removal)
@@ -288,9 +291,12 @@ function applyEffect(effect, character) {
 
   switch (effect.type) {
     case 'heal': {
-      const healAmount = effect.value || 0;
       const currentHealth = character.health || 0;
       const maxHealth = character.max_health || 100;
+      // Support percent-based healing (e.g. { type:'heal', percent:100 } = full heal)
+      const healAmount = effect.percent != null
+        ? Math.round(maxHealth * (effect.percent / 100))
+        : (effect.value || 0);
       const newHealth = Math.min(currentHealth + healAmount, maxHealth);
       const actualHeal = newHealth - currentHealth;
 
@@ -300,7 +306,9 @@ function applyEffect(effect, character) {
         to: newHealth,
         change: actualHeal
       });
-      result.description = `Restored ${actualHeal} health`;
+      result.description = effect.percent != null
+        ? `Restored ${actualHeal} health (${effect.percent}%)`
+        : `Restored ${actualHeal} health`;
       break;
     }
 
@@ -572,7 +580,8 @@ async function useItem(characterId, inventoryId, userId = null) {
   // Validate character ownership
   const character = await db.queryOne(
     `SELECT c.id, c.user_id, c.name, c.level, c.class, c.race,
-            c.health, c.mana, c.strength, c.agility, c.intelligence,
+            c.health, c.max_health, c.mana, c.max_mana,
+            c.strength, c.agility, c.intelligence,
             c.wisdom, c.constitution, c.charisma
      FROM characters c
      WHERE c.id = ?`,
@@ -617,9 +626,17 @@ async function useItem(characterId, inventoryId, userId = null) {
     };
   }
 
-  // Parse effects
+  // Parse effects — prefer effects_json; fall back to stats_json.effects (visual builder format)
   const effectsResult = itemPropertiesParser.parseEffects(item.effectsJson);
-  const onUseEffects = effectsResult.effects.onUse || [];
+  let onUseEffects = effectsResult.effects.onUse || [];
+
+  if (onUseEffects.length === 0 && item.statsJson) {
+    const sj = typeof item.statsJson === 'string' ? JSON.parse(item.statsJson) : item.statsJson;
+    if (Array.isArray(sj && sj.effects)) {
+      // stats_json effects are already in applyEffect-compatible format, wrap as onUse
+      onUseEffects = sj.effects.map(e => ({ ...e, trigger: 'onUse' }));
+    }
+  }
 
   // If no onUse effects, check if it's a simple consumable
   if (onUseEffects.length === 0 && isUsableType(item.type)) {

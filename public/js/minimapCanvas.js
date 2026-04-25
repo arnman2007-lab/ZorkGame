@@ -5,16 +5,16 @@ var MinimapCanvas = (function () {
   var CONTAINER_ID = 'minimap-canvas-container';
   var COORDS_ID    = 'minimap-coords';
   var GRID_SIZE    = 11;  // default visible tiles per dimension (odd → player centered)
-  var TILE_SIZE    = 19;  // default pixels per tile on the canvas
+  var TILE_SIZE    = 32;  // default pixels per tile on the canvas
 
   // Tile colors
   var COLOR_BG            = '#0f172a'; // slate-900 background fill
   var COLOR_PLAYER        = '#f59e0b'; // amber-500
   var COLOR_PLAYER_MARKER = '#ffffff'; // white dot drawn over player tile
-  var COLOR_NEAR          = '#334155'; // slate-700  (Chebyshev dist = 1, explored)
-  var COLOR_MEDIUM        = '#1e293b'; // slate-800  (Chebyshev dist 2-3, explored)
-  var COLOR_EXPLORED      = '#162032'; // very dim   (Chebyshev dist >= 4, explored)
-  var COLOR_FOG           = '#0f172a'; // slate-900  (unexplored – identical to BG)
+  var COLOR_NEAR          = '#3d5a80'; // bright blue  (Chebyshev dist = 1, explored)
+  var COLOR_MEDIUM        = '#2a4060'; // mid blue     (Chebyshev dist 2-3, explored)
+  var COLOR_EXPLORED      = '#1a2d48'; // dim blue     (Chebyshev dist >= 4, explored)
+  var COLOR_FOG           = '#080e18'; // near-black   (unexplored)
   var COLOR_COORDS_TEXT   = '#94a3b8'; // slate-400 – coordinate label text
 
   // Location marker colors
@@ -23,22 +23,28 @@ var MinimapCanvas = (function () {
   var COLOR_MARKER_MOB      = '#ef4444'; // red-500     – hostile mob (centered diamond)
   var COLOR_MARKER_ITEM     = '#22c55e'; // green-500   – item present (top-right corner dot)
   var COLOR_MARKER_EXIT     = '#3b82f6'; // blue-500    – exit present (bottom-left corner dot)
+  var COLOR_MARKER_CRATE    = '#f59e0b'; // amber-400   – loot crate (bottom-right corner dot)
 
   // Valid marker types
-  var MARKER_TYPES = ['npc', 'merchant', 'mob', 'item', 'exit'];
+  var MARKER_TYPES = ['npc', 'merchant', 'mob', 'item', 'exit', 'crate'];
 
   // Zoom level configuration: each entry has gridSize (must be odd) and tileSize.
   // Level 1 = most zoomed out (many tiles, small pixels).
   // Level 2 = default.
   // Level 3 = most zoomed in (few tiles, large pixels).
   var ZOOM_LEVELS = [
-    { gridSize: 15, tileSize: 14 }, // level 1: zoomed out  (15×14 = 210px)
-    { gridSize: 11, tileSize: 19 }, // level 2: default     (11×19 = 209px)
-    { gridSize: 7,  tileSize: 30 }  // level 3: zoomed in   (7×30  = 210px)
+    { gridSize: 15, tileSize: 24 }, // level 1: zoomed out  (15×24 = 360px)
+    { gridSize: 11, tileSize: 32 }, // level 2: default     (11×32 = 352px)
+    { gridSize: 7,  tileSize: 52 }  // level 3: zoomed in   (7×52  = 364px)
   ];
   var MIN_ZOOM     = 1;
   var MAX_ZOOM     = 3;
   var DEFAULT_ZOOM = 2;
+
+  // Fog-of-war reveal radius in tiles (Chebyshev — square area, not circle).
+  // Radius 2 → 5×5 square, radius 1 → 3×3 square, radius 5 → 11×11 (full viewport).
+  // Can be overridden at runtime via setFowRadius() when server sends game_settings.
+  var FOW_REVEAL_RADIUS = 2;
 
   var _zoomLevel = DEFAULT_ZOOM;
 
@@ -74,6 +80,12 @@ var MinimapCanvas = (function () {
 
   // Location markers: key "x,y" → { npc: bool, merchant: bool, item: bool, exit: bool }
   var _markers = {};
+
+  // Mob portrait images: key "x,y" → image URL string (first mob's image at that tile)
+  var _mobImages = {};
+
+  // Loot crate images: key "x,y" → preloaded Image object (or null)
+  var _crateImages = {};
 
   // NPC pulse animation state
   var _npcPulsePhase = 0;   // 0 = normal, 1 = larger
@@ -146,6 +158,21 @@ var MinimapCanvas = (function () {
     if (_hasNpcMarkers()) _startNpcPulse(); else _stopNpcPulse();
   }
 
+  // setCrateImage: preload and store a crate image for a tile (pass null to clear).
+  function setCrateImage(x, y, imageUrl) {
+    var key = _exploredKey(Number(x) || 0, Number(y) || 0);
+    if (!imageUrl) { delete _crateImages[key]; return; }
+    var img = new Image();
+    img.onload = function() { _crateImages[key] = img; _redraw(); };
+    img.onerror = function() { delete _crateImages[key]; };
+    img.src = imageUrl;
+  }
+
+  function _removeCrateImage(x, y) {
+    var key = _exploredKey(Number(x) || 0, Number(y) || 0);
+    delete _crateImages[key];
+  }
+
   // addTileMarkers: add marker types to a specific tile without clearing others.
   // x, y: world coordinates. types: array of marker type strings.
   function addTileMarkers(x, y, types) {
@@ -182,6 +209,31 @@ var MinimapCanvas = (function () {
   function clearMarkers() {
     _markers = {};
     _stopNpcPulse();
+  }
+
+  // setTileMobImage: store a mob portrait URL for a tile and preload it into the sprite cache.
+  function setTileMobImage(x, y, url) {
+    if (!url) return;
+    var key = _exploredKey(Number(x) || 0, Number(y) || 0);
+    _mobImages[key] = url;
+    if (!_spriteCache[url]) {
+      _spriteCache[url] = 'loading';
+      var img = new Image();
+      img.onload  = function () { _spriteCache[url] = img; _redraw(); };
+      img.onerror = function () { _spriteCache[url] = 'error'; };
+      img.src = url;
+    }
+  }
+
+  // clearTileMobImage: remove the mob portrait for a single tile.
+  function clearTileMobImage(x, y) {
+    var key = _exploredKey(Number(x) || 0, Number(y) || 0);
+    delete _mobImages[key];
+  }
+
+  // clearAllMobImages: remove all mob portrait associations (call before rebuilding from mapMobMarkers).
+  function clearAllMobImages() {
+    _mobImages = {};
   }
 
   // setTileExits: store exit/door directions for a world coordinate.
@@ -264,6 +316,27 @@ var MinimapCanvas = (function () {
     var keys = Object.keys(_tileIcons);
     for (var i = 0; i < keys.length; i++) copy[keys[i]] = _tileIcons[keys[i]];
     return copy;
+  }
+
+  // getTileData: returns a unified snapshot of all per-tile visual data (icon, impassable, sprite).
+  // Used for persistence — replaces the old separate icons + sprites saves.
+  function getTileData() {
+    var result = {};
+    var allKeys = {};
+    var k, i;
+    // Collect all keys that have any tile data
+    for (k in _tileIcons)     allKeys[k] = true;
+    for (k in _tileImpassable) allKeys[k] = true;
+    for (k in _tileSprites)    allKeys[k] = true;
+    var keys = Object.keys(allKeys);
+    for (i = 0; i < keys.length; i++) {
+      var entry = {};
+      if (_tileIcons[keys[i]])      entry.icon       = _tileIcons[keys[i]];
+      if (_tileImpassable[keys[i]]) entry.impassable  = true;
+      if (_tileSprites[keys[i]])    entry.spriteUrl   = _tileSprites[keys[i]];
+      result[keys[i]] = entry;
+    }
+    return result;
   }
 
   // clearTileIcons: wipe all stored tile icons and impassable flags.
@@ -365,10 +438,17 @@ var MinimapCanvas = (function () {
       var mx = tileMarkers.npc ? cx + half + 1 : cx;
       _drawDiamond(ctx, mx, cy, half, COLOR_MARKER_MERCHANT);
     }
-    // Mob — red diamond (offset left of center if NPCs also present)
+    // Mob — portrait image if available, else red diamond
     if (tileMarkers.mob) {
-      var mobX = (tileMarkers.npc || tileMarkers.merchant) ? cx - half - 1 : cx;
-      _drawDiamond(ctx, mobX, cy, half, COLOR_MARKER_MOB);
+      var mobImgUrl = _mobImages[key];
+      var mobImgEl  = mobImgUrl ? _spriteCache[mobImgUrl] : null;
+      if (mobImgEl && mobImgEl !== 'loading' && mobImgEl !== 'error') {
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(mobImgEl, tilePixelX + 1, tilePixelY + 1, tz - 2, tz - 2);
+      } else {
+        var mobX = (tileMarkers.npc || tileMarkers.merchant) ? cx - half - 1 : cx;
+        _drawDiamond(ctx, mobX, cy, half, COLOR_MARKER_MOB);
+      }
     }
     // Item — small green dot, top-right corner
     if (tileMarkers.item) {
@@ -379,6 +459,16 @@ var MinimapCanvas = (function () {
     if (tileMarkers.exit) {
       ctx.fillStyle = COLOR_MARKER_EXIT;
       ctx.fillRect(tilePixelX + 1, tilePixelY + tz - 1 - dotSize, dotSize, dotSize);
+    }
+    // Loot crate — image if assigned, else amber dot (bottom-right corner)
+    if (tileMarkers.crate) {
+      var crateImg = _crateImages[key];
+      if (crateImg && crateImg.complete && crateImg.naturalWidth > 0) {
+        ctx.drawImage(crateImg, tilePixelX, tilePixelY, tz, tz);
+      } else {
+        ctx.fillStyle = COLOR_MARKER_CRATE;
+        ctx.fillRect(tilePixelX + tz - 1 - dotSize, tilePixelY + tz - 1 - dotSize, dotSize, dotSize);
+      }
     }
   }
 
@@ -510,13 +600,31 @@ var MinimapCanvas = (function () {
           color = COLOR_PLAYER;
         } else if (!isVisible) {
           color = COLOR_FOG;
+        } else if (_tileColors[tileKey]) {
+          color = _tileColors[tileKey];
         } else {
-          color = _tileColors[tileKey] || COLOR_BG;
+          // Proximity-based shade for explored tiles with no custom color —
+          // makes explored area visually distinct from fog
+          var cheb = Math.max(Math.abs(worldX - px), Math.abs(worldY - py));
+          if (cheb <= 1)      color = COLOR_NEAR;
+          else if (cheb <= 3) color = COLOR_MEDIUM;
+          else                color = COLOR_EXPLORED;
         }
 
         ctx.fillStyle = color;
         // 1px gap between tiles for grid feel
         ctx.fillRect(col * tw, row * th, tw - 1, th - 1);
+
+        // Draw player dot first on the center tile so markers render on top of it
+        if (isCenter && ctx.beginPath && ctx.arc && ctx.fill) {
+          var pdotX = col * tw + Math.floor((tw - 1) / 2);
+          var pdotY = row * th + Math.floor((th - 1) / 2);
+          var pdotR = Math.max(2, Math.floor((tw - 1) / 4));
+          ctx.fillStyle = COLOR_PLAYER_MARKER;
+          ctx.beginPath();
+          ctx.arc(pdotX, pdotY, pdotR, 0, 2 * Math.PI);
+          ctx.fill();
+        }
 
         // Draw sprite image or emoji icon on icon/impassable tiles
         var tileIcon = _tileIcons[tileKey];
@@ -537,9 +645,28 @@ var MinimapCanvas = (function () {
           }
         }
 
-        // Draw location markers (NPCs, items, exits) on explored non-center, non-icon tiles
-        if (!isCenter && _isExplored(worldX, worldY) && !hasIcon) {
+        // Draw location markers (NPCs, items, exits) on explored tiles (including center/player tile)
+        if (_isExplored(worldX, worldY) && !hasIcon) {
           _drawMarkers(ctx, col, row, worldX, worldY);
+        } else if (!isCenter && !_isExplored(worldX, worldY)) {
+          // Draw mob markers even through fog — server broadcasts all mob positions,
+          // so players can use the minimap as a mob radar regardless of exploration state
+          var fogMarkers = _markers[tileKey];
+          if (fogMarkers && fogMarkers.mob) {
+            var ftz = _getTileSize();
+            var fogMobUrl = _mobImages[tileKey];
+            var fogMobEl  = fogMobUrl ? _spriteCache[fogMobUrl] : null;
+            if (fogMobEl && fogMobEl !== 'loading' && fogMobEl !== 'error') {
+              ctx.imageSmoothingEnabled = true;
+              ctx.drawImage(fogMobEl, col * ftz + 1, row * ftz + 1, ftz - 2, ftz - 2);
+            } else {
+              var ftx = col * ftz + Math.floor((ftz - 1) / 2);
+              var fty = row * ftz + Math.floor((ftz - 1) / 2);
+              var fbase  = Math.max(2, Math.floor(ftz * 0.26));
+              var fpulse = Math.max(3, Math.floor(ftz * 0.34));
+              _drawDiamond(ctx, ftx, fty, _npcPulsePhase ? fpulse : fbase, COLOR_MARKER_MOB);
+            }
+          }
         }
 
         // Draw wall/door borders on explored non-impassable tiles
@@ -559,18 +686,6 @@ var MinimapCanvas = (function () {
           }
         }
       }
-    }
-
-    // Draw player position dot marker (circle) centered on the player tile.
-    // Guard against ctx implementations that lack arc support (e.g. minimal test stubs).
-    if (ctx.beginPath && ctx.arc && ctx.fill) {
-      var dotX = center * tw + Math.floor((tw - 1) / 2);
-      var dotY = center * th + Math.floor((th - 1) / 2);
-      var dotR = Math.max(2, Math.floor((tw - 1) / 4));
-      ctx.fillStyle = COLOR_PLAYER_MARKER;
-      ctx.beginPath();
-      ctx.arc(dotX, dotY, dotR, 0, 2 * Math.PI);
-      ctx.fill();
     }
 
     return true;
@@ -602,10 +717,11 @@ var MinimapCanvas = (function () {
     _position.x = Number(x) || 0;
     _position.y = Number(y) || 0;
 
-    // Mark all tiles currently visible in the viewport as explored
-    var half = Math.floor(_getGridSize() / 2);
-    for (var dy = -half; dy <= half; dy++) {
-      for (var dx = -half; dx <= half; dx++) {
+    // Mark tiles within FOW_REVEAL_RADIUS as explored — square (Chebyshev) reveal.
+    // Radius 2 gives a 5×5 area, radius 1 gives 3×3, radius 5 fills the full viewport.
+    var r = FOW_REVEAL_RADIUS;
+    for (var dy = -r; dy <= r; dy++) {
+      for (var dx = -r; dx <= r; dx++) {
         markExplored(_position.x + dx, _position.y + dy);
       }
     }
@@ -617,6 +733,12 @@ var MinimapCanvas = (function () {
     }
 
     return draw(options);
+  }
+
+  // setFowRadius: update the fog-of-war reveal radius at runtime (called when server sends game_settings).
+  function setFowRadius(n) {
+    var v = Math.round(Number(n));
+    if (v > 0) FOW_REVEAL_RADIUS = v;
   }
 
   // getCurrentPosition: returns the stored player position {x, y}.
@@ -888,6 +1010,7 @@ var MinimapCanvas = (function () {
     COLOR_MARKER_MOB:     COLOR_MARKER_MOB,
     COLOR_MARKER_ITEM:    COLOR_MARKER_ITEM,
     COLOR_MARKER_EXIT:    COLOR_MARKER_EXIT,
+    COLOR_MARKER_CRATE:   COLOR_MARKER_CRATE,
     MARKER_TYPES:         MARKER_TYPES,
     _getCanvas:           _getCanvas,
     _getContainer:        _getContainer,
@@ -903,6 +1026,11 @@ var MinimapCanvas = (function () {
     clearMarkerType:      clearMarkerType,
     clearMarkers:         clearMarkers,
     getMarkers:           getMarkers,
+    setTileMobImage:      setTileMobImage,
+    clearTileMobImage:    clearTileMobImage,
+    clearAllMobImages:    clearAllMobImages,
+    setCrateImage:        setCrateImage,
+    removeCrateImage:     _removeCrateImage,
     setTileExits:         setTileExits,
     clearTileExits:       clearTileExits,
     getTileExits:         getTileExits,
@@ -911,6 +1039,7 @@ var MinimapCanvas = (function () {
     clearTileColors:      clearTileColors,
     setTileIcon:          setTileIcon,
     getTileIcons:         getTileIcons,
+    getTileData:          getTileData,
     clearTileIcons:       clearTileIcons,
     preloadSprites:       preloadSprites,
     setTileSprite:        setTileSprite,
@@ -919,6 +1048,7 @@ var MinimapCanvas = (function () {
     _getMarkerDotSize:    _getMarkerDotSize,
     _drawMarkers:         _drawMarkers,
     updatePosition:           updatePosition,
+    setFowRadius:             setFowRadius,
     getCurrentPosition:       getCurrentPosition,
     getSize:                  getSize,
     getZoomLevel:             getZoomLevel,

@@ -104,7 +104,17 @@ async function updateItem(actorAdminId, itemId, changes) {
   const item = await db.queryOne('SELECT * FROM items WHERE id = ?', [itemId]);
   if (!item) return { success: false, error: ITEM_ERRORS.NOT_FOUND };
 
-  const merged = { ...item, ...changes };
+  // MySQL returns DECIMAL/FLOAT columns as strings — coerce before validation
+  const normalized = {
+    ...item,
+    weight:               item.weight               != null ? parseFloat(item.weight)               : item.weight,
+    value_copper:         item.value_copper          != null ? parseInt(item.value_copper, 10)        : item.value_copper,
+    max_stack_size:       item.max_stack_size        != null ? parseInt(item.max_stack_size, 10)      : item.max_stack_size,
+    max_durability:       item.max_durability        != null ? parseInt(item.max_durability, 10)      : item.max_durability,
+    max_instances:        item.max_instances         != null ? parseInt(item.max_instances, 10)       : item.max_instances,
+    durability_loss_rate: item.durability_loss_rate  != null ? parseFloat(item.durability_loss_rate)  : item.durability_loss_rate,
+  };
+  const merged = { ...normalized, ...changes };
   const err = validateItem(merged);
   if (err) return { success: false, error: err };
 
@@ -114,7 +124,7 @@ async function updateItem(actorAdminId, itemId, changes) {
   }
 
   const ALLOWED = [
-    'name', 'description', 'type', 'rarity', 'icon',
+    'name', 'description', 'type', 'rarity', 'icon', 'image_filename',
     'weight', 'value_copper', 'stats_json', 'max_stack_size',
     'max_durability', 'durability_loss_rate',
     'effects_json', 'requirements_json', 'max_instances'

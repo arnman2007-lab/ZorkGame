@@ -9,6 +9,24 @@ const { verifyToken } = require('./utils/jwtHelper');
 const wsAdmin = require('./wsAdmin');
 const courierService = require('./services/courierService');
 const mobMovement = require('./services/mobMovementService');
+const npcMovement = require('./services/npcMovementService');
+const adminNpcService = require('./services/adminNpcService');
+const mobCombat = require('./services/mobCombatService');
+const itemUseService = require('./services/itemUseService');
+const serverSettings = require('./services/serverSettingsService');
+const timeOfDay = require('./services/timeOfDayService');
+const lootCrateService = require('./services/lootCrateService');
+const imageLib = require('./services/imageLibraryService');
+const spawnerMgmt = require('./services/adminSpawnerService');
+const statAlloc = require('./services/statPointAllocationService');
+const characterStatService = require('./services/characterStatService');
+const adminAlertService = require('./services/adminAlertService');
+const contactCategoryService = require('./services/contactCategoryService');
+const itemHistoryService = require('./services/itemHistoryService');
+const supportTicketService = require('./services/supportTicketService');
+const adminEvents = require('./adminEvents');
+const achievementGame = require('./services/achievementGameService');
+const bankService = require('./services/bankService');
 
 /**
  * Create and configure a WebSocket server
@@ -92,7 +110,15 @@ function createWebSocketServer(server, options = {}) {
       log(`WebSocket client disconnected: ${clientId}`);
       const leaving = clients.get(clientId);
       clients.delete(clientId);
-      if (leaving && leaving.characterId) wsAdmin.unregisterCharacter(leaving.characterId);
+      if (leaving && leaving.characterId) {
+        wsAdmin.unregisterCharacter(leaving.characterId);
+        // Clear any active mob combat so the character isn't stuck on reconnect
+        if (mobCombat.isInCombat(leaving.characterId)) {
+          const c = mobCombat.getMobCombat(leaving.characterId);
+          if (c) mobCombat.savePlayerHealth(leaving.characterId, c.playerHp).catch(() => {});
+          mobCombat.endCombat(leaving.characterId);
+        }
+      }
       if (leaving && leaving.locationId && leaving.characterName) {
         broadcastToLocation(leaving.locationId,
           { type: 'chat', data: { type: 'system', text: leaving.characterName + ' has disconnected.' } },
@@ -109,6 +135,9 @@ function createWebSocketServer(server, options = {}) {
       }
       const leaving = clients.get(clientId);
       clients.delete(clientId);
+      if (leaving && leaving.characterId && mobCombat.isInCombat(leaving.characterId)) {
+        mobCombat.endCombat(leaving.characterId);
+      }
       if (leaving && leaving.locationId && leaving.characterName) {
         broadcastToLocation(leaving.locationId,
           { type: 'chat', data: { type: 'system', text: leaving.characterName + ' has disconnected.' } },
@@ -169,6 +198,8 @@ function createWebSocketServer(server, options = {}) {
     return false;
   };
 
+  // scheduleMobRespawn is defined below createWebSocketServer (needs clients passed in)
+
   // ── Courier text events → broadcast to room ─────────────────────────────
   courierService.on('room_text', ({ locationId, text }) => {
     broadcastToLocation(locationId, {
@@ -179,22 +210,180 @@ function createWebSocketServer(server, options = {}) {
 
   // ── Mob movement events → notify players in affected rooms ───────────────
   mobMovement.on(mobMovement.EVENTS.MOB_MOVED, async ({ mobId, fromLocationId, toLocationId, mapId }) => {
+    // If the mob moved into a location where players are present, pause it
+    if (toLocationId) {
+      const playersAtDest = [...clients.values()].filter(c => c.locationId === toLocationId);
+      if (playersAtDest.length > 0) {
+        mobMovement.pauseMob(mobId);
+      }
+    }
+
     const getLocData = async (locId) => {
       if (!locId) return null;
       const [mobs, loc] = await Promise.all([
-        db.query('SELECT id, name, mob_type, level, max_health, behavior, description, image_filename FROM mobs WHERE current_location_id = ?', [locId]),
+        db.query('SELECT id, COALESCE(display_name, name) AS name, mob_type, level, max_health, behavior, description, image_filename FROM mobs WHERE current_location_id = ?', [locId]),
         db.queryOne('SELECT x_coord, y_coord FROM locations WHERE id = ?', [locId])
       ]);
       const mobList = (mobs || []).map(m => ({ ...m, image_url: m.image_filename ? `/img/mobs/${m.image_filename}` : null }));
       return { locationId: locId, x: loc ? loc.x_coord : null, y: loc ? loc.y_coord : null, mobs: mobList };
     };
     const [fromData, toData] = await Promise.all([getLocData(fromLocationId), getLocData(toLocationId)]);
-    // Broadcast only to players within minimap range of the affected tiles
-    broadcastNearby(mapId, [fromData, toData], { type: 'mob_moved', from: fromData, to: toData }, clients, null);
+    const msg = { type: 'mob_moved', from: fromData, to: toData };
+    if (!toLocationId || !fromLocationId) {
+      // Mob appearing or disappearing (spawn, respawn, activate, deactivate, delete) —
+      // broadcast to all players on the map so minimap updates regardless of distance
+      const str = JSON.stringify(msg);
+      clients.forEach((c) => {
+        if (c.mapId === mapId && c.ws.readyState === WebSocket.OPEN) c.ws.send(str);
+      });
+    } else {
+      // Normal movement — only notify players within minimap range
+      broadcastNearby(mapId, [fromData, toData], msg, clients, null);
+    }
   });
 
-  // Start mob movement ticker
+  // ── NPC movement events → notify players in affected rooms ──────────────
+  npcMovement.on(npcMovement.EVENTS.NPC_MOVED, async ({ npcId, fromLocationId, toLocationId, mapId }) => {
+    // If the NPC moved into a location where players are present, pause it (30s grace)
+    if (toLocationId) {
+      const playersAtDest = [...clients.values()].filter(c => c.locationId === toLocationId);
+      if (playersAtDest.length > 0) {
+        npcMovement.pauseNpc(npcId);
+      }
+    }
+
+    // Build NPC list for each affected location and push updates to players there
+    const getLocNpcs = async (locId) => {
+      if (!locId) return { locationId: locId, npcs: [] };
+      const npcs = await db.query(
+        'SELECT id, name, npc_type, description, dialogue_json FROM npcs WHERE COALESCE(current_location_id, location_id) = ?',
+        [locId]
+      );
+      return { locationId: locId, npcs: npcs || [] };
+    };
+
+    const [fromData, toData] = await Promise.all([getLocNpcs(fromLocationId), getLocNpcs(toLocationId)]);
+
+    // Send npc_moved to any player in either affected location so their NPC list updates
+    clients.forEach(client => {
+      if (!client.ws || client.ws.readyState !== 1) return;
+      if (client.locationId === fromLocationId) {
+        client.ws.send(JSON.stringify({ type: 'npc_moved', locationId: fromLocationId, npcs: fromData.npcs }));
+      } else if (client.locationId === toLocationId) {
+        client.ws.send(JSON.stringify({ type: 'npc_moved', locationId: toLocationId, npcs: toData.npcs }));
+      }
+    });
+  });
+
+  // When admin saves NPC changes, reload it in the movement service
+  adminNpcService.on(adminNpcService.EVENTS.NPC_UPDATED, ({ id }) => {
+    npcMovement.reloadNpc(id).catch(err => console.error('[NpcMovement] reloadNpc error:', err));
+  });
+  adminNpcService.on(adminNpcService.EVENTS.NPC_DELETED, ({ id }) => {
+    npcMovement.removeNpc(id);
+  });
+
+  // Ensure spawner mob instances exist before starting movement
+  spawnerMgmt.ensureInstances().catch(err => console.error('[Spawners] ensureInstances error:', err));
+
+  // Start mob and NPC movement tickers
   mobMovement.start().catch(err => console.error('[MobMovement] start error:', err));
+  npcMovement.start().catch(err => console.error('[NpcMovement] start error:', err));
+
+  // ── Server settings changes → push game_settings to all connected clients ──
+  serverSettings.emitter.on('changed', (settings) => {
+    const msg = JSON.stringify({ type: 'game_settings', data: _buildGameSettings(settings) });
+    clients.forEach((c) => { if (c.ws.readyState === WebSocket.OPEN) c.ws.send(msg); });
+  });
+
+  // ── Clean up old item history records on startup ──────────────────────────
+  serverSettings.getAll().then(s => {
+    const days = parseInt(s.item_history_retention_days || '30') || 30;
+    itemHistoryService.cleanup(days).then(n => {
+      if (n > 0) console.log(`[ItemHistory] Cleaned up ${n} record(s) older than ${days} days.`);
+    });
+  }).catch(() => {});
+
+  // ── Clean up any loot crates that expired while server was down ────────────
+  lootCrateService.deleteExpiredCrates().then(expired => {
+    if (expired.length > 0) {
+      console.log(`[LootCrates] Cleaned up ${expired.length} expired crate(s) on startup.`);
+      expired.forEach(({ id, location_id }) => {
+        broadcastToLocation(location_id, { type: 'loot_crate_removed', data: { crateId: id, locationId: location_id } }, clients, null);
+      });
+    }
+  }).catch(e => console.error('[LootCrates] startup cleanup error:', e.message));
+
+  // Periodic sweep every minute for any crates that slip through
+  setInterval(async () => {
+    try {
+      const expired = await lootCrateService.deleteExpiredCrates();
+      expired.forEach(({ id, location_id }) => {
+        broadcastToLocation(location_id, { type: 'loot_crate_removed', data: { crateId: id, locationId: location_id } }, clients, null);
+      });
+    } catch (e) { /* non-critical */ }
+  }, 60 * 1000);
+
+  // ── Game clock ─────────────────────────────────────────────────────────────
+  // Broadcast time to all clients every game hour and on period changes.
+  function _broadcastTime() {
+    const t = timeOfDay.getCurrentTime();
+    const msg = JSON.stringify({ type: 'time_update', data: t });
+    clients.forEach(c => { if (c.ws.readyState === WebSocket.OPEN) c.ws.send(msg); });
+  }
+  timeOfDay.on(timeOfDay.TIME_EVENTS.TICK, _broadcastTime);
+
+  // Load time config + persisted game time from server_settings then start the clock
+  serverSettings.getAll().then(s => {
+    const secsPerHour = parseFloat(s.time_real_seconds_per_game_hour || '60');
+    const startHour   = parseInt(s.time_start_hour || '8', 10);
+    timeOfDay.setConfig({ realSecondsPerGameHour: secsPerHour, startHour });
+    // Restore persisted day/hour/minute so restarts don't reset the calendar
+    const day    = parseInt(s.time_current_day    || '1', 10);
+    const hour   = parseInt(s.time_current_hour   || String(startHour), 10);
+    const minute = parseInt(s.time_current_minute || '0', 10);
+    timeOfDay.setTime(hour, minute, day);
+    timeOfDay.start();
+  }).catch(() => timeOfDay.start());
+
+  // Save current game time to DB on every tick so restarts resume from the right point
+  timeOfDay.on(timeOfDay.TIME_EVENTS.TICK, (t) => {
+    serverSettings.setMany({
+      time_current_day:    String(t.day),
+      time_current_hour:   String(t.hour),
+      time_current_minute: String(t.minute)
+    }).catch(() => {});
+  });
+
+  // ── Passive health regeneration ────────────────────────────────────────────
+  // Self-rescheduling so interval can be changed live via admin settings.
+  let _regenTimeoutId = null;
+  async function _regenTick() {
+    const s = await serverSettings.getAll().catch(() => ({}));
+    const intervalMs = Math.max(5000, parseFloat(s.hp_regen_interval_seconds || '30') * 1000);
+    const baseAmt    = Math.max(1, parseInt(s.hp_regen_base_amount || '1', 10));
+
+    for (const [, client] of clients) {
+      if (!client.characterId || !client.ws || client.ws.readyState !== WebSocket.OPEN) continue;
+      if (mobCombat.isInCombat(client.characterId)) continue;
+      try {
+        const char = await db.queryOne(
+          'SELECT health, max_health, constitution FROM characters WHERE id = ?',
+          [client.characterId]
+        );
+        if (!char || char.health >= char.max_health) continue;
+        const regenAmt = baseAmt + Math.max(0, Math.floor(((char.constitution || 10) - 10) / 10));
+        const newHp = Math.min(char.health + regenAmt, char.max_health);
+        await db.query('UPDATE characters SET health = ? WHERE id = ?', [newHp, client.characterId]);
+        client.ws.send(JSON.stringify({ type: 'stat_update', data: { health: newHp, maxHealth: char.max_health } }));
+      } catch (e) { /* non-critical */ }
+    }
+    _regenTimeoutId = setTimeout(_regenTick, intervalMs);
+  }
+  serverSettings.getAll().then(s => {
+    const intervalMs = Math.max(5000, parseFloat(s.hp_regen_interval_seconds || '30') * 1000);
+    _regenTimeoutId = setTimeout(_regenTick, intervalMs);
+  }).catch(() => { _regenTimeoutId = setTimeout(_regenTick, 30000); });
 
   return wss;
 }
@@ -207,6 +396,13 @@ function generateClientId() {
   return `client_${Date.now()}_${Math.random().toString(36).substring(2, 11)}`;
 }
 
+/** Build the game_settings payload sent to clients on join and on settings change. */
+function _buildGameSettings(settings) {
+  return {
+    fowRevealRadius: parseInt(settings.fow_reveal_radius || '2', 10),
+  };
+}
+
 /**
  * Handle incoming WebSocket messages
  * @param {WebSocket} ws - WebSocket connection
@@ -215,6 +411,48 @@ function generateClientId() {
  * @param {WebSocket.Server} wss - WebSocket server instance
  * @param {Map} clients - Connected clients map
  */
+// ── Loot crate despawn scheduler ──────────────────────────────────────────────
+function scheduleLootCrateDespawn(crateId, locationId, delayMs, clients) {
+  if (!delayMs || delayMs <= 0) return;
+  setTimeout(async () => {
+    try {
+      // Only delete if the crate still exists (player may have already looted it)
+      const crate = await lootCrateService.getCrate(crateId);
+      if (!crate) return;
+      await require('./database').query('DELETE FROM loot_crates WHERE id = ?', [crateId]);
+      broadcastToLocation(locationId, { type: 'loot_crate_removed', data: { crateId, locationId } }, clients, null);
+    } catch (e) {
+      console.error('[loot crate despawn]', e.message);
+    }
+  }, delayMs);
+}
+
+// ── Mob respawn scheduler (standalone so handleMessage can call it) ───────────
+function scheduleMobRespawn(mobId, homeLocationId, respawnDelayMs, clients) {
+  if (!respawnDelayMs || respawnDelayMs <= 0 || !homeLocationId) return;
+  setTimeout(async () => {
+    try {
+      // Re-read home_location_id at respawn time so admin location changes take effect
+      const mobRow = await db.queryOne('SELECT home_location_id FROM mobs WHERE id = ?', [mobId]);
+      const spawnLocId = (mobRow && mobRow.home_location_id) ? mobRow.home_location_id : homeLocationId;
+      await db.query(
+        'UPDATE mobs SET current_location_id = ? WHERE id = ?',
+        [spawnLocId, mobId]
+      );
+      await mobMovement.reloadMob(mobId);
+      // Notify players at the respawn location that a new mob has appeared
+      for (const [, c] of clients) {
+        if (c.locationId === spawnLocId && c.characterId && c.ws.readyState === WebSocket.OPEN) {
+          const loc = await getCharacterLocation(c.characterId);
+          if (loc) c.ws.send(JSON.stringify({ type: 'location_update', data: loc }));
+        }
+      }
+    } catch (e) {
+      console.error('[respawn] Failed to respawn mob', mobId, e.message);
+    }
+  }, respawnDelayMs);
+}
+
 const MOVE_DIRS = {
   n: 'n', north: 'n',
   s: 's', south: 's',
@@ -271,6 +509,103 @@ function broadcastNearby(mapId, points, message, clients, excludeClientId) {
       }
     }
   });
+}
+
+/**
+ * Handle player death: apply XP penalty, restore HP, move to respawn location,
+ * end combat, and send combat_ended + respawn messages to the client.
+ * Respawn behavior is driven by server_settings (death_mode testing|live).
+ */
+async function handlePlayerDeath(ws, charId, playerMaxHp, combatLog) {
+  try {
+    const settings = await serverSettings.getAll();
+    const mode = settings.death_mode || 'testing';
+    const xpPenaltyPct = parseFloat(settings.death_xp_penalty_percent || '5') / 100;
+    const hpRestorePct = parseFloat(settings.death_hp_restore_percent || '25') / 100;
+    const testingRespawnLocId = parseInt(settings.death_respawn_location_id || '1', 10);
+
+    // Determine respawn location ID
+    let respawnLocId = testingRespawnLocId;
+    if (mode === 'live') {
+      const char = await db.queryOne('SELECT bind_location_id FROM characters WHERE id = ?', [charId]);
+      respawnLocId = (char && char.bind_location_id) ? char.bind_location_id : testingRespawnLocId;
+    }
+
+    // Fetch respawn location coords and name
+    const respawnLoc = await db.queryOne(
+      'SELECT id, title AS name, x_coord, y_coord, map_id FROM locations WHERE id = ?',
+      [respawnLocId]
+    );
+    const safeLocId = respawnLoc ? respawnLoc.id : testingRespawnLocId;
+    const x = respawnLoc ? respawnLoc.x_coord : 0;
+    const y = respawnLoc ? respawnLoc.y_coord : 0;
+    const mapId = respawnLoc ? respawnLoc.map_id : null;
+    const locName = respawnLoc ? respawnLoc.name : 'the forest';
+
+    // Calculate XP penalty (% of current XP, floored at 0)
+    const charStats = await db.queryOne('SELECT exp FROM characters WHERE id = ?', [charId]);
+    const currentXp = charStats ? parseInt(charStats.exp || '0', 10) : 0;
+    const xpLost = Math.floor(currentXp * xpPenaltyPct);
+    const newXp = Math.max(0, currentXp - xpLost);
+
+    // Restore HP to % of max
+    const newHp = Math.max(1, Math.floor((playerMaxHp || 1) * hpRestorePct));
+
+    // Update DB: HP, XP, location (characters uses x_coord/y_coord + current_map)
+    const updateFields = ['health = ?', 'exp = ?'];
+    const updateVals = [newHp, newXp];
+    if (mapId) { updateFields.push('current_map = ?'); updateVals.push(mapId); }
+    if (x != null) { updateFields.push('x_coord = ?'); updateVals.push(x); }
+    if (y != null) { updateFields.push('y_coord = ?'); updateVals.push(y); }
+    updateVals.push(charId);
+    await db.query(`UPDATE characters SET ${updateFields.join(', ')} WHERE id = ?`, updateVals);
+
+    // End combat state
+    mobCombat.endCombat(charId);
+    achievementGame.onDeath(charId, ws).catch(() => {});
+
+    const deathMessages = [
+      ...(Array.isArray(combatLog) ? combatLog : []),
+      'You have been defeated!'
+    ];
+    const xpMsg = xpLost > 0 ? `You lost ${xpLost} XP.` : '';
+    const respawnMsg = `You wake up at ${locName}.`;
+
+    ws.send(JSON.stringify({
+      type: 'combat_ended',
+      data: {
+        result: 'defeat',
+        xpGained: -xpLost,
+        playerHp: newHp,
+        playerMaxHp,
+        log: deathMessages
+      }
+    }));
+
+    // Small delay so client can show defeat screen before forcing location change
+    setTimeout(() => {
+      ws.send(JSON.stringify({
+        type: 'player_respawn',
+        data: {
+          locationId: safeLocId,
+          hp: newHp,
+          maxHp: playerMaxHp,
+          xpLost,
+          messages: [xpMsg, respawnMsg].filter(Boolean)
+        }
+      }));
+    }, 2500);
+
+  } catch (err) {
+    console.error('[handlePlayerDeath]', err);
+    // Fallback: just end combat and survive at 1 HP
+    try { await db.query('UPDATE characters SET health = 1 WHERE id = ?', [charId]); } catch (_) {}
+    mobCombat.endCombat(charId);
+    ws.send(JSON.stringify({
+      type: 'combat_ended',
+      data: { result: 'defeat', xpGained: 0, playerHp: 1, playerMaxHp, log: ['You have been defeated!'] }
+    }));
+  }
 }
 
 async function moveCharacter(characterId, direction) {
@@ -362,14 +697,24 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
   const cx = character.x_coord, cy = character.y_coord;
   const vr = 6;
   const parallelQueries = [
-    db.query('SELECT direction, is_door, door_name FROM location_exits WHERE location_id = ?', [location.id]),
-    db.query('SELECT id, name, npc_type, description, dialogue_json FROM npcs WHERE location_id = ?', [location.id]),
-    db.query('SELECT id, name, mob_type, level, max_health, behavior, description, image_filename FROM mobs WHERE current_location_id = ?', [location.id]),
+    db.query(
+      `SELECT le.direction, le.is_door, le.door_name
+       FROM location_exits le
+       JOIN locations tl ON tl.id = le.target_location_id
+       WHERE le.location_id = ? AND (tl.is_impassable = 0 OR tl.is_impassable IS NULL)`,
+      [location.id]
+    ),
+    db.query('SELECT id, name, npc_type, description, dialogue_json FROM npcs WHERE COALESCE(current_location_id, location_id) = ?', [location.id]),
+    db.query('SELECT id, COALESCE(display_name, name) AS name, mob_type, level, max_health, behavior, description, image_filename FROM mobs WHERE current_location_id = ?', [location.id]),
     db.query(
       `SELECT li.id AS location_item_id, li.item_id, li.quantity, i.name, i.icon, i.rarity, i.description
        FROM location_items li JOIN items i ON i.id = li.item_id
        WHERE li.location_id = ?
        ORDER BY li.dropped_at ASC`,
+      [location.id]
+    ),
+    db.query(
+      'SELECT id, mob_name FROM loot_crates WHERE location_id = ? AND expires_at > NOW()',
       [location.id]
     ),
     includeViewport ? db.query(
@@ -384,13 +729,13 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
       [character.current_map, cx - vr, cx + vr, cy - vr, cy + vr]
     ) : Promise.resolve(null),
     includeViewport ? db.query(
-      `SELECT l.x_coord, l.y_coord
+      `SELECT l.x_coord, l.y_coord, m.image_filename
        FROM mobs m JOIN locations l ON l.id = m.current_location_id
        WHERE l.map_id = ?`,
       [character.current_map]
     ) : Promise.resolve(null)
   ];
-  const [exitRows, npcs, mobs, groundItems, nearbyRows, mapMobRows] = await Promise.all(parallelQueries);
+  const [exitRows, npcs, mobs, groundItems, crateRows, nearbyRows, mapMobRows] = await Promise.all(parallelQueries);
 
   const result = {
     locationId: location.id,
@@ -438,7 +783,11 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
     color: location.color || null,
     icon: location.icon || null,
     isImpassable: !!location.is_impassable,
-    spriteUrl: location.sprite_filename ? `/img/tiles/${location.sprite_filename}` : null
+    spriteUrl: location.sprite_filename ? `/img/tiles/${location.sprite_filename}` : null,
+    lootCrates: await (async () => {
+      const crateImageUrl = await imageLib.getMinimapUrl('loot_crate', 0);
+      return (crateRows || []).map(r => ({ id: r.id, mobName: r.mob_name || 'Unknown', imageUrl: crateImageUrl }));
+    })()
   };
 
   if (nearbyRows) {
@@ -454,7 +803,11 @@ async function getCharacterLocation(characterId, { includeViewport = false } = {
   }
 
   if (mapMobRows) {
-    result.mapMobMarkers = mapMobRows.map(r => ({ x: r.x_coord, y: r.y_coord }));
+    result.mapMobMarkers = mapMobRows.map(r => ({
+      x: r.x_coord,
+      y: r.y_coord,
+      imageUrl: r.image_filename ? `/img/mobs/${r.image_filename}` : null
+    }));
   }
 
   return result;
@@ -489,6 +842,12 @@ async function getAdjacentLocationIds(locationId) {
 }
 
 async function handleMove(ws, clientId, client, charId, dir, clients) {
+  // Block movement during active combat
+  if (mobCombat.isInCombat(charId)) {
+    ws.send(JSON.stringify({ type: 'output', data: { text: 'You cannot move while in combat! Use /flee to escape.' } }));
+    return;
+  }
+
   const charName = (client && client.characterName) || 'Someone';
   const oldLocationId = client && client.locationId;
 
@@ -516,10 +875,11 @@ async function handleMove(ws, clientId, client, charId, dir, clients) {
     broadcastToLocation(oldLocationId, { type: 'players_update', players: oldPlayers }, clients, clientId);
   }
 
-  // Send mover their new location
-  const loc = await getCharacterLocation(charId);
+  // Send mover their new location (includeViewport populates nearbyExits for minimap FOW reveal)
+  const loc = await getCharacterLocation(charId, { includeViewport: true });
   if (loc && client) { client.mapId = loc.mapId; client.x = loc.x; client.y = loc.y; }
   if (loc) ws.send(JSON.stringify({ type: 'location_update', moved: true, data: loc }));
+  achievementGame.onTravel(charId, ws).catch(() => {});
 
   // Send mover the player list for the new room
   const newPlayers = getPlayersAtLocation(newLocationId, clients);
@@ -530,6 +890,41 @@ async function handleMove(ws, clientId, client, charId, dir, clients) {
     { type: 'chat', data: { type: 'system', text: charName + ' entered from the ' + DIR_NAMES[OPPOSITE_DIR[dir]] + '.' } },
     clients, clientId);
   broadcastToLocation(newLocationId, { type: 'players_update', players: newPlayers }, clients, clientId);
+
+  // Pause wandering mobs and NPCs so players can interact before they wander off
+  mobMovement.pauseMobsAtLocation(newLocationId);
+  npcMovement.pauseNpcsAtLocation(newLocationId);
+
+  // Aggressive mobs auto-attack when player enters
+  if (!mobCombat.isInCombat(charId)) {
+    mobCombat.getAggressiveMobsAtLocation(newLocationId).then(aggroMobs => {
+      if (!aggroMobs || aggroMobs.length === 0) return;
+      const target = aggroMobs[0]; // attack first aggressive mob found
+      mobCombat.initiateMobCombat(charId, target.id, newLocationId).then(result => {
+        if (!result.success) return;
+        const c = result.combat;
+        ws.send(JSON.stringify({
+          type: 'combat_started',
+          data: {
+            combatId: c.id,
+            enemyName: c.mobName,
+            enemyLevel: c.mobLevel,
+            enemyHp: c.mobHp,
+            enemyMaxHp: c.mobMaxHp,
+            playerHp: c.playerHp,
+            playerMaxHp: c.playerMaxHp,
+            isPlayerTurn: true,
+            behavior: c.mobBehavior,
+            autoAttacked: true
+          }
+        }));
+        broadcastToLocation(newLocationId, {
+          type: 'chat',
+          data: { type: 'combat', text: `${charName} is attacked by ${c.mobName}!` }
+        }, clients, clientId);
+      }).catch(() => {});
+    }).catch(() => {});
+  }
 }
 
 // ── Inventory helpers ─────────────────────────────────────────────────────────
@@ -552,8 +947,9 @@ function mapInvRow(row) {
     weight:        parseFloat(row.weight) || 0,
     valueCopperEach: row.value_copper,
     stats,
-    rarity: row.rarity || 'common',
-    icon:   row.icon || null
+    rarity:        row.rarity || 'common',
+    icon:          row.icon || null,
+    imageFilename: row.image_filename || null
   };
 }
 
@@ -562,7 +958,7 @@ async function sendInventory(ws, charId) {
     `SELECT inv.id AS inventory_id, inv.item_id, inv.quantity, inv.equipped,
             inv.slot_position, inv.equipment_slot,
             i.name, i.description, i.type, i.equip_slot, i.weight,
-            i.value_copper, i.stats_json, i.rarity, i.icon, i.max_stack_size
+            i.value_copper, i.stats_json, i.rarity, i.icon, i.image_filename, i.max_stack_size
      FROM inventory inv
      JOIN items i ON inv.item_id = i.id
      WHERE inv.character_id = ?
@@ -682,6 +1078,7 @@ async function handleInvPickup(ws, charId, locationItemId) {
   );
   await db.query('DELETE FROM location_items WHERE id = ?', [locationItemId]);
 
+  achievementGame.onGather(charId, groundItem.name, ws).catch(() => {});
   await sendInventory(ws, charId);
   const updatedLoc = await getCharacterLocation(charId);
   if (updatedLoc) ws.send(JSON.stringify({ type: 'location_update', data: updatedLoc }));
@@ -726,6 +1123,271 @@ async function handleInvSort(ws, charId) {
   }
 
   await sendInventory(ws, charId);
+}
+
+// ── Quest reward awarding ─────────────────────────────────────────────────────
+
+async function awardQuestRewards(charId, questRow, ws) {
+  let rewards = {};
+  try { rewards = typeof questRow.rewards_json === 'string' ? JSON.parse(questRow.rewards_json) : (questRow.rewards_json || {}); } catch (e) {}
+
+  const xp = parseInt(rewards.xp) || 0;
+  const sp = parseInt(rewards.sp || questRow.sp_reward) || 0;
+  let currencyCopper = 0;
+  if (rewards.currency) {
+    currencyCopper = ((parseInt(rewards.currency.gold) || 0) * 10000)
+      + ((parseInt(rewards.currency.silver) || 0) * 100)
+      + (parseInt(rewards.currency.copper) || 0);
+  } else if (rewards.gold) {
+    currencyCopper = (parseInt(rewards.gold) || 0) * 10000;
+  }
+
+  const updates = [];
+  const vals = [];
+  if (xp > 0) { updates.push('exp = exp + ?');             vals.push(xp); }
+  if (sp > 0) { updates.push('stat_points = stat_points + ?'); vals.push(sp); }
+
+  if (updates.length > 0) {
+    vals.push(charId);
+    await db.query(`UPDATE characters SET ${updates.join(', ')} WHERE id = ?`, vals);
+  }
+
+  // Award currency as denominations so gold/silver/copper columns stay correct
+  if (currencyCopper > 0) {
+    await bankService.addCopperToWallet(charId, currencyCopper);
+  }
+
+  const updated = await db.queryOne(
+    'SELECT exp, currency_gold, currency_silver, currency_copper, stat_points FROM characters WHERE id = ?', [charId]
+  );
+  if (updated) {
+    const totalCopper = ((updated.currency_gold||0) * 10000) + ((updated.currency_silver||0) * 100) + (updated.currency_copper||0);
+    ws.send(JSON.stringify({
+      type: 'stat_update',
+      data: { exp: updated.exp, currencyCopper: totalCopper, statPoints: updated.stat_points }
+    }));
+  }
+
+  // Grant reward items
+  const rewardItems = Array.isArray(rewards.items) ? rewards.items.filter(i => i.item_id) : [];
+  const grantedRewardItems = [];
+  for (const ri of rewardItems) {
+    const itemRow = await db.queryOne('SELECT id, name FROM items WHERE id = ?', [ri.item_id]);
+    if (!itemRow) continue;
+    const qty = parseInt(ri.quantity) || 1;
+    const slotRow = await db.queryOne(
+      'SELECT COALESCE(MAX(slot_position), -1) + 1 AS next_slot FROM inventory WHERE character_id = ? AND equipped = FALSE',
+      [charId]
+    );
+    await db.query('INSERT INTO inventory (character_id, item_id, quantity, slot_position) VALUES (?, ?, ?, ?)',
+      [charId, itemRow.id, qty, slotRow ? (slotRow.next_slot || 0) : 0]);
+    grantedRewardItems.push({ id: itemRow.id, name: itemRow.name, quantity: qty });
+    itemHistoryService.logAction({ characterId: charId, itemId: itemRow.id, itemName: itemRow.name,
+      action: 'quest_reward', quantity: qty, sourceType: 'quest', sourceId: questRow.id, sourceName: questRow.name });
+  }
+  if (grantedRewardItems.length) await sendInventory(ws, charId);
+
+  // Apply permanent stat bonuses
+  const statBonuses = Array.isArray(rewards.stats) ? rewards.stats.filter(s => s.stat && s.amount > 0) : [];
+  if (statBonuses.length) {
+    const VALID_STATS = ['strength','agility','intelligence','wisdom','constitution','charisma'];
+    const skillStats = statBonuses.filter(s => VALID_STATS.includes(s.stat));
+    const healthBonus = statBonuses.filter(s => s.stat === 'max_health').reduce((sum, s) => sum + (s.amount || 0), 0);
+
+    if (skillStats.length) {
+      await characterStatService.applyStatModifiers(charId, skillStats.map(s => ({ stat: s.stat, value: s.amount })));
+    }
+    if (healthBonus > 0) {
+      await db.query('UPDATE characters SET max_health = max_health + ? WHERE id = ?', [healthBonus, charId]);
+    }
+  }
+
+  return { xp, sp, currencyCopper, currency: rewards.currency || null, stats: statBonuses.length ? statBonuses : null,
+           items: grantedRewardItems.length ? grantedRewardItems : null };
+}
+
+// ── Quest kill progress ───────────────────────────────────────────────────────
+
+async function updateQuestKillProgress(charId, mobName, ws) {
+  const activeQuests = await db.query(
+    `SELECT cq.id AS cq_id, cq.quest_id, cq.progress_json, cq.tracked,
+            q.name AS quest_name, q.requirements_json
+     FROM character_quests cq
+     JOIN quests q ON q.id = cq.quest_id
+     WHERE cq.character_id = ? AND cq.status = 'in_progress'`,
+    [charId]
+  );
+
+  for (const row of (activeQuests || [])) {
+    let reqs = {};
+    try { reqs = typeof row.requirements_json === 'string' ? JSON.parse(row.requirements_json) : (row.requirements_json || {}); } catch (e) {}
+    const objectives = reqs.objectives || [];
+
+    const matchIdx = objectives.findIndex(
+      obj => obj.type === 'kill' && obj.target && obj.target.toLowerCase() === mobName.toLowerCase()
+    );
+    if (matchIdx === -1) continue;
+
+    let progress = {};
+    try { progress = typeof row.progress_json === 'string' ? JSON.parse(row.progress_json) : (row.progress_json || {}); } catch (e) {}
+    if (!progress.kills) progress.kills = {};
+
+    const required = parseInt(objectives[matchIdx].count) || 1;
+    const prev = progress.kills[objectives[matchIdx].target] || 0;
+    if (prev >= required) continue; // already done
+
+    progress.kills[objectives[matchIdx].target] = prev + 1;
+
+    // Check if ALL objectives are now satisfied
+    const killObjs       = objectives.filter(obj => obj.type === 'kill');
+    const collObjs       = objectives.filter(obj => _isCollectionObj(obj));
+    const delObjs        = objectives.filter(obj => obj.type === 'deliver');
+    const otherObjs      = objectives.filter(obj => obj.type !== 'kill' && !_isCollectionObj(obj) && obj.type !== 'deliver');
+    const allKillsDone   = killObjs.every(obj => (progress.kills && progress.kills[obj.target] || 0) >= (parseInt(obj.count) || 1));
+    const allCollDone    = collObjs.every(obj => (progress.collection && progress.collection[obj.target] || 0) >= (parseInt(obj.count) || 1));
+    const allDelDone     = delObjs.every(obj => progress.deliveries && progress.deliveries[String(obj.target_npc_id)]);
+    const questDone      = allKillsDone && allCollDone && allDelDone && otherObjs.length === 0;
+
+    if (questDone) {
+      const questFull = await db.queryOne(
+        'SELECT id, name, return_to_npc, rewards_json, sp_reward, npc_id FROM quests WHERE id = ?',
+        [row.quest_id]
+      );
+      if (questFull && questFull.return_to_npc) {
+        progress.ready_to_turn_in = true;
+        await db.query('UPDATE character_quests SET progress_json = ? WHERE id = ?', [JSON.stringify(progress), row.cq_id]);
+        let npcName = '';
+        if (questFull.npc_id) {
+          const npc = await db.queryOne('SELECT name FROM npcs WHERE id = ?', [questFull.npc_id]);
+          if (npc) npcName = npc.name;
+        }
+        // Send updated objectives then ready notification
+        if (row.tracked) {
+          ws.send(JSON.stringify({ type: 'quest_kill_progress', data: { questId: row.quest_id, objectives: _attachProgress(objectives, progress) } }));
+        }
+        ws.send(JSON.stringify({ type: 'quest_ready', data: { questId: row.quest_id, questName: row.quest_name, npcName } }));
+      } else if (questFull) {
+        await db.query('UPDATE character_quests SET progress_json = ?, status = ?, updated_at = NOW() WHERE id = ?',
+          [JSON.stringify(progress), 'completed', row.cq_id]);
+        const rewardData = await awardQuestRewards(charId, questFull, ws);
+        ws.send(JSON.stringify({ type: 'quest_completed', data: { questId: row.quest_id, questName: row.quest_name, rewards: rewardData } }));
+      }
+    } else {
+      await db.query('UPDATE character_quests SET progress_json = ? WHERE id = ?', [JSON.stringify(progress), row.cq_id]);
+      if (row.tracked) {
+        ws.send(JSON.stringify({ type: 'quest_kill_progress', data: { questId: row.quest_id, objectives: _attachProgress(objectives, progress) } }));
+      }
+    }
+  }
+}
+
+// ── Quest collection progress ─────────────────────────────────────────────────
+// lootedItems: array of { item_id, quantity } that just entered the player's inventory
+
+async function updateQuestCollectionProgress(charId, lootedItems, ws) {
+  if (!lootedItems || !lootedItems.length) return;
+
+  // Resolve item names for the looted item IDs
+  const itemIds = [...new Set(lootedItems.map(i => i.item_id))];
+  if (!itemIds.length) return;
+  const placeholders = itemIds.map(() => '?').join(',');
+  const itemRows = await db.query(`SELECT id, name FROM items WHERE id IN (${placeholders})`, itemIds);
+  const nameById = {};
+  for (const r of (itemRows || [])) nameById[r.id] = r.name;
+
+  // Build a map of item name → total quantity looted this action
+  const lootedByName = {};
+  for (const li of lootedItems) {
+    const nm = nameById[li.item_id];
+    if (nm) lootedByName[nm] = (lootedByName[nm] || 0) + (li.quantity || 1);
+  }
+
+  const activeQuests = await db.query(
+    `SELECT cq.id AS cq_id, cq.quest_id, cq.progress_json, cq.tracked,
+            q.name AS quest_name, q.requirements_json, q.return_to_npc, q.npc_id,
+            q.rewards_json, q.sp_reward
+     FROM character_quests cq
+     JOIN quests q ON q.id = cq.quest_id
+     WHERE cq.character_id = ? AND cq.status = 'in_progress'`,
+    [charId]
+  );
+
+  for (const row of (activeQuests || [])) {
+    let reqs = {};
+    try { reqs = typeof row.requirements_json === 'string' ? JSON.parse(row.requirements_json) : (row.requirements_json || {}); } catch (e) {}
+    const objectives = reqs.objectives || [];
+
+    const collectionObjs = objectives.filter(obj => _isCollectionObj(obj) && obj.target);
+    const matching = collectionObjs.filter(obj => lootedByName[obj.target] !== undefined);
+    if (!matching.length) continue;
+
+    let progress = {};
+    try { progress = typeof row.progress_json === 'string' ? JSON.parse(row.progress_json) : (row.progress_json || {}); } catch (e) {}
+    if (!progress.collection) progress.collection = {};
+
+    let changed = false;
+    for (const obj of matching) {
+      const required = parseInt(obj.count) || 1;
+      const prev = progress.collection[obj.target] || 0;
+      if (prev >= required) continue; // already done
+      progress.collection[obj.target] = Math.min(prev + (lootedByName[obj.target] || 1), required);
+      changed = true;
+    }
+    if (!changed) continue;
+
+    // Check if ALL objectives are now satisfied
+    const killObjs       = objectives.filter(obj => obj.type === 'kill');
+    const delObjs2       = objectives.filter(obj => obj.type === 'deliver');
+    const allKillsDone   = killObjs.every(obj => (progress.kills && progress.kills[obj.target] || 0) >= (parseInt(obj.count) || 1));
+    const allCollDone    = collectionObjs.every(obj => (progress.collection[obj.target] || 0) >= (parseInt(obj.count) || 1));
+    const allDelDone2    = delObjs2.every(obj => progress.deliveries && progress.deliveries[String(obj.target_npc_id)]);
+    const otherObjs      = objectives.filter(obj => obj.type !== 'kill' && !_isCollectionObj(obj) && obj.type !== 'deliver');
+    const questDone      = allKillsDone && allCollDone && allDelDone2 && otherObjs.length === 0;
+
+    if (questDone) {
+      if (row.return_to_npc) {
+        progress.ready_to_turn_in = true;
+        await db.query('UPDATE character_quests SET progress_json = ? WHERE id = ?', [JSON.stringify(progress), row.cq_id]);
+        let npcName = '';
+        if (row.npc_id) {
+          const npc = await db.queryOne('SELECT name FROM npcs WHERE id = ?', [row.npc_id]);
+          if (npc) npcName = npc.name;
+        }
+        if (row.tracked) {
+          const objsWithProgress = _attachProgress(objectives, progress);
+          ws.send(JSON.stringify({ type: 'quest_kill_progress', data: { questId: row.quest_id, objectives: objsWithProgress } }));
+        }
+        ws.send(JSON.stringify({ type: 'quest_ready', data: { questId: row.quest_id, questName: row.quest_name, npcName } }));
+      } else {
+        await db.query('UPDATE character_quests SET progress_json = ?, status = ?, updated_at = NOW() WHERE id = ?',
+          [JSON.stringify(progress), 'completed', row.cq_id]);
+        const questFull = { id: row.quest_id, name: row.quest_name, rewards_json: row.rewards_json, sp_reward: row.sp_reward };
+        const rewardData = await awardQuestRewards(charId, questFull, ws);
+        ws.send(JSON.stringify({ type: 'quest_completed', data: { questId: row.quest_id, questName: row.quest_name, rewards: rewardData } }));
+      }
+    } else {
+      await db.query('UPDATE character_quests SET progress_json = ? WHERE id = ?', [JSON.stringify(progress), row.cq_id]);
+      if (row.tracked) {
+        const objsWithProgress = _attachProgress(objectives, progress);
+        ws.send(JSON.stringify({ type: 'quest_kill_progress', data: { questId: row.quest_id, objectives: objsWithProgress } }));
+      }
+    }
+  }
+}
+
+// Attach kill + collection progress to an objectives array for UI display
+function _isCollectionObj(obj) { return obj.type === 'gather' || obj.type === 'collection'; }
+
+function _attachProgress(objectives, progress) {
+  return objectives.map(obj => {
+    if (obj.type === 'kill' && obj.target)
+      return Object.assign({}, obj, { progress: (progress.kills && progress.kills[obj.target]) || 0 });
+    if (_isCollectionObj(obj) && obj.target)
+      return Object.assign({}, obj, { progress: (progress.collection && progress.collection[obj.target]) || 0 });
+    if (obj.type === 'deliver' && obj.target_npc_id)
+      return Object.assign({}, obj, { progress: (progress.deliveries && progress.deliveries[String(obj.target_npc_id)]) ? 1 : 0, count: 1 });
+    return obj;
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -776,6 +1438,8 @@ function handleMessage(ws, clientId, message, wss, clients) {
         break;
       }
       if (client) client.characterId = characterId;
+      // Clear stale combat state from any previous session
+      if (mobCombat.isInCombat(characterId)) mobCombat.endCombat(characterId);
 
       // Check character lock before allowing join (must complete before proceeding)
       (async () => {
@@ -795,13 +1459,13 @@ function handleMessage(ws, clientId, message, wss, clients) {
         } catch (e) { /* allow join if lock check fails */ }
 
       Promise.all([
-        db.queryOne('SELECT name, race, class, level, exp, health, mana, max_health, max_mana, strength, agility, intelligence, wisdom, constitution, charisma, admin_level, user_id FROM characters WHERE id = ?', [characterId]),
+        db.queryOne('SELECT name, race, class, level, exp, health, mana, max_health, max_mana, strength, agility, intelligence, wisdom, constitution, charisma, admin_level, user_id, currency_gold, currency_silver, currency_copper, stat_points FROM characters WHERE id = ?', [characterId]),
         getCharacterLocation(characterId, { includeViewport: true }),
         db.query(
           `SELECT inv.id AS inventory_id, inv.item_id, inv.quantity, inv.equipped,
                   inv.slot_position, inv.equipment_slot,
                   i.name, i.description, i.type, i.equip_slot, i.weight,
-                  i.value_copper, i.stats_json, i.rarity, i.icon, i.max_stack_size
+                  i.value_copper, i.stats_json, i.rarity, i.icon, i.image_filename, i.max_stack_size
            FROM inventory inv
            JOIN items i ON inv.item_id = i.id
            WHERE inv.character_id = ?
@@ -831,16 +1495,24 @@ function handleMessage(ws, clientId, message, wss, clients) {
               maxHealth: char.max_health || 100,
               mana:      char.mana      || 50,
               maxMana:   char.max_mana  || 50,
-              exp:       char.exp       || 0,
-              str:       char.strength      || 10,
-              agi:       char.agility       || 10,
-              int:       char.intelligence  || 10,
-              wis:       char.wisdom        || 10,
-              vit:       char.constitution  || 10,
-              lck:       char.charisma      || 10,
+              exp:           char.exp       || 0,
+              expToNext:     mobCombat.expToNextLevel(char.level || 1),
+              str:           char.strength     || 10,
+              agi:           char.agility      || 10,
+              int:           char.intelligence || 10,
+              wis:           char.wisdom       || 10,
+              vit:           char.constitution || 10,
+              lck:           char.charisma     || 10,
+              currencyCopper: ((char.currency_gold||0)*10000) + ((char.currency_silver||0)*100) + (char.currency_copper||0),
+              statPoints:     char.stat_points     || 0,
             }
           }));
         }
+        // Send game settings (FOW radius, etc.) so client can configure itself
+        serverSettings.getAll().then(settings => {
+          ws.send(JSON.stringify({ type: 'game_settings', data: _buildGameSettings(settings) }));
+        }).catch(() => {});
+
         // Send sprite catalog so client can preload all tile images
         db.query('SELECT id, filename FROM tile_sprites ORDER BY id ASC').then(sprites => {
           if (sprites.length) {
@@ -850,8 +1522,27 @@ function handleMessage(ws, clientId, message, wss, clients) {
 
         // Send inventory
         const invItems = (invRows || []).map(mapInvRow);
-
         ws.send(JSON.stringify({ type: 'inventory_update', items: invItems }));
+
+        // Send tracked quests
+        db.query(
+          `SELECT cq.quest_id AS id, q.name, q.requirements_json, cq.progress_json
+           FROM character_quests cq
+           JOIN quests q ON q.id = cq.quest_id
+           WHERE cq.character_id = ? AND cq.status = 'in_progress' AND cq.tracked = 1`,
+          [characterId]
+        ).then(trackedRows => {
+          if (!trackedRows || !trackedRows.length) return;
+          const quests = trackedRows.map(q => {
+            let reqs = {};
+            try { reqs = typeof q.requirements_json === 'string' ? JSON.parse(q.requirements_json) : (q.requirements_json || {}); } catch (e) {}
+            let prog = {};
+            try { prog = typeof q.progress_json === 'string' ? JSON.parse(q.progress_json) : (q.progress_json || {}); } catch (e) {}
+            const objectives = _attachProgress(reqs.objectives || [], prog);
+            return { id: q.id, name: q.name, objectives };
+          });
+          ws.send(JSON.stringify({ type: 'tracked_quests', quests }));
+        }).catch(() => {});
         if (loc) {
           if (client) { client.locationId = loc.locationId; client.mapId = loc.mapId; client.x = loc.x; client.y = loc.y; }
           ws.send(JSON.stringify({ type: 'location_update', data: loc }));
@@ -871,6 +1562,8 @@ function handleMessage(ws, clientId, message, wss, clients) {
             exits: [], npcs: []
           }}));
         }
+        // Send current game time so the UI shows the right time on join
+        ws.send(JSON.stringify({ type: 'time_update', data: timeOfDay.getCurrentTime() }));
       }).catch(() => {});
       })(); // end async IIFE for join
       break;
@@ -909,6 +1602,55 @@ function handleMessage(ws, clientId, message, wss, clients) {
         getCharacterLocation(charId).then(loc => {
           if (loc) ws.send(JSON.stringify({ type: 'location_update', data: loc }));
         }).catch(() => {});
+      } else if (cmdLower === 'flee') {
+        if (!mobCombat.isInCombat(charId)) {
+          ws.send(JSON.stringify({ type: 'output', data: { text: 'You are not in combat.' } }));
+        } else {
+          const fleeResult = mobCombat.processFlee(charId);
+          if (fleeResult.error) {
+            ws.send(JSON.stringify({ type: 'output', data: { text: fleeResult.error } }));
+          } else if (fleeResult.combatEnded) {
+            const c = fleeResult.combat;
+            mobCombat.savePlayerHealth(charId, c.playerHp).catch(() => {});
+            mobCombat.endCombat(charId);
+            ws.send(JSON.stringify({
+              type: 'combat_ended',
+              data: { result: 'fled', xpGained: 0, playerHp: c.playerHp, playerMaxHp: c.playerMaxHp, log: [fleeResult.message] }
+            }));
+          } else {
+            // Failed flee — mob counter-attacks
+            ws.send(JSON.stringify({
+              type: 'combat_update',
+              data: { enemyHp: fleeResult.combat.mobHp, enemyMaxHp: fleeResult.combat.mobMaxHp,
+                      playerHp: fleeResult.combat.playerHp, playerMaxHp: fleeResult.combat.playerMaxHp,
+                      isPlayerTurn: false, log: [fleeResult.message] }
+            }));
+            setTimeout(async () => {
+              if (!mobCombat.isInCombat(charId)) return;
+              const mobResult = mobCombat.processMobTurn(charId);
+              if (mobResult.error) return;
+              const c2 = mobResult.combat;
+              if (mobResult.combatEnded) {
+                if (mobResult.endReason === 'player_defeated') {
+                  await handlePlayerDeath(ws, charId, c2.playerMaxHp, [mobResult.result.message]);
+                } else {
+                  await mobCombat.savePlayerHealth(charId, c2.playerHp);
+                  mobCombat.endCombat(charId);
+                  ws.send(JSON.stringify({ type: 'combat_ended', data: {
+                    result: 'mob_fled', xpGained: 0, playerHp: c2.playerHp,
+                    playerMaxHp: c2.playerMaxHp, log: [mobResult.result.message]
+                  }}));
+                }
+                return;
+              }
+              ws.send(JSON.stringify({ type: 'combat_update', data: {
+                enemyHp: c2.mobHp, enemyMaxHp: c2.mobMaxHp,
+                playerHp: c2.playerHp, playerMaxHp: c2.playerMaxHp,
+                isPlayerTurn: true, log: [mobResult.result.message]
+              }}));
+            }, 1000);
+          }
+        }
       } else if (MOVE_DIRS[cmdLower]) {
         const dir = MOVE_DIRS[cmdLower];
         handleMove(ws, clientId, client, charId, dir, clients).catch(() => {});
@@ -961,13 +1703,15 @@ function handleMessage(ws, clientId, message, wss, clients) {
             const charId = client && client.characterId;
             if (!loc || !charId) return;
             const npc = await db.queryOne(
-              'SELECT id, name, description, dialogue_json, shop_inventory_json FROM npcs WHERE location_id = ? AND LOWER(name) = LOWER(?)',
+              'SELECT id, name, description, dialogue_json, shop_inventory_json FROM npcs WHERE COALESCE(current_location_id, location_id) = ? AND LOWER(name) = LOWER(?)',
               [loc, npcName]
             );
             if (!npc) {
               ws.send(JSON.stringify({ type: 'output', data: { text: `There is no one called "${npcName}" here.` } }));
               return;
             }
+            // Hold wandering NPC in place while the player is talking to them
+            npcMovement.holdNpc(npc.id);
             // Parse conversation buttons (version 2 format)
             let buttons = [];
             if (npc.dialogue_json) {
@@ -985,19 +1729,63 @@ function handleMessage(ws, clientId, message, wss, clients) {
               } catch (e) {}
             }
             // Fetch available quests linked to this NPC for this character
-            const questRows = await db.query(
-              `SELECT q.id, q.name, q.description, q.rewards_json
-               FROM quests q
-               LEFT JOIN character_quests cq ON cq.quest_id = q.id AND cq.character_id = ?
-               WHERE q.npc_id = ? AND q.is_hidden = 0
-                 AND (cq.id IS NULL OR (q.repeatable = 1 AND cq.status = 'completed'))`,
-              [charId, npc.id]
-            );
+            const [questRows, turnInRows, activeRows] = await Promise.all([
+              db.query(
+                `SELECT q.id, q.name, q.description, q.rewards_json
+                 FROM quests q
+                 LEFT JOIN character_quests cq ON cq.quest_id = q.id AND cq.character_id = ?
+                 WHERE q.npc_id = ? AND q.is_hidden = 0
+                   AND (cq.id IS NULL OR (q.repeatable = 1 AND cq.status = 'completed'))`,
+                [charId, npc.id]
+              ),
+              db.query(
+                `SELECT q.id, q.name, q.rewards_json, q.sp_reward
+                 FROM character_quests cq
+                 JOIN quests q ON q.id = cq.quest_id
+                 WHERE cq.character_id = ? AND cq.status = 'in_progress' AND q.npc_id = ?
+                   AND JSON_EXTRACT(cq.progress_json, '$.ready_to_turn_in') = true`,
+                [charId, npc.id]
+              ),
+              // Active quests with unfinished deliver objectives targeting this NPC
+              db.query(
+                `SELECT q.id, q.name, q.requirements_json, cq.progress_json
+                 FROM character_quests cq
+                 JOIN quests q ON q.id = cq.quest_id
+                 WHERE cq.character_id = ? AND cq.status = 'in_progress'`,
+                [charId]
+              )
+            ]);
             const availableQuests = questRows.map(q => {
               let rewards = {};
               try { rewards = q.rewards_json ? (typeof q.rewards_json === 'string' ? JSON.parse(q.rewards_json) : q.rewards_json) : {}; } catch(e) {}
               return { id: q.id, name: q.name, description: q.description || '', rewards };
             });
+            const turnInQuests = (turnInRows || []).map(q => {
+              let rewards = {};
+              try { rewards = q.rewards_json ? (typeof q.rewards_json === 'string' ? JSON.parse(q.rewards_json) : q.rewards_json) : {}; } catch(e) {}
+              return { id: q.id, name: q.name, rewards };
+            });
+            // Delivery quests: active quests with a deliver objective targeting this NPC ID
+            const deliveryQuests = [];
+            for (const row of (activeRows || [])) {
+              let reqs = {}, prog = {};
+              try { reqs = typeof row.requirements_json === 'string' ? JSON.parse(row.requirements_json) : (row.requirements_json || {}); } catch (e) {}
+              try { prog = typeof row.progress_json === 'string' ? JSON.parse(row.progress_json) : (row.progress_json || {}); } catch (e) {}
+              const delivObjs = (reqs.objectives || []).filter(obj =>
+                obj.type === 'deliver' &&
+                parseInt(obj.target_npc_id) === npc.id &&
+                !(prog.deliveries && prog.deliveries[String(obj.target_npc_id)])
+              );
+              for (const obj of delivObjs) {
+                deliveryQuests.push({
+                  questId:     row.id,
+                  questName:   row.name,
+                  giveItem:    obj.give_item    || null,
+                  receiveItem: obj.receive_item || null,
+                  description: obj.description  || null
+                });
+              }
+            }
             ws.send(JSON.stringify({
               type: 'npc_talk',
               data: {
@@ -1006,7 +1794,9 @@ function handleMessage(ws, clientId, message, wss, clients) {
                 description: npc.description || '',
                 buttons,
                 hasShop,
-                availableQuests
+                availableQuests,
+                turnInQuests,
+                deliveryQuests
               }
             }));
           })().catch(() => {});
@@ -1016,7 +1806,7 @@ function handleMessage(ws, clientId, message, wss, clients) {
       } else if (cmdLower === 'rest') {
         ws.send(JSON.stringify({ type: 'output', data: { text: 'You sit down and rest for a moment, recovering your strength.' } }));
       } else {
-        ws.send(JSON.stringify({ type: 'output', data: { text: 'Unknown command: /' + cmdLower + '. Try: /look, /n, /s, /e, /w, /talk <name>, /search, /rest, /shout <message>' } }));
+        ws.send(JSON.stringify({ type: 'output', data: { text: 'Unknown command: /' + cmdLower + '. Try: /look, /n, /s, /e, /w, /talk <name>, /flee, /search, /rest, /shout <message>' } }));
       }
       break;
     }
@@ -1045,6 +1835,33 @@ function handleMessage(ws, clientId, message, wss, clients) {
       break;
     }
 
+    case 'inv_use': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const invId = message.data && message.data.inventoryId;
+      if (!invId) break;
+      (async () => {
+        const result = await itemUseService.useItem(charId, invId);
+        if (!result.success) {
+          ws.send(JSON.stringify({ type: 'output', data: { text: result.error || 'Cannot use that.' } }));
+          return;
+        }
+        // Show use message in chat
+        ws.send(JSON.stringify({ type: 'output', data: { text: result.message || `You use ${result.itemName}.` } }));
+        // Update HP/mana in sidebar if changed
+        if (result.healthChange || result.manaChange) {
+          const char = await db.queryOne('SELECT health, max_health, mana, max_mana FROM characters WHERE id = ?', [charId]);
+          if (char) ws.send(JSON.stringify({ type: 'stat_update', data: { health: char.health, maxHealth: char.max_health, mana: char.mana, maxMana: char.max_mana } }));
+        }
+        // Refresh inventory so quantity updates / item disappears
+        await sendInventory(ws, charId);
+      })().catch(err => {
+        console.error('[inv_use]', err.message);
+        ws.send(JSON.stringify({ type: 'output', data: { text: 'Failed to use item.' } }));
+      });
+      break;
+    }
+
     case 'inv_sort': {
       const charId = client && client.characterId;
       if (!charId) break;
@@ -1066,7 +1883,7 @@ function handleMessage(ws, clientId, message, wss, clients) {
       const questId = message.data && message.data.questId;
       if (!questId) break;
       (async () => {
-        const quest = await db.queryOne('SELECT id, name FROM quests WHERE id = ?', [questId]);
+        const quest = await db.queryOne('SELECT id, name, requirements_json FROM quests WHERE id = ?', [questId]);
         if (!quest) {
           ws.send(JSON.stringify({ type: 'quest_accept_result', data: { success: false, message: 'Quest not found.' } }));
           return;
@@ -1080,12 +1897,1125 @@ function handleMessage(ws, clientId, message, wss, clients) {
           return;
         }
         if (existing) {
-          await db.query('UPDATE character_quests SET status = ?, updated_at = NOW() WHERE id = ?', ['active', existing.id]);
+          // Re-accepting a repeatable quest: reset progress and tracking
+          await db.query(
+            'UPDATE character_quests SET status = ?, progress_json = NULL, tracked = 0, updated_at = NOW() WHERE id = ?',
+            ['in_progress', existing.id]
+          );
         } else {
-          await db.query('INSERT INTO character_quests (character_id, quest_id, status) VALUES (?, ?, ?)', [charId, questId, 'active']);
+          await db.query('INSERT INTO character_quests (character_id, quest_id, status) VALUES (?, ?, ?)', [charId, questId, 'in_progress']);
         }
-        ws.send(JSON.stringify({ type: 'quest_accept_result', data: { success: true, questName: quest.name } }));
+        let requirements = {};
+        try { requirements = typeof quest.requirements_json === 'string' ? JSON.parse(quest.requirements_json) : (quest.requirements_json || {}); } catch (e) {}
+
+        // Grant start items if any
+        const startItems = Array.isArray(requirements.start_items) ? requirements.start_items : [];
+        const grantedItems = [];
+        const missingItems = [];
+        for (const itemName of startItems) {
+          if (!itemName) continue;
+          const itemRow = await db.queryOne('SELECT id, name FROM items WHERE name = ? LIMIT 1', [itemName]);
+          if (!itemRow) {
+            missingItems.push(itemName);
+            continue;
+          }
+          const slotRow = await db.queryOne(
+            'SELECT COALESCE(MAX(slot_position), -1) + 1 AS next_slot FROM inventory WHERE character_id = ? AND equipped = FALSE',
+            [charId]
+          );
+          await db.query('INSERT INTO inventory (character_id, item_id, quantity, slot_position) VALUES (?, ?, 1, ?)',
+            [charId, itemRow.id, slotRow ? (slotRow.next_slot || 0) : 0]);
+          grantedItems.push(itemRow.name);
+          itemHistoryService.logAction({ characterId: charId, itemId: itemRow.id, itemName: itemRow.name,
+            action: 'quest_start_item', quantity: 1, sourceType: 'quest', sourceId: quest.id, sourceName: quest.name });
+        }
+        if (grantedItems.length) await sendInventory(ws, charId);
+        if (missingItems.length) {
+          // Notify player
+          ws.send(JSON.stringify({ type: 'system_message', data: {
+            message: `Note: The quest item "${missingItems.join('", "')}" could not be found. Please contact an admin.`,
+            style: 'warning'
+          }}));
+          // Get character name for the alert
+          const charRow = await db.queryOne('SELECT name FROM characters WHERE id = ?', [charId]);
+          const charName = charRow ? charRow.name : `#${charId}`;
+          await adminAlertService.createAlert(
+            'missing_quest_item', charId, charName,
+            `${charName} accepted "${quest.name}" but quest start item(s) not found in items table: "${missingItems.join('", "')}"`,
+            { questId: quest.id, questName: quest.name, missingItems }
+          );
+        }
+
+        ws.send(JSON.stringify({ type: 'quest_accept_result', data: { success: true, questId: quest.id, questName: quest.name, requirements, startItems: grantedItems } }));
       })().catch(() => {});
+      break;
+    }
+
+    case 'quest_track': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const questId = message.data && message.data.questId;
+      if (!questId) break;
+      const trackedVal = message.data.tracked ? 1 : 0;
+      (async () => {
+        await db.query(
+          'UPDATE character_quests SET tracked = ? WHERE character_id = ? AND quest_id = ?',
+          [trackedVal, charId, questId]
+        );
+        if (!trackedVal) {
+          ws.send(JSON.stringify({ type: 'quest_track_result', data: { success: true, tracked: false, questId } }));
+          return;
+        }
+        const [quest, cqRow] = await Promise.all([
+          db.queryOne('SELECT id, name, requirements_json FROM quests WHERE id = ?', [questId]),
+          db.queryOne('SELECT progress_json FROM character_quests WHERE character_id = ? AND quest_id = ?', [charId, questId])
+        ]);
+        if (!quest) return;
+        let requirements = {};
+        try { requirements = typeof quest.requirements_json === 'string' ? JSON.parse(quest.requirements_json) : (quest.requirements_json || {}); } catch (e) {}
+        let prog = {};
+        try { prog = cqRow && (typeof cqRow.progress_json === 'string' ? JSON.parse(cqRow.progress_json) : (cqRow.progress_json || {})); } catch (e) {}
+        const objectives = _attachProgress(requirements.objectives || [], prog || {});
+        ws.send(JSON.stringify({ type: 'quest_track_result', data: { success: true, tracked: true, questId, questName: quest.name, objectives } }));
+      })().catch(() => {});
+      break;
+    }
+
+    case 'request_journal': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        const char  = await db.queryOne('SELECT level FROM characters WHERE id = ?', [charId]);
+        const level = (char && char.level) || 1;
+        const rows  = await db.query(
+          `SELECT a.id, a.name, a.description, a.min_level, a.requirements_json, a.rewards_json,
+                  ca.progress_json, ca.unlocked_at, ca.tracked
+           FROM achievements a
+           LEFT JOIN character_achievements ca ON ca.achievement_id = a.id AND ca.character_id = ?
+           WHERE a.min_level <= ? AND (a.is_hidden = 0 OR ca.unlocked_at IS NOT NULL)
+           ORDER BY a.min_level ASC, a.name ASC`,
+          [charId, level]
+        );
+        const achievements = rows.map(r => {
+          const req = typeof r.requirements_json === 'string' ? JSON.parse(r.requirements_json || '{}') : (r.requirements_json || {});
+          const rew = typeof r.rewards_json     === 'string' ? JSON.parse(r.rewards_json     || '{}') : (r.rewards_json     || {});
+          const prg = typeof r.progress_json    === 'string' ? JSON.parse(r.progress_json    || '{}') : (r.progress_json    || {});
+          return {
+            id: r.id, name: r.name, description: r.description, min_level: r.min_level,
+            type: req.type || 'kill', target_name: req.target_name || null,
+            required: parseInt(req.count) || 1, current: prg.count || 0,
+            unlocked: !!r.unlocked_at, unlocked_at: r.unlocked_at || null,
+            tracked: !!r.tracked, rewards: rew
+          };
+        });
+        ws.send(JSON.stringify({ type: 'journal_data', achievements }));
+      })().catch(() => {});
+      break;
+    }
+
+    case 'request_quests': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        const rows = await db.query(
+          `SELECT q.id, q.name, q.description, q.requirements_json,
+                  cq.status, cq.progress_json, cq.tracked
+           FROM quests q
+           JOIN character_quests cq ON cq.quest_id = q.id AND cq.character_id = ?
+           WHERE cq.status IN ('in_progress', 'completed')
+           ORDER BY cq.status ASC, q.name ASC`,
+          [charId]
+        );
+        const quests = rows.map(r => {
+          const reqs = typeof r.requirements_json === 'string' ? JSON.parse(r.requirements_json || '{}') : (r.requirements_json || {});
+          const prog = typeof r.progress_json     === 'string' ? JSON.parse(r.progress_json     || '{}') : (r.progress_json     || {});
+          const objectives = (reqs.objectives || []).map((obj, i) => ({
+            description: obj.description || ((obj.type || '') + ' ' + (obj.target || '')).trim(),
+            type: obj.type || '', target: obj.target || '',
+            count: obj.count || 1,
+            current: (obj.type === 'kill' && prog.kills && obj.target && prog.kills[obj.target])
+                  || (_isCollectionObj(obj) && prog.collection && obj.target && prog.collection[obj.target])
+                  || (obj.type === 'deliver' && prog.deliveries && prog.deliveries[String(obj.target_npc_id)] ? 1 : 0)
+                  || (prog[i] && prog[i].current) || 0
+          }));
+          return { id: r.id, name: r.name, description: r.description, status: r.status, tracked: !!r.tracked, objectives };
+        });
+        ws.send(JSON.stringify({ type: 'quests_data', quests }));
+      })().catch(() => {});
+      break;
+    }
+
+    case 'quest_abandon': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const questId = message.data && message.data.questId;
+      if (!questId) break;
+      (async () => {
+        const cq = await db.queryOne(
+          'SELECT id FROM character_quests WHERE character_id = ? AND quest_id = ? AND status = ?',
+          [charId, questId, 'in_progress']
+        );
+        if (!cq) {
+          ws.send(JSON.stringify({ type: 'quest_abandon_result', data: { success: false, message: 'Quest not found or not active.' } }));
+          return;
+        }
+        await db.query('DELETE FROM character_quests WHERE id = ?', [cq.id]);
+        ws.send(JSON.stringify({ type: 'quest_abandon_result', data: { success: true, questId } }));
+      })().catch(() => {
+        ws.send(JSON.stringify({ type: 'quest_abandon_result', data: { success: false, message: 'Failed to abandon quest.' } }));
+      });
+      break;
+    }
+
+    case 'get_contact_categories': {
+      (async () => {
+        const cats = await contactCategoryService.getCategories({ activeOnly: true });
+        ws.send(JSON.stringify({ type: 'contact_categories', data: { categories: cats } }));
+      })().catch(() => {
+        ws.send(JSON.stringify({ type: 'contact_categories', data: { categories: [] } }));
+      });
+      break;
+    }
+
+    case 'contact_admin': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const d = message.data || {};
+      const category     = d.category     ? String(d.category).slice(0, 50)     : 'other';
+      const categoryName = d.categoryName ? String(d.categoryName).slice(0, 100) : 'Other';
+      const playerMsg    = d.message      ? String(d.message).slice(0, 1000)     : '';
+      const questId      = d.questId      ? parseInt(d.questId)                  : null;
+      const questName    = d.questName    ? String(d.questName).slice(0, 200)    : null;
+      const playerName   = d.playerName   ? String(d.playerName).slice(0, 100)   : null;
+      if (!playerMsg.trim() && !questName && !playerName) break;
+      (async () => {
+        const charRow = await db.queryOne('SELECT name FROM characters WHERE id = ?', [charId]);
+        const charName = charRow ? charRow.name : `#${charId}`;
+        // Create support ticket
+        const ticketId = await supportTicketService.createTicket({
+          characterId: charId, characterName: charName,
+          category, categoryName, followUpType: d.followUpType || null,
+          questId, questName, playerName, message: playerMsg || '(no message)'
+        });
+        // Also create admin alert so the bell rings
+        let summary = `[${categoryName}] ${charName} opened support ticket #${ticketId}.`;
+        if (questName) summary += ` Quest: "${questName}".`;
+        if (playerName) summary += ` Player: "${playerName}".`;
+        if (playerMsg) summary += ` "${playerMsg.slice(0, 120)}${playerMsg.length > 120 ? '…' : ''}"`;
+        await adminAlertService.createAlert(
+          'player_report', charId, charName, summary,
+          { ticketId, category, categoryName, questId, questName, playerName, message: playerMsg }
+        );
+        // Push new ticket to admin dashboard in real-time
+        const newTicket = await supportTicketService.getTicketById(ticketId);
+        if (newTicket) adminEvents.emit('ticket:created', { ticket: newTicket });
+        ws.send(JSON.stringify({ type: 'contact_admin_result', data: {
+          success: true, ticketId,
+          message: `Ticket #${ticketId} submitted. You can track its status in the Support window.`
+        }}));
+      })().catch(() => {
+        ws.send(JSON.stringify({ type: 'contact_admin_result', data: { success: false, message: 'Failed to submit ticket.' } }));
+      });
+      break;
+    }
+
+    case 'ticket_add_message': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const d = message.data || {};
+      const ticketId = parseInt(d.ticketId);
+      const msgText  = d.message ? String(d.message).slice(0, 2000).trim() : '';
+      if (!ticketId || !msgText) break;
+      (async () => {
+        // Verify ticket belongs to this character
+        const ticket = await supportTicketService.getTicketById(ticketId);
+        if (!ticket || Number(ticket.character_id) !== charId) {
+          ws.send(JSON.stringify({ type: 'ticket_message_result', data: { success: false, ticketId, message: 'Ticket not found.' } }));
+          return;
+        }
+        if (ticket.status === 'resolved' || ticket.status === 'closed') {
+          ws.send(JSON.stringify({ type: 'ticket_message_result', data: { success: false, ticketId, message: 'Ticket is already closed.' } }));
+          return;
+        }
+        const charRow = await db.queryOne('SELECT name FROM characters WHERE id = ?', [charId]);
+        const charName = charRow ? charRow.name : `#${charId}`;
+        await supportTicketService.addThreadMessage(ticketId, { from: 'player', name: charName, message: msgText });
+        const updated = await supportTicketService.getTicketById(ticketId);
+        if (updated) adminEvents.emit('ticket:replied', { ticket: updated });
+        ws.send(JSON.stringify({ type: 'ticket_message_result', data: { success: true, ticketId } }));
+        // Refresh their open tickets
+        const tickets = await supportTicketService.getTicketsForCharacter(charId, { resolved: false });
+        const unread  = await supportTicketService.getUnreadCountForCharacter(charId);
+        ws.send(JSON.stringify({ type: 'my_tickets_data', data: { tickets, unread } }));
+      })().catch(err => {
+        console.error('[ticket_add_message]', err);
+        ws.send(JSON.stringify({ type: 'ticket_message_result', data: { success: false, ticketId, message: 'Failed to send message.' } }));
+      });
+      break;
+    }
+
+    case 'get_my_tickets': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const resolved = message.data && message.data.resolved;
+      (async () => {
+        const tickets = await supportTicketService.getTicketsForCharacter(charId, { resolved: !!resolved });
+        const unread  = await supportTicketService.getUnreadCountForCharacter(charId);
+        ws.send(JSON.stringify({ type: 'my_tickets_data', data: { tickets, unread } }));
+      })().catch(() => {
+        ws.send(JSON.stringify({ type: 'my_tickets_data', data: { tickets: [], unread: 0 } }));
+      });
+      break;
+    }
+
+    case 'mark_tickets_read': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      supportTicketService.markReadByCharacter(charId).catch(() => {});
+      break;
+    }
+
+    case 'achievement_track': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const achId   = message.data && message.data.achievementId;
+      const tracked = message.data && message.data.tracked ? 1 : 0;
+      if (!achId) break;
+      (async () => {
+        await db.query(
+          `INSERT INTO character_achievements (character_id, achievement_id, progress_json, tracked)
+           VALUES (?, ?, '{}', ?)
+           ON DUPLICATE KEY UPDATE tracked = VALUES(tracked)`,
+          [charId, achId, tracked]
+        );
+        ws.send(JSON.stringify({ type: 'achievement_track_result', data: { success: true, achievementId: achId, tracked: !!tracked } }));
+      })().catch(() => {});
+      break;
+    }
+
+    case 'quest_delivery': {
+      // Player is delivering an item to an NPC as part of a quest
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const { questId: delQuestId, npcId: delNpcId } = message.data || {};
+      if (!delQuestId || !delNpcId) break;
+      (async () => {
+        const [cq, questRow] = await Promise.all([
+          db.queryOne('SELECT id, status, progress_json FROM character_quests WHERE character_id = ? AND quest_id = ?', [charId, delQuestId]),
+          db.queryOne('SELECT id, name, requirements_json, rewards_json, sp_reward, return_to_npc, npc_id FROM quests WHERE id = ?', [delQuestId])
+        ]);
+        if (!cq || cq.status !== 'in_progress' || !questRow) {
+          ws.send(JSON.stringify({ type: 'quest_delivery_result', data: { success: false, message: 'Quest not active.' } }));
+          return;
+        }
+        let reqs = {}, prog = {};
+        try { reqs = typeof questRow.requirements_json === 'string' ? JSON.parse(questRow.requirements_json) : (questRow.requirements_json || {}); } catch (e) {}
+        try { prog = typeof cq.progress_json === 'string' ? JSON.parse(cq.progress_json) : (cq.progress_json || {}); } catch (e) {}
+
+        // Find the matching unfinished deliver objective for this NPC
+        const obj = (reqs.objectives || []).find(o =>
+          o.type === 'deliver' &&
+          parseInt(o.target_npc_id) === parseInt(delNpcId) &&
+          !(prog.deliveries && prog.deliveries[String(o.target_npc_id)])
+        );
+        if (!obj) {
+          ws.send(JSON.stringify({ type: 'quest_delivery_result', data: { success: false, message: 'Nothing to deliver here.' } }));
+          return;
+        }
+
+        // Check player has the required give_item
+        if (obj.give_item) {
+          const invRow = await db.queryOne(
+            `SELECT inv.id, inv.quantity FROM inventory inv
+             JOIN items i ON i.id = inv.item_id
+             WHERE inv.character_id = ? AND i.name = ? AND inv.equipped = FALSE LIMIT 1`,
+            [charId, obj.give_item]
+          );
+          if (!invRow) {
+            ws.send(JSON.stringify({ type: 'quest_delivery_result', data: { success: false, message: `You need ${obj.give_item} to complete this delivery.` } }));
+            return;
+          }
+          // Remove 1 of give_item from inventory
+          if (invRow.quantity <= 1) {
+            await db.query('DELETE FROM inventory WHERE id = ?', [invRow.id]);
+          } else {
+            await db.query('UPDATE inventory SET quantity = quantity - 1 WHERE id = ?', [invRow.id]);
+          }
+        }
+
+        // Give receive_item to player
+        if (obj.receive_item) {
+          const itemRow = await db.queryOne('SELECT id, max_stack_size FROM items WHERE name = ? LIMIT 1', [obj.receive_item]);
+          if (itemRow) {
+            const slotRow = await db.queryOne(
+              'SELECT COALESCE(MAX(slot_position), -1) + 1 AS next_slot FROM inventory WHERE character_id = ? AND equipped = FALSE',
+              [charId]
+            );
+            await db.query('INSERT INTO inventory (character_id, item_id, quantity, slot_position) VALUES (?, ?, 1, ?)',
+              [charId, itemRow.id, slotRow ? (slotRow.next_slot || 0) : 0]);
+          }
+        }
+
+        // Mark this deliver objective complete
+        if (!prog.deliveries) prog.deliveries = {};
+        prog.deliveries[String(delNpcId)] = true;
+
+        // Check if all objectives done
+        const objectives = reqs.objectives || [];
+        const killObjs   = objectives.filter(o => o.type === 'kill');
+        const collObjs   = objectives.filter(o => _isCollectionObj(o));
+        const delObjs    = objectives.filter(o => o.type === 'deliver');
+        const otherObjs  = objectives.filter(o => o.type !== 'kill' && !_isCollectionObj(o) && o.type !== 'deliver');
+        const allKills   = killObjs.every(o => (prog.kills && prog.kills[o.target] || 0) >= (parseInt(o.count) || 1));
+        const allColl    = collObjs.every(o => (prog.collection && prog.collection[o.target] || 0) >= (parseInt(o.count) || 1));
+        const allDel     = delObjs.every(o => prog.deliveries && prog.deliveries[String(o.target_npc_id)]);
+        const questDone  = allKills && allColl && allDel && otherObjs.length === 0;
+
+        if (questDone && questRow.return_to_npc) {
+          prog.ready_to_turn_in = true;
+          await db.query('UPDATE character_quests SET progress_json = ? WHERE id = ?', [JSON.stringify(prog), cq.id]);
+          let npcName = '';
+          if (questRow.npc_id) {
+            const npc = await db.queryOne('SELECT name FROM npcs WHERE id = ?', [questRow.npc_id]);
+            if (npc) npcName = npc.name;
+          }
+          ws.send(JSON.stringify({ type: 'quest_delivery_result', data: {
+            success: true, questId: delQuestId,
+            gaveItem: obj.give_item || null, receivedItem: obj.receive_item || null,
+            objectives: _attachProgress(objectives, prog)
+          }}));
+          ws.send(JSON.stringify({ type: 'quest_ready', data: { questId: delQuestId, questName: questRow.name, npcName } }));
+        } else if (questDone) {
+          await db.query('UPDATE character_quests SET progress_json = ?, status = ?, updated_at = NOW() WHERE id = ?',
+            [JSON.stringify(prog), 'completed', cq.id]);
+          const rewardData = await awardQuestRewards(charId, questRow, ws);
+          ws.send(JSON.stringify({ type: 'quest_delivery_result', data: {
+            success: true, questId: delQuestId,
+            gaveItem: obj.give_item || null, receivedItem: obj.receive_item || null,
+            objectives: _attachProgress(objectives, prog)
+          }}));
+          ws.send(JSON.stringify({ type: 'quest_completed', data: { questId: delQuestId, questName: questRow.name, rewards: rewardData } }));
+        } else {
+          await db.query('UPDATE character_quests SET progress_json = ? WHERE id = ?', [JSON.stringify(prog), cq.id]);
+          ws.send(JSON.stringify({ type: 'quest_delivery_result', data: {
+            success: true, questId: delQuestId,
+            gaveItem: obj.give_item || null, receivedItem: obj.receive_item || null,
+            objectives: _attachProgress(objectives, prog)
+          }}));
+        }
+
+        await sendInventory(ws, charId);
+      })().catch(err => {
+        console.error('[quest_delivery]', err);
+        ws.send(JSON.stringify({ type: 'quest_delivery_result', data: { success: false, message: 'Delivery failed.' } }));
+      });
+      break;
+    }
+
+    case 'quest_turn_in': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const questId = message.data && message.data.questId;
+      if (!questId) break;
+      (async () => {
+        const cq = await db.queryOne(
+          'SELECT id, status, progress_json FROM character_quests WHERE character_id = ? AND quest_id = ?',
+          [charId, questId]
+        );
+        if (!cq || cq.status !== 'in_progress') {
+          ws.send(JSON.stringify({ type: 'quest_turn_in_result', data: { success: false, message: 'Quest not found or not active.' } }));
+          return;
+        }
+        const questFull = await db.queryOne(
+          'SELECT id, name, rewards_json, sp_reward, requirements_json FROM quests WHERE id = ?', [questId]
+        );
+        if (!questFull) return;
+
+        // If quest requires a return_item, check and consume it
+        let reqs = {};
+        try { reqs = typeof questFull.requirements_json === 'string' ? JSON.parse(questFull.requirements_json) : (questFull.requirements_json || {}); } catch (e) {}
+        if (reqs.return_item) {
+          const invRow = await db.queryOne(
+            `SELECT inv.id, inv.quantity FROM inventory inv
+             JOIN items i ON i.id = inv.item_id
+             WHERE inv.character_id = ? AND i.name = ? AND inv.equipped = FALSE LIMIT 1`,
+            [charId, reqs.return_item]
+          );
+          if (!invRow) {
+            ws.send(JSON.stringify({ type: 'quest_turn_in_result', data: { success: false, message: `You still need ${reqs.return_item} to complete this quest.` } }));
+            return;
+          }
+          if (invRow.quantity <= 1) {
+            await db.query('DELETE FROM inventory WHERE id = ?', [invRow.id]);
+          } else {
+            await db.query('UPDATE inventory SET quantity = quantity - 1 WHERE id = ?', [invRow.id]);
+          }
+          await sendInventory(ws, charId);
+        }
+
+        const rewardData = await awardQuestRewards(charId, questFull, ws);
+        await db.query('UPDATE character_quests SET status = ?, updated_at = NOW() WHERE id = ?', ['completed', cq.id]);
+        ws.send(JSON.stringify({ type: 'quest_completed', data: { questId, questName: questFull.name, rewards: rewardData } }));
+      })().catch(() => {});
+      break;
+    }
+
+    case 'get_quest_journal': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        const rows = await db.query(
+          `SELECT cq.quest_id AS id, cq.status, cq.progress_json, cq.completed_at,
+                  q.name, q.description, q.quest_type, q.repeatable, q.requirements_json, q.rewards_json
+           FROM character_quests cq
+           JOIN quests q ON q.id = cq.quest_id
+           WHERE cq.character_id = ? AND cq.status IN ('in_progress', 'completed')
+           ORDER BY cq.updated_at DESC`,
+          [charId]
+        );
+        const quests = (rows || []).map(q => {
+          let reqs = {}, prog = {}, rewards = {};
+          try { reqs = typeof q.requirements_json === 'string' ? JSON.parse(q.requirements_json) : (q.requirements_json || {}); } catch (e) {}
+          try { prog = typeof q.progress_json === 'string' ? JSON.parse(q.progress_json) : (q.progress_json || {}); } catch (e) {}
+          try { rewards = typeof q.rewards_json === 'string' ? JSON.parse(q.rewards_json) : (q.rewards_json || {}); } catch (e) {}
+          const objectives = _attachProgress(reqs.objectives || [], prog);
+          return {
+            id: q.id, name: q.name, description: q.description, quest_type: q.quest_type,
+            repeatable: !!q.repeatable, status: q.status, objectives, rewards,
+            completedAt: q.completed_at, readyToTurnIn: !!prog.ready_to_turn_in
+          };
+        });
+        ws.send(JSON.stringify({ type: 'quest_journal', quests }));
+      })().catch(() => {});
+      break;
+    }
+
+    // ── Mob Combat ────────────────────────────────────────────────────────────
+    case 'combat_initiate': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const mobId = message.data && message.data.mobId;
+      if (!mobId) { ws.send(JSON.stringify({ type: 'error', message: 'No mob specified.' })); break; }
+      const locationId = client && client.locationId;
+      if (!locationId) break;
+      (async () => {
+        const result = await mobCombat.initiateMobCombat(charId, mobId, locationId);
+        if (!result.success) {
+          ws.send(JSON.stringify({ type: 'combat_error', message: result.error }));
+          return;
+        }
+        const c = result.combat;
+        ws.send(JSON.stringify({
+          type: 'combat_started',
+          data: {
+            combatId: c.id,
+            enemyName: c.mobName,
+            enemyLevel: c.mobLevel,
+            enemyHp: c.mobHp,
+            enemyMaxHp: c.mobMaxHp,
+            playerHp: c.playerHp,
+            playerMaxHp: c.playerMaxHp,
+            isPlayerTurn: true,
+            behavior: c.mobBehavior
+          }
+        }));
+        // Notify room
+        broadcastToLocation(locationId, {
+          type: 'chat',
+          data: { type: 'combat', text: `${client.characterName || 'Someone'} engages ${c.mobName} in combat!` }
+        }, clients, clientId);
+      })().catch(err => {
+        console.error('[combat_initiate]', err);
+        ws.send(JSON.stringify({ type: 'combat_error', message: 'Failed to start combat.' }));
+      });
+      break;
+    }
+
+    case 'combat_attack': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        if (!mobCombat.isInCombat(charId)) {
+          ws.send(JSON.stringify({ type: 'combat_error', message: 'You are not in combat.' }));
+          return;
+        }
+        const atkResult = await mobCombat.processAttack(charId);
+        if (atkResult.error) {
+          ws.send(JSON.stringify({ type: 'combat_error', message: atkResult.error }));
+          return;
+        }
+        const c = atkResult.combat;
+
+        if (atkResult.combatEnded && atkResult.endReason === 'player_victory') {
+          // Award XP, save HP, clean up — endCombat ALWAYS runs even if DB ops fail
+          let xpResult = { xpGained: 0, newExp: 0, expToNext: 100, newLevel: 1, levelUps: [] };
+          let lootPayload = null;
+          try {
+            xpResult = await mobCombat.awardMobXp(charId, c);
+            if (xpResult.levelUps.length === 0) {
+              await mobCombat.savePlayerHealth(charId, c.playerHp);
+            }
+            // If leveled up, HP/MP already restored to max in awardMobXp
+            // Remove mob from the world immediately so it vanishes from minimaps
+            await db.query('UPDATE mobs SET current_location_id = NULL WHERE id = ?', [c.mobId]);
+            mobMovement.removeMob(c.mobId);
+            scheduleMobRespawn(c.mobId, c.homeLocationId, c.respawnDelayMs, clients);
+            // Generate loot crate
+            const s = await serverSettings.getAll();
+            const despawnMins = parseInt(s.loot_crate_despawn_minutes || '5', 10);
+            const loot = lootCrateService.generateLoot(c.loot);
+            // Enrich rolled items with names for display in the loot window
+            let namedItems = loot.items;
+            if (loot.items.length > 0) {
+              const itemIds = loot.items.map(i => i.item_id);
+              const itemRows = await db.query(
+                `SELECT id, name FROM items WHERE id IN (${itemIds.map(() => '?').join(',')})`,
+                itemIds
+              );
+              const nameMap = {};
+              itemRows.forEach(r => { nameMap[r.id] = r.name; });
+              namedItems = loot.items.map(i => ({ ...i, name: nameMap[i.item_id] || ('Item #' + i.item_id) }));
+            }
+            const mobXp = (c.loot && c.loot.xp) ? parseInt(c.loot.xp) || 0 : 0;
+            const crate = await lootCrateService.createCrate(c.locationId, loot.items, loot.currencyCopper, c.mobName, despawnMins);
+            if (crate) {
+              scheduleLootCrateDespawn(crate.id, c.locationId, despawnMins * 60 * 1000, clients);
+              lootPayload = { crateId: crate.id, items: namedItems, currencyCopper: loot.currencyCopper, mobName: c.mobName, xpGained: mobXp };
+              // Notify others in the room that a crate appeared (for minimap)
+              const locCoords = await db.queryOne('SELECT x_coord, y_coord FROM locations WHERE id = ?', [c.locationId]);
+              const crateImageUrl = await imageLib.getMinimapUrl('loot_crate', 0);
+              if (locCoords) {
+                broadcastToLocation(c.locationId, {
+                  type: 'loot_crate_placed',
+                  data: { crateId: crate.id, locationId: c.locationId, x: locCoords.x_coord, y: locCoords.y_coord, imageUrl: crateImageUrl }
+                }, clients, clientId);
+              }
+              if (crateImageUrl) lootPayload.crateImageUrl = crateImageUrl;
+            }
+          } catch (e) {
+            console.error('[combat victory db]', e.message);
+          }
+          mobCombat.endCombat(charId);
+          // Update kill quest progress and achievement progress
+          updateQuestKillProgress(charId, c.mobName, ws).catch(() => {});
+          achievementGame.onKill(charId, c.mobName, ws).catch(() => {});
+          const victoryPlayerHp  = xpResult.levelUps.length > 0 ? xpResult.newHp    : c.playerHp;
+          const victoryPlayerMaxHp = xpResult.levelUps.length > 0 ? xpResult.newMaxHp : c.playerMaxHp;
+          ws.send(JSON.stringify({
+            type: 'combat_ended',
+            data: {
+              result: 'victory',
+              xpGained:   xpResult.xpGained,
+              newExp:     xpResult.newExp,
+              expToNext:  xpResult.expToNext,
+              newLevel:   xpResult.newLevel,
+              levelUps:   xpResult.levelUps,
+              newHp:      victoryPlayerHp,
+              newMaxHp:   victoryPlayerMaxHp,
+              newMana:    xpResult.newMana,
+              newMaxMana: xpResult.newMaxMana,
+              statPoints: xpResult.statPoints,
+              enemyHp: 0,
+              enemyMaxHp: c.mobMaxHp,
+              playerHp: victoryPlayerHp,
+              playerMaxHp: victoryPlayerMaxHp,
+              loot: lootPayload,
+              log: [atkResult.result.message, `You defeated ${c.mobName}! (+${xpResult.xpGained} XP)`]
+            }
+          }));
+          return;
+        }
+
+        // Send player attack result, then schedule mob turn
+        ws.send(JSON.stringify({
+          type: 'combat_update',
+          data: {
+            enemyHp: c.mobHp,
+            enemyMaxHp: c.mobMaxHp,
+            playerHp: c.playerHp,
+            playerMaxHp: c.playerMaxHp,
+            isPlayerTurn: false,
+            log: [atkResult.result.message]
+          }
+        }));
+
+        // Mob attacks after 1 second delay
+        setTimeout(async () => {
+          if (!mobCombat.isInCombat(charId)) return;
+          const mobResult = mobCombat.processMobTurn(charId);
+          if (mobResult.error) return;
+          const c2 = mobResult.combat;
+
+          if (mobResult.combatEnded) {
+            if (mobResult.endReason === 'player_defeated') {
+              await handlePlayerDeath(ws, charId, c2.playerMaxHp, [mobResult.result.message]);
+            } else {
+              // mob_fled
+              await mobCombat.savePlayerHealth(charId, c2.playerHp);
+              mobCombat.endCombat(charId);
+              ws.send(JSON.stringify({
+                type: 'combat_ended',
+                data: {
+                  result: 'mob_fled',
+                  xpGained: 0,
+                  playerHp: c2.playerHp,
+                  playerMaxHp: c2.playerMaxHp,
+                  log: [mobResult.result.message]
+                }
+              }));
+            }
+            return;
+          }
+
+          ws.send(JSON.stringify({
+            type: 'combat_update',
+            data: {
+              enemyHp: c2.mobHp,
+              enemyMaxHp: c2.mobMaxHp,
+              playerHp: c2.playerHp,
+              playerMaxHp: c2.playerMaxHp,
+              isPlayerTurn: true,
+              log: mobResult.result.regenAmount
+                ? [mobResult.result.message, `Your constitution restores ${mobResult.result.regenAmount} HP.`]
+                : [mobResult.result.message]
+            }
+          }));
+        }, 1000);
+      })().catch(err => {
+        console.error('[combat_attack]', err);
+        ws.send(JSON.stringify({ type: 'combat_error', message: 'Attack failed.' }));
+      });
+      break;
+    }
+
+    case 'combat_defend': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        if (!mobCombat.isInCombat(charId)) {
+          ws.send(JSON.stringify({ type: 'combat_error', message: 'You are not in combat.' }));
+          return;
+        }
+        const defResult = mobCombat.processDefend(charId);
+        if (defResult.error) {
+          ws.send(JSON.stringify({ type: 'combat_error', message: defResult.error }));
+          return;
+        }
+        const c = defResult.combat;
+
+        ws.send(JSON.stringify({
+          type: 'combat_update',
+          data: {
+            enemyHp: c.mobHp,
+            enemyMaxHp: c.mobMaxHp,
+            playerHp: c.playerHp,
+            playerMaxHp: c.playerMaxHp,
+            isPlayerTurn: false,
+            log: [defResult.result.message]
+          }
+        }));
+
+        // Mob attacks after 1 second
+        setTimeout(async () => {
+          if (!mobCombat.isInCombat(charId)) return;
+          const mobResult = mobCombat.processMobTurn(charId);
+          if (mobResult.error) return;
+          const c2 = mobResult.combat;
+
+          if (mobResult.combatEnded) {
+            if (mobResult.endReason === 'player_defeated') {
+              await handlePlayerDeath(ws, charId, c2.playerMaxHp, [mobResult.result.message]);
+            } else {
+              await mobCombat.savePlayerHealth(charId, c2.playerHp);
+              mobCombat.endCombat(charId);
+              ws.send(JSON.stringify({
+                type: 'combat_ended',
+                data: { result: 'mob_fled', xpGained: 0, playerHp: c2.playerHp,
+                        playerMaxHp: c2.playerMaxHp, log: [mobResult.result.message] }
+              }));
+            }
+            return;
+          }
+
+          ws.send(JSON.stringify({
+            type: 'combat_update',
+            data: {
+              enemyHp: c2.mobHp, enemyMaxHp: c2.mobMaxHp,
+              playerHp: c2.playerHp, playerMaxHp: c2.playerMaxHp,
+              isPlayerTurn: true, log: [mobResult.result.message]
+            }
+          }));
+        }, 1000);
+      })().catch(() => {});
+      break;
+    }
+
+    case 'combat_flee': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        if (!mobCombat.isInCombat(charId)) {
+          ws.send(JSON.stringify({ type: 'combat_error', message: 'You are not in combat.' }));
+          return;
+        }
+        const fleeResult = mobCombat.processFlee(charId);
+        if (fleeResult.error) {
+          ws.send(JSON.stringify({ type: 'combat_error', message: fleeResult.error }));
+          return;
+        }
+        const c = fleeResult.combat;
+
+        if (fleeResult.combatEnded) {
+          await mobCombat.savePlayerHealth(charId, c.playerHp);
+          mobCombat.endCombat(charId);
+          ws.send(JSON.stringify({
+            type: 'combat_ended',
+            data: { result: 'fled', xpGained: 0, playerHp: c.playerHp,
+                    playerMaxHp: c.playerMaxHp, log: [fleeResult.message] }
+          }));
+          return;
+        }
+
+        // Failed flee — mob attacks
+        ws.send(JSON.stringify({
+          type: 'combat_update',
+          data: {
+            enemyHp: c.mobHp, enemyMaxHp: c.mobMaxHp,
+            playerHp: c.playerHp, playerMaxHp: c.playerMaxHp,
+            isPlayerTurn: false, log: [fleeResult.message]
+          }
+        }));
+
+        setTimeout(async () => {
+          if (!mobCombat.isInCombat(charId)) return;
+          const mobResult = mobCombat.processMobTurn(charId);
+          if (mobResult.error) return;
+          const c2 = mobResult.combat;
+
+          if (mobResult.combatEnded) {
+            if (mobResult.endReason === 'player_defeated') {
+              await handlePlayerDeath(ws, charId, c2.playerMaxHp, [mobResult.result.message]);
+            } else {
+              await mobCombat.savePlayerHealth(charId, c2.playerHp);
+              mobCombat.endCombat(charId);
+              ws.send(JSON.stringify({
+                type: 'combat_ended',
+                data: { result: 'mob_fled', xpGained: 0, playerHp: c2.playerHp,
+                        playerMaxHp: c2.playerMaxHp, log: [mobResult.result.message] }
+              }));
+            }
+            return;
+          }
+
+          ws.send(JSON.stringify({
+            type: 'combat_update',
+            data: {
+              enemyHp: c2.mobHp, enemyMaxHp: c2.mobMaxHp,
+              playerHp: c2.playerHp, playerMaxHp: c2.playerMaxHp,
+              isPlayerTurn: true, log: [mobResult.result.message]
+            }
+          }));
+        }, 1000);
+      })().catch(() => {});
+      break;
+    }
+
+    // ── Open Loot Crate (fetch crate data → send loot_window) ────────────────
+    case 'get_crate': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const { crateId } = message.data || {};
+      if (!crateId) break;
+      (async () => {
+        const crate = await lootCrateService.getCrate(crateId);
+        if (!crate) {
+          ws.send(JSON.stringify({ type: 'loot_crate_removed', data: { crateId, locationId: client.locationId } }));
+          return;
+        }
+        // Enrich items with names for display
+        let displayItems = crate.items || [];
+        if (displayItems.length > 0) {
+          const ids = displayItems.map(i => i.item_id);
+          const rows = await db.query(`SELECT id, name FROM items WHERE id IN (${ids.map(() => '?').join(',')})`, ids);
+          const nm = {};
+          rows.forEach(r => { nm[r.id] = r.name; });
+          displayItems = displayItems.map(i => ({ ...i, name: nm[i.item_id] || ('Item #' + i.item_id) }));
+        }
+        ws.send(JSON.stringify({
+          type: 'loot_window',
+          data: { crateId: crate.id, items: displayItems, currencyCopper: crate.currency_copper, mobName: crate.mob_name }
+        }));
+      })().catch(err => {
+        console.error('[get_crate]', err);
+      });
+      break;
+    }
+
+    // ── Loot Crate Actions ────────────────────────────────────────────────────
+    case 'loot_action': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      const { crateId, action, itemId } = message.data || {};
+      if (!crateId || !action) { ws.send(JSON.stringify({ type: 'error', message: 'Invalid loot_action.' })); break; }
+
+      (async () => {
+        if (action === 'loot_all') {
+          const result = await lootCrateService.lootAll(crateId, charId, db);
+          await sendInventory(ws, charId);
+          // Track collection quest progress for looted items
+          if (result.items && result.items.length) await updateQuestCollectionProgress(charId, result.items, ws);
+          // Log item history for each looted item
+          const crateInfo = result.mobName || null;
+          if (result.items && result.items.length) {
+            for (const it of result.items) {
+              itemHistoryService.logAction({ characterId: charId, itemId: it.item_id, itemName: it.name || ('Item #' + it.item_id),
+                action: 'looted', quantity: it.quantity || 1, sourceType: 'loot_crate', sourceId: crateId, sourceName: crateInfo });
+            }
+          }
+          // Send currency update (compute total from all denomination columns)
+          const charRow = await db.queryOne('SELECT currency_gold, currency_silver, currency_copper FROM characters WHERE id = ?', [charId]);
+          if (charRow) {
+            const totalCopper = ((charRow.currency_gold||0)*10000) + ((charRow.currency_silver||0)*100) + (charRow.currency_copper||0);
+            ws.send(JSON.stringify({ type: 'stat_update', data: { currencyCopper: totalCopper } }));
+          }
+          // Tell everyone (including self) the crate is gone
+          const locId = client.locationId;
+          broadcastToLocation(locId, { type: 'loot_crate_removed', data: { crateId, locationId: locId } }, clients, null);
+
+        } else if (action === 'take_item') {
+          if (!itemId) { ws.send(JSON.stringify({ type: 'error', message: 'No itemId specified.' })); return; }
+          const result = await lootCrateService.takeOneItem(crateId, itemId, charId, db);
+          await sendInventory(ws, charId);
+          // Log item history for taken item
+          if (result.item) {
+            itemHistoryService.logAction({ characterId: charId, itemId: result.item.item_id, itemName: result.item.name || ('Item #' + result.item.item_id),
+              action: 'looted', quantity: result.item.quantity || 1, sourceType: 'loot_crate', sourceId: crateId });
+          }
+          // Track collection quest progress for the taken item
+          if (result.item) await updateQuestCollectionProgress(charId, [result.item], ws);
+          const locId = client.locationId;
+          if (result.crateEmpty) {
+            broadcastToLocation(locId, { type: 'loot_crate_removed', data: { crateId, locationId: locId } }, clients, null);
+          } else {
+            // Send updated crate state back to the player
+            const updatedCrate = await lootCrateService.getCrate(crateId);
+            if (updatedCrate) {
+              ws.send(JSON.stringify({
+                type: 'loot_window',
+                data: { crateId, items: updatedCrate.items, currencyCopper: updatedCrate.currency_copper, mobName: updatedCrate.mob_name }
+              }));
+            }
+          }
+
+        } else if (action === 'close') {
+          const result = await lootCrateService.closeCrate(crateId, charId, db);
+          await sendInventory(ws, charId);
+          // Send currency update if any was taken (compute total from all denomination columns)
+          const charRow = await db.queryOne('SELECT currency_gold, currency_silver, currency_copper FROM characters WHERE id = ?', [charId]);
+          if (charRow) {
+            const totalCopper = ((charRow.currency_gold||0)*10000) + ((charRow.currency_silver||0)*100) + (charRow.currency_copper||0);
+            ws.send(JSON.stringify({ type: 'stat_update', data: { currencyCopper: totalCopper } }));
+          }
+          const locId = client.locationId;
+          if (result.deleted) {
+            broadcastToLocation(locId, { type: 'loot_crate_removed', data: { crateId, locationId: locId } }, clients, null);
+          } else {
+            // Items remain — broadcast crate placement for minimap
+            const locCoords = await db.queryOne('SELECT x_coord, y_coord FROM locations WHERE id = ?', [locId]);
+            if (locCoords) {
+              broadcastToLocation(locId, {
+                type: 'loot_crate_placed',
+                data: { crateId, locationId: locId, x: locCoords.x_coord, y: locCoords.y_coord }
+              }, clients, null);
+            }
+          }
+        }
+      })().catch(err => {
+        console.error('[loot_action]', err);
+        ws.send(JSON.stringify({ type: 'error', message: 'Loot action failed.' }));
+      });
+      break;
+    }
+
+    case 'allocate_stat': {
+      (async () => {
+        if (!client || !client.characterId) {
+          ws.send(JSON.stringify({ type: 'error', message: 'Not logged in.' }));
+          return;
+        }
+        const stat = (message.stat || '').toString().trim();
+        if (!stat) {
+          ws.send(JSON.stringify({ type: 'error', message: 'No stat specified.' }));
+          return;
+        }
+        const result = await statAlloc.allocateStat(client.characterId, stat, 1);
+        if (!result.success) {
+          ws.send(JSON.stringify({ type: 'error', message: result.error || 'Failed to allocate stat.' }));
+          return;
+        }
+        // Re-fetch updated character stats to send a full refresh
+        const updated = await db.queryOne(
+          'SELECT level, health, mana, max_health, max_mana, strength, agility, intelligence, wisdom, constitution, charisma, stat_points FROM characters WHERE id = ?',
+          [client.characterId]
+        );
+        ws.send(JSON.stringify({
+          type: 'stat_update',
+          data: {
+            level:      updated.level      || 1,
+            health:     updated.health     || 0,
+            maxHealth:  updated.max_health || 100,
+            mana:       updated.mana       || 0,
+            maxMana:    updated.max_mana   || 50,
+            str:        updated.strength     || 10,
+            agi:        updated.agility      || 10,
+            int:        updated.intelligence || 10,
+            wis:        updated.wisdom       || 10,
+            vit:        updated.constitution || 10,
+            lck:        updated.charisma     || 10,
+            statPoints: updated.stat_points  || 0,
+          }
+        }));
+      })().catch(err => {
+        console.error('[allocate_stat]', err);
+        ws.send(JSON.stringify({ type: 'error', message: 'Failed to allocate stat.' }));
+      });
+      break;
+    }
+
+    case 'npc_talk_close': {
+      // Player closed the NPC dialogue panel — release the NPC after 30s grace period
+      const npcId = message.npcId ? parseInt(message.npcId) : null;
+      if (npcId) npcMovement.releaseNpc(npcId);
+      break;
+    }
+
+    // ── Banking ────────────────────────────────────────────────────────────────
+
+    case 'bank_open': {
+      // Player interacts with a banker NPC — verify they're at the same location
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        const npcId = message.data && message.data.npcId;
+        if (npcId) {
+          const locId = client && client.locationId;
+          const npc = await db.queryOne(
+            'SELECT id, npc_type FROM npcs WHERE id = ? AND COALESCE(current_location_id, location_id) = ?',
+            [npcId, locId]
+          );
+          if (!npc || npc.npc_type !== 'banker') {
+            ws.send(JSON.stringify({ type: 'error', message: 'No banker here.' }));
+            return;
+          }
+        }
+        const account = await bankService.getBankAccount(charId);
+        if (!account) { ws.send(JSON.stringify({ type: 'error', message: 'Could not load bank account.' })); return; }
+        ws.send(JSON.stringify({ type: 'bank_data', data: account }));
+      })().catch(err => console.error('[bank_open]', err));
+      break;
+    }
+
+    case 'bank_deposit_currency': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        const { denom, qty, all } = (message.data || {});
+        let result;
+        if (all) {
+          result = await bankService.depositAll(charId);
+        } else {
+          result = await bankService.depositCurrency(charId, denom, parseInt(qty) || 0);
+        }
+        if (result.error) { ws.send(JSON.stringify({ type: 'bank_error', message: result.error })); return; }
+        ws.send(JSON.stringify({ type: 'bank_currency_update', data: { wallet: result.wallet, vault: result.vault, carryCopperTotal: result.carryCopperTotal, bankCopperTotal: result.bankCopperTotal } }));
+        ws.send(JSON.stringify({ type: 'stat_update', data: { currencyCopper: result.carryCopperTotal } }));
+      })().catch(err => console.error('[bank_deposit_currency]', err));
+      break;
+    }
+
+    case 'bank_withdraw_currency': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        const { denom, qty, all } = (message.data || {});
+        let result;
+        if (all) {
+          result = await bankService.withdrawAll(charId);
+        } else {
+          result = await bankService.withdrawCurrency(charId, denom, parseInt(qty) || 0);
+        }
+        if (result.error) { ws.send(JSON.stringify({ type: 'bank_error', message: result.error })); return; }
+        ws.send(JSON.stringify({ type: 'bank_currency_update', data: { wallet: result.wallet, vault: result.vault, carryCopperTotal: result.carryCopperTotal, bankCopperTotal: result.bankCopperTotal } }));
+        ws.send(JSON.stringify({ type: 'stat_update', data: { currencyCopper: result.carryCopperTotal } }));
+      })().catch(err => console.error('[bank_withdraw_currency]', err));
+      break;
+    }
+
+    case 'bank_convert': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        const { source, fromDenom, toDenom, amount } = (message.data || {});
+        const result = await bankService.convertCurrency(charId, { source, fromDenom, toDenom, amount });
+        if (result.error) { ws.send(JSON.stringify({ type: 'bank_error', message: result.error })); return; }
+        ws.send(JSON.stringify({ type: 'bank_convert_result', data: { message: result.message, wallet: result.wallet, vault: result.vault, carryCopperTotal: result.carryCopperTotal, bankCopperTotal: result.bankCopperTotal } }));
+        ws.send(JSON.stringify({ type: 'stat_update', data: { currencyCopper: result.carryCopperTotal } }));
+      })().catch(err => console.error('[bank_convert]', err));
+      break;
+    }
+
+    case 'bank_deposit_item': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        const data = message.data || {};
+        let inventoryId = data.inventoryId ? parseInt(data.inventoryId) : null;
+        // If client sent slotIndex instead, resolve to inventory.id
+        if (!inventoryId && data.slotIndex !== undefined) {
+          const invRow = await db.queryOne(
+            'SELECT id FROM inventory WHERE character_id = ? AND slot_position = ? AND equipped = FALSE',
+            [charId, parseInt(data.slotIndex)]
+          );
+          if (!invRow) { ws.send(JSON.stringify({ type: 'bank_error', message: 'No item in that slot.' })); return; }
+          inventoryId = invRow.id;
+        }
+        const result = await bankService.depositItem(charId, inventoryId, data.quantity);
+        if (result.error) { ws.send(JSON.stringify({ type: 'bank_error', message: result.error })); return; }
+        const account = await bankService.getBankAccount(charId);
+        ws.send(JSON.stringify({ type: 'bank_data', data: account }));
+        await sendInventory(ws, charId);
+      })().catch(err => console.error('[bank_deposit_item]', err));
+      break;
+    }
+
+    case 'bank_withdraw_item': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        const { bankItemId, quantity } = (message.data || {});
+        const result = await bankService.withdrawItem(charId, parseInt(bankItemId), quantity);
+        if (result.error) { ws.send(JSON.stringify({ type: 'bank_error', message: result.error })); return; }
+        const account = await bankService.getBankAccount(charId);
+        ws.send(JSON.stringify({ type: 'bank_data', data: account }));
+        await sendInventory(ws, charId);
+      })().catch(err => console.error('[bank_withdraw_item]', err));
+      break;
+    }
+
+    case 'bank_upgrade': {
+      const charId = client && client.characterId;
+      if (!charId) break;
+      (async () => {
+        const tierIndex = parseInt(message.data && message.data.tierIndex);
+        const result = await bankService.purchaseUpgrade(charId, tierIndex);
+        if (result.error) { ws.send(JSON.stringify({ type: 'bank_error', message: result.error })); return; }
+        ws.send(JSON.stringify({ type: 'bank_upgrade_result', data: { message: result.message, newTotalSlots: result.newTotalSlots } }));
+        ws.send(JSON.stringify({ type: 'bank_currency_update', data: { wallet: result.wallet, vault: result.vault, carryCopperTotal: result.carryCopperTotal, bankCopperTotal: result.bankCopperTotal } }));
+        ws.send(JSON.stringify({ type: 'stat_update', data: { currencyCopper: result.carryCopperTotal } }));
+        // Refresh full bank data so slot count updates
+        const account = await bankService.getBankAccount(charId);
+        ws.send(JSON.stringify({ type: 'bank_data', data: account }));
+      })().catch(err => console.error('[bank_upgrade]', err));
       break;
     }
 
@@ -1095,7 +3025,21 @@ function handleMessage(ws, clientId, message, wss, clients) {
   }
 }
 
+/**
+ * Send a WS message to a specific character (if they are online).
+ * Used by admin routes to push ticket update notifications.
+ */
+function sendToCharacter(characterId, payload) {
+  const msg = JSON.stringify(payload);
+  clients.forEach((c) => {
+    if (c.characterId === characterId && c.ws && c.ws.readyState === WebSocket.OPEN) {
+      c.ws.send(msg);
+    }
+  });
+}
+
 module.exports = {
   createWebSocketServer,
-  generateClientId
+  generateClientId,
+  sendToCharacter
 };

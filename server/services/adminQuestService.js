@@ -1,13 +1,14 @@
 /**
- * Admin Quest Service
- * Create, edit, and delete quest templates for admin use.
+ * Admin Quest Service — DB-backed
+ * Create, edit, and delete quest templates.
  *
- * Quests follow the quests table schema:
- *   id, name, description, requirements_json, rewards_json, repeatable
+ * rewards_json shape:  { xp, gold, sp, items: [{name, quantity}] }
+ * requirements_json:   { objectives: [{type, target, count, description}] }
  *
- * Also supports: quest_type, chain_quest_ids
+ * sp is also mirrored to the sp_reward column for the game engine.
  */
 
+const db = require('../database');
 const EventEmitter = require('events');
 
 const QUEST_TYPES = ['kill', 'collection', 'delivery', 'exploration', 'escort', 'chain', 'daily', 'weekly', 'generic'];
@@ -27,16 +28,18 @@ const EVENTS = {
   QUEST_CLAIMED: 'QUEST_CLAIMED'
 };
 
-const questCatalog = new Map();
-let nextId = 1;
-
 const emitter = new EventEmitter();
 
-/**
- * Validate quest fields.
- * @param {Object} data
- * @returns {string|null} Error code or null
- */
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function safeJson(val) {
+  if (val == null) return null;
+  if (typeof val === 'string') {
+    try { JSON.parse(val); return val; } catch (e) { return null; }
+  }
+  return JSON.stringify(val);
+}
+
 function validateQuest(data) {
   if (!data.name || typeof data.name !== 'string' || !data.name.trim()) {
     return QUEST_ERRORS.MISSING_NAME;
@@ -44,201 +47,197 @@ function validateQuest(data) {
   if (data.quest_type && !QUEST_TYPES.includes(data.quest_type)) {
     return QUEST_ERRORS.INVALID_TYPE;
   }
-  if (data.min_level !== undefined && (typeof data.min_level !== 'number' || data.min_level < 1)) {
+  if (data.min_level !== undefined && (isNaN(parseInt(data.min_level)) || parseInt(data.min_level) < 1)) {
     return QUEST_ERRORS.INVALID_VALUE;
   }
   return null;
 }
 
-/**
- * Create a new quest template.
- * @param {string|number} actorAdminId
- * @param {Object} data
- * @returns {{success: boolean, quest?: Object, error?: string}}
- */
-function createQuest(actorAdminId, data) {
+/** Pull sp out of rewards_json for the sp_reward column. */
+function extractSpReward(rewards) {
+  if (!rewards) return 0;
+  const r = typeof rewards === 'string' ? JSON.parse(rewards) : rewards;
+  return parseInt(r.sp || r.sp_reward || 0) || 0;
+}
+
+// ── CRUD ──────────────────────────────────────────────────────────────────────
+
+async function createQuest(actorAdminId, data) {
   const err = validateQuest(data);
   if (err) return { success: false, error: err };
 
-  // Check for duplicate name
-  for (const quest of questCatalog.values()) {
-    if (quest.name.toLowerCase() === data.name.trim().toLowerCase()) {
-      return { success: false, error: QUEST_ERRORS.DUPLICATE_NAME };
-    }
-  }
+  const name = data.name.trim();
+  const dup = await db.queryOne('SELECT id FROM quests WHERE name = ?', [name]);
+  if (dup) return { success: false, error: QUEST_ERRORS.DUPLICATE_NAME };
 
-  const id = nextId++;
-  const quest = {
-    id,
-    name: data.name.trim(),
-    description: data.description || '',
-    quest_type: data.quest_type || 'generic',
-    repeatable: data.repeatable === true,
-    is_hidden: data.is_hidden === true,
-    is_unique: data.is_unique === true,
-    min_level: data.min_level !== undefined ? data.min_level : 1,
-    requirements_json: data.requirements_json || {},
-    rewards_json: data.rewards_json || {},
-    chain_quest_ids: Array.isArray(data.chain_quest_ids) ? data.chain_quest_ids : [],
-    // Unique quest completion tracking
-    completed_by_user_id: null,
-    completed_by_username: null,
-    completed_at: null,
-    createdBy: String(actorAdminId),
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
-  };
+  const rewardsJson = safeJson(data.rewards_json || {});
+  const spReward = extractSpReward(data.rewards_json);
 
-  questCatalog.set(id, quest);
-  emitter.emit(EVENTS.QUEST_CREATED, { id, name: quest.name, actorAdminId: String(actorAdminId) });
+  const result = await db.query(
+    `INSERT INTO quests
+       (name, description, quest_type, min_level, repeatable, is_hidden, is_unique,
+        requirements_json, rewards_json, sp_reward, npc_id, return_to_npc)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      name,
+      data.description || '',
+      data.quest_type || 'generic',
+      parseInt(data.min_level) || 1,
+      data.repeatable ? 1 : 0,
+      data.is_hidden  ? 1 : 0,
+      data.is_unique  ? 1 : 0,
+      safeJson(data.requirements_json || {}),
+      rewardsJson,
+      spReward,
+      data.npc_id || null,
+      data.return_to_npc ? 1 : 0
+    ]
+  );
+
+  const quest = await _getRow(result.insertId);
+  emitter.emit(EVENTS.QUEST_CREATED, { id: quest.id, name: quest.name, actorAdminId: String(actorAdminId) });
   return { success: true, quest };
 }
 
-/**
- * Update a quest template.
- * @param {string|number} actorAdminId
- * @param {number} questId
- * @param {Object} changes
- * @returns {{success: boolean, quest?: Object, error?: string}}
- */
-function updateQuest(actorAdminId, questId, changes) {
-  const quest = questCatalog.get(questId);
+async function updateQuest(actorAdminId, questId, changes) {
+  const quest = await _getRow(questId);
   if (!quest) return { success: false, error: QUEST_ERRORS.NOT_FOUND };
 
   const merged = { ...quest, ...changes };
   const err = validateQuest(merged);
   if (err) return { success: false, error: err };
 
-  // Check name uniqueness if name changed
   if (changes.name && changes.name.trim().toLowerCase() !== quest.name.toLowerCase()) {
-    for (const [id, existing] of questCatalog) {
-      if (id !== questId && existing.name.toLowerCase() === changes.name.trim().toLowerCase()) {
-        return { success: false, error: QUEST_ERRORS.DUPLICATE_NAME };
-      }
-    }
+    const dup = await db.queryOne('SELECT id FROM quests WHERE name = ? AND id != ?', [changes.name.trim(), questId]);
+    if (dup) return { success: false, error: QUEST_ERRORS.DUPLICATE_NAME };
   }
 
-  const ALLOWED = ['name', 'description', 'quest_type', 'repeatable', 'min_level',
-    'requirements_json', 'rewards_json', 'chain_quest_ids', 'is_hidden', 'is_unique'];
+  const ALLOWED = ['name', 'description', 'quest_type', 'min_level', 'repeatable',
+    'is_hidden', 'is_unique', 'requirements_json', 'rewards_json', 'npc_id', 'return_to_npc'];
+
+  const setClauses = [];
+  const values = [];
 
   for (const key of ALLOWED) {
-    if (key in changes) {
-      quest[key] = key === 'name' ? changes[key].trim() : changes[key];
+    if (!(key in changes)) continue;
+    if (key === 'name') {
+      setClauses.push('name = ?'); values.push(changes.name.trim());
+    } else if (key === 'requirements_json' || key === 'rewards_json') {
+      setClauses.push(`${key} = ?`); values.push(safeJson(changes[key]));
+    } else if (key === 'repeatable' || key === 'is_hidden' || key === 'is_unique' || key === 'return_to_npc') {
+      setClauses.push(`${key} = ?`); values.push(changes[key] ? 1 : 0);
+    } else {
+      setClauses.push(`${key} = ?`); values.push(changes[key] === '' ? null : changes[key]);
     }
   }
-  quest.updatedAt = new Date().toISOString();
-  quest.lastEditedBy = String(actorAdminId);
 
+  // Keep sp_reward column in sync
+  if ('rewards_json' in changes) {
+    setClauses.push('sp_reward = ?');
+    values.push(extractSpReward(changes.rewards_json));
+  }
+
+  if (setClauses.length === 0) return { success: true, quest };
+
+  values.push(questId);
+  await db.query(`UPDATE quests SET ${setClauses.join(', ')} WHERE id = ?`, values);
+
+  const updated = await _getRow(questId);
   emitter.emit(EVENTS.QUEST_UPDATED, { id: questId, actorAdminId: String(actorAdminId) });
-  return { success: true, quest };
+  return { success: true, quest: updated };
 }
 
-/**
- * Delete a quest template.
- * @param {string|number} actorAdminId
- * @param {number} questId
- * @returns {{success: boolean, error?: string}}
- */
-function deleteQuest(actorAdminId, questId) {
-  if (!questCatalog.has(questId)) return { success: false, error: QUEST_ERRORS.NOT_FOUND };
-  questCatalog.delete(questId);
+async function deleteQuest(actorAdminId, questId) {
+  const q = await db.queryOne('SELECT id FROM quests WHERE id = ?', [questId]);
+  if (!q) return { success: false, error: QUEST_ERRORS.NOT_FOUND };
+  await db.query('DELETE FROM quests WHERE id = ?', [questId]);
   emitter.emit(EVENTS.QUEST_DELETED, { id: questId, actorAdminId: String(actorAdminId) });
   return { success: true };
 }
 
-/**
- * Get a quest by ID.
- * @param {number} questId
- * @returns {Object|null}
- */
-function getQuest(questId) {
-  return questCatalog.get(questId) || null;
+async function getQuest(questId) {
+  return await _getRow(questId);
 }
 
-/**
- * List quests with optional filtering.
- * @param {Object} [opts]
- * @param {string} [opts.search]
- * @param {string} [opts.quest_type]
- * @param {boolean|null} [opts.repeatable]
- * @param {number} [opts.limit]
- * @param {number} [opts.offset]
- * @returns {Object[]}
- */
-function listQuests({ search = '', quest_type = '', repeatable = null, is_hidden = null, is_unique = null, limit = 50, offset = 0 } = {}) {
-  let quests = Array.from(questCatalog.values());
+async function listQuests({ search = '', quest_type = '', is_hidden = null, is_unique = null, limit = 50, offset = 0 } = {}) {
+  const lim = Math.max(1, parseInt(limit) || 50);
+  const off = Math.max(0, parseInt(offset) || 0);
+
+  let sql = `SELECT id, name, quest_type, min_level, repeatable, is_hidden, is_unique,
+                    completed_by_user_id, completed_by_username
+             FROM quests WHERE 1=1`;
+  const params = [];
+
   if (search) {
-    const q = search.toLowerCase();
-    quests = quests.filter(q2 => q2.name.toLowerCase().includes(q) || q2.description.toLowerCase().includes(q));
+    sql += ' AND (name LIKE ? OR description LIKE ?)';
+    params.push(`%${search}%`, `%${search}%`);
   }
-  if (quest_type) quests = quests.filter(q2 => q2.quest_type === quest_type);
-  if (repeatable !== null) quests = quests.filter(q2 => q2.repeatable === repeatable);
-  if (is_hidden !== null) quests = quests.filter(q2 => q2.is_hidden === is_hidden);
-  if (is_unique !== null) quests = quests.filter(q2 => q2.is_unique === is_unique);
-  return quests.slice(offset, offset + limit);
+  if (quest_type) { sql += ' AND quest_type = ?'; params.push(quest_type); }
+  if (is_hidden !== null) { sql += ' AND is_hidden = ?'; params.push(is_hidden ? 1 : 0); }
+  if (is_unique !== null) { sql += ' AND is_unique = ?'; params.push(is_unique ? 1 : 0); }
+
+  sql += ` ORDER BY name ASC LIMIT ${lim} OFFSET ${off}`;
+  return await db.query(sql, params);
 }
 
-/**
- * Mark a unique quest as claimed by a player. Called by the game engine when a player
- * completes a quest with is_unique=true. Once claimed, no other player can complete it.
- * @param {number} questId
- * @param {number} userId
- * @param {string} username
- * @returns {{success: boolean, error?: string}}
- */
-function claimUniqueQuest(questId, userId, username) {
-  const quest = questCatalog.get(questId);
-  if (!quest) return { success: false, error: QUEST_ERRORS.NOT_FOUND };
-  if (!quest.is_unique) return { success: false, error: 'not_unique_quest' };
-  if (quest.completed_by_user_id !== null) return { success: false, error: 'already_claimed' };
-  quest.completed_by_user_id = userId;
-  quest.completed_by_username = username || String(userId);
-  quest.completed_at = new Date().toISOString();
-  quest.updatedAt = quest.completed_at;
+async function countQuests(search = '', quest_type = '') {
+  let sql = 'SELECT COUNT(*) AS cnt FROM quests WHERE 1=1';
+  const params = [];
+  if (search) { sql += ' AND (name LIKE ? OR description LIKE ?)'; params.push(`%${search}%`, `%${search}%`); }
+  if (quest_type) { sql += ' AND quest_type = ?'; params.push(quest_type); }
+  const row = await db.queryOne(sql, params);
+  return row ? row.cnt : 0;
+}
+
+async function claimUniqueQuest(questId, userId, username) {
+  const q = await db.queryOne('SELECT id, is_unique, completed_by_user_id FROM quests WHERE id = ?', [questId]);
+  if (!q) return { success: false, error: QUEST_ERRORS.NOT_FOUND };
+  if (!q.is_unique) return { success: false, error: 'not_unique_quest' };
+  if (q.completed_by_user_id !== null) return { success: false, error: 'already_claimed' };
+
+  await db.query(
+    'UPDATE quests SET completed_by_user_id = ?, completed_by_username = ?, completed_at = NOW() WHERE id = ?',
+    [userId, username || String(userId), questId]
+  );
   emitter.emit(EVENTS.QUEST_CLAIMED, { questId, userId, username });
   return { success: true };
 }
 
-/**
- * Count quests matching filters.
- * @param {string} [search]
- * @param {string} [quest_type]
- * @returns {number}
- */
-function countQuests(search = '', quest_type = '') {
-  return listQuests({ search, quest_type, limit: Infinity }).length;
+async function isUniqueClaimed(questId) {
+  const q = await db.queryOne('SELECT completed_by_user_id FROM quests WHERE id = ?', [questId]);
+  return q ? q.completed_by_user_id !== null : false;
 }
 
-/**
- * Check whether a unique quest has already been claimed.
- * Used by the game engine before awarding a unique quest completion.
- */
-function isUniqueClaimed(questId) {
-  const quest = questCatalog.get(questId);
-  return quest ? quest.completed_by_user_id !== null : false;
+// ── Internal ──────────────────────────────────────────────────────────────────
+
+async function _getRow(questId) {
+  const row = await db.queryOne(
+    `SELECT q.*,
+            COALESCE(n.name, '') AS npc_name
+     FROM quests q
+     LEFT JOIN npcs n ON n.id = q.npc_id
+     WHERE q.id = ?`,
+    [questId]
+  );
+  if (!row) return null;
+
+  // Parse JSON columns
+  if (row.requirements_json && typeof row.requirements_json === 'string') {
+    try { row.requirements_json = JSON.parse(row.requirements_json); } catch (e) { row.requirements_json = {}; }
+  }
+  if (row.rewards_json && typeof row.rewards_json === 'string') {
+    try { row.rewards_json = JSON.parse(row.rewards_json); } catch (e) { row.rewards_json = {}; }
+  }
+  return row;
 }
 
-function reset() {
-  questCatalog.clear();
-  nextId = 1;
-}
-
-function on(event, listener) { emitter.on(event, listener); }
+function reset() { /* no-op for DB-backed service */ }
+function on(event, listener)  { emitter.on(event, listener); }
 function off(event, listener) { emitter.off(event, listener); }
 
 module.exports = {
-  QUEST_TYPES,
-  QUEST_ERRORS,
-  EVENTS,
-  createQuest,
-  updateQuest,
-  deleteQuest,
-  getQuest,
-  listQuests,
-  countQuests,
-  claimUniqueQuest,
-  isUniqueClaimed,
-  reset,
-  on,
-  off
+  QUEST_TYPES, QUEST_ERRORS, EVENTS,
+  createQuest, updateQuest, deleteQuest, getQuest, listQuests, countQuests,
+  claimUniqueQuest, isUniqueClaimed,
+  reset, on, off
 };

@@ -329,7 +329,21 @@ async function allocateStat(characterId, statName, points = 1) {
 
     const normalizedStat = validation.normalizedStat;
 
-    // Parse current allocated stats
+    // Snapshot base stats before any allocation has ever happened (INSERT IGNORE = only first time)
+    await db.query(
+      `INSERT IGNORE INTO character_base_stats
+         (character_id, strength, agility, intelligence, wisdom, constitution, charisma)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [characterId,
+       character.strength     || 10,
+       character.agility      || 10,
+       character.intelligence || 10,
+       character.wisdom       || 10,
+       character.constitution || 10,
+       character.charisma     || 10]
+    );
+
+    // Parse current allocated stats (used for respec tracking)
     const allocatedStats = levelUpHandler.parseAllocatedStats(character.allocated_stats_json);
     const previousValue = allocatedStats[normalizedStat] || 0;
     const newValue = previousValue + points;
@@ -341,27 +355,24 @@ async function allocateStat(characterId, statName, points = 1) {
 
     if (STAT_CONFIG.derivedStatBonuses[normalizedStat]) {
       const bonuses = STAT_CONFIG.derivedStatBonuses[normalizedStat];
-      if (bonuses.maxHealth) {
-        maxHealthChange = bonuses.maxHealth * points;
-      }
-      if (bonuses.maxMana) {
-        maxManaChange = bonuses.maxMana * points;
-      }
+      if (bonuses.maxHealth) maxHealthChange = bonuses.maxHealth * points;
+      if (bonuses.maxMana)   maxManaChange   = bonuses.maxMana   * points;
     }
 
     const newMaxHealth = (character.max_health || 100) + maxHealthChange;
-    const newMaxMana = (character.max_mana || 50) + maxManaChange;
+    const newMaxMana   = (character.max_mana   ||  50) + maxManaChange;
     const newStatPoints = character.stat_points - points;
 
-    // Update character
+    // Update character — increment the actual stat column AND track in allocated_stats_json
     await db.query(
       `UPDATE characters
        SET stat_points = ?,
            allocated_stats_json = ?,
            max_health = ?,
-           max_mana = ?
+           max_mana = ?,
+           ${normalizedStat} = ${normalizedStat} + ?
        WHERE id = ?`,
-      [newStatPoints, JSON.stringify(allocatedStats), newMaxHealth, newMaxMana, characterId]
+      [newStatPoints, JSON.stringify(allocatedStats), newMaxHealth, newMaxMana, points, characterId]
     );
 
     return {
